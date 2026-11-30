@@ -3,6 +3,13 @@ import { propagateJobCarrierToBols } from '../lib/bol-carrier.js';
 import { nestHoleyChunks, netHoleyChunks } from '../lib/holey-nester.js';
 import { replaceLineItemsPreservingIds } from '../lib/lineItems.js';
 
+// ord-line-01: the floor (/v2/cutting) only runs these two lines; every live order needs one.
+const PRODUCTION_LINES = ["Main Line", "Blue Line"]; // keep in sync with cutting-pilot/src/lib/processes.ts (ord-line-01)
+const LINE_REQUIRED_MESSAGE = "Pick Main Line or Blue Line — without one the order never reaches the cutting floor.";
+function hasProductionLine(procs) {
+  return Array.isArray(procs) && procs.some(p => p && PRODUCTION_LINES.includes(typeof p === "string" ? p : String(p.name)));
+}
+
 // jb-16: most stops (jobs) one trailer group may hold. The board UIs mirror this; this is the real gate.
 const MAX_TRAILER_GROUP_JOBS = 4;
 
@@ -589,6 +596,11 @@ export async function handleApiJobs(request, env) {
     const priority = String(payload.priority || "normal").trim();
     if (!validPriorities.includes(priority)) return json({ ok: false, error: "Invalid priority." }, 400);
 
+    // ord-line-01: every new order needs Main Line or Blue Line.
+    if (!hasProductionLine(payload.processes)) {
+      return json({ ok: false, code: "line_required", error: LINE_REQUIRED_MESSAGE }, 400);
+    }
+
     const id  = crypto.randomUUID();
     const now = new Date().toISOString();
 
@@ -964,6 +976,11 @@ export async function handleApiJobs(request, env) {
     if ("confirmed_to_ship" in payload) { sets.push("confirmed_to_ship = ?"); binds.push(payload.confirmed_to_ship ? 1 : 0); }
     if ("offload_zones_enabled" in payload) { sets.push("offload_zones_enabled = ?"); binds.push(payload.offload_zones_enabled ? 1 : 0); }
     if ("processes" in payload) {
+      // ord-line-01: a live job (not archived, not shipped) must keep Main Line or Blue Line.
+      // Shipped/archived jobs are exempt so old records can still be cleaned up.
+      if (!existing.archived_at && existing.status !== "shipped" && !hasProductionLine(payload.processes)) {
+        return json({ ok: false, code: "line_required", error: LINE_REQUIRED_MESSAGE }, 400);
+      }
       const v = Array.isArray(payload.processes) ? JSON.stringify(payload.processes) : '[]';
       sets.push("processes = ?"); binds.push(v);
     }

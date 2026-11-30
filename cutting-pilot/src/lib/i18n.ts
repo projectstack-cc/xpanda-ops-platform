@@ -197,6 +197,12 @@ export const catalog: Record<string, Record<Lang, string>> = {
     es: "Resuelva el/los conflicto(s) de densidad arriba antes de crear este trabajo.",
     ht: "Rezoud konfli densite yo anwo anvan ou kreye travay sa a.",
   },
+  // ord-line-01: en = LINE_REQUIRED_MESSAGE (lib/processes.ts).
+  "orders.lineRequired": {
+    en: "Pick Main Line or Blue Line — without one the order never reaches the cutting floor.",
+    es: "Elija Main Line o Blue Line — sin una, el pedido nunca llega al piso de corte.",
+    ht: "Chwazi Main Line oswa Blue Line — san youn, kòmand lan pap janm rive sou etaj koupe a.",
+  },
   "orders.facerMissingWarning": {
     en: "⚠ Laminate facer not found on slip — confirm facer (e.g. Kraft / Foil one side) and add it to the description",
     es: "⚠ No se encontró el tipo de laminado en la hoja — confirme el laminado (p. ej. Kraft / Foil un lado) y agréguelo a la descripción",

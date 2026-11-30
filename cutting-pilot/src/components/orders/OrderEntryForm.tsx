@@ -213,6 +213,15 @@ export default function OrderEntryForm({ userName, isAdmin, permissions, embedde
     setDimsChecked(true);
     requestAnimationFrame(() => errorRef.current?.scrollIntoView({ behavior: "smooth", block: "center" }));
   }
+  // ord-line-01: once a save is blocked for no Main Line / Blue Line, flag the processes section
+  // until one is ticked (derived from state, so ticking ML or BL clears it).
+  const [lineChecked, setLineChecked] = useState(false);
+  const lineMissing = lineChecked && !procMainLine && !procBlueLine;
+  function showLineError() {
+    setError(t("orders.lineRequired"));
+    setLineChecked(true);
+    requestAnimationFrame(() => errorRef.current?.scrollIntoView({ behavior: "smooth", block: "center" }));
+  }
   const [savedId, setSavedId] = useState<string | null>(null);
   const [savedOrder, setSavedOrder] = useState<{
     id: string;
@@ -434,6 +443,7 @@ function setQtyAsBdftConvert(on: boolean) {
     if (fileInputRef.current) fileInputRef.current.value = "";
     setError(null);
     setDimsChecked(false);
+    setLineChecked(false);
     setSavedId(null);
     setSavedOrder(null);
     setIncludeChunks(false);
@@ -649,6 +659,9 @@ function setQtyAsBdftConvert(on: boolean) {
     const dimsMsg = missingDimsMessage(lineItems);
     if (dimsMsg) { showDimsError(dimsMsg); return; }
 
+    // ord-line-01: the floor (/v2/cutting) only runs Main Line and Blue Line.
+    if (!procMainLine && !procBlueLine) { showLineError(); return; }
+
     const payload: OrderPayload = {
       customer: customer.trim(),
       po_number: poNumber.trim(),
@@ -757,6 +770,7 @@ function setQtyAsBdftConvert(on: boolean) {
         // ord-dims-01: the server's `lines` number the filtered payload, so re-derive the
         // on-screen numbering (same rule) and fall back to its message.
         if (data.code === "line_missing_dims") { showDimsError(missingDimsMessage(lineItems) || data.error); return; }
+        if (data.code === "line_required") { showLineError(); return; }
         setError(data.error || "Couldn't save the order. Try again.");
         return;
       }
@@ -1008,8 +1022,15 @@ function setQtyAsBdftConvert(on: boolean) {
         </section>
 
         {/* Production processes */}
-        <section className="space-y-3">
-          <h2 className="text-sm font-semibold text-text">Production processes</h2>
+        <section
+          role="group"
+          aria-labelledby="order-processes-heading"
+          aria-required="true"
+          aria-invalid={lineMissing || undefined}
+          className={lineMissing ? "space-y-3 rounded-lg border-2 border-[var(--warn-border)] p-3" : "space-y-3"}
+        >
+          <h2 id="order-processes-heading" className="text-sm font-semibold text-text">Production processes *</h2>
+          {lineMissing && <p className="text-xs font-semibold text-[var(--warn-text)]">{t("orders.lineRequired")}</p>}
           <ProcessPicker
             hint="Select which processes this job requires."
             value={[

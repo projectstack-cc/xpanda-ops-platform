@@ -12,6 +12,14 @@ export const PROCESSES = [
 
 export const PROCESS_NAMES: readonly string[] = PROCESSES.map((p) => p.name);
 
+// ord-line-01: the floor only runs these two (/v2/cutting). Every live order needs at least one.
+export const PRODUCTION_LINES: readonly string[] = ["Main Line", "Blue Line"];
+export const LINE_REQUIRED_MESSAGE = "Pick Main Line or Blue Line — without one the order never reaches the cutting floor.";
+/** True when the selection (names or {name} entries) includes Main Line or Blue Line. */
+export function hasProductionLine(sel: ReadonlyArray<string | { name: string }>): boolean {
+  return sel.some((x) => PRODUCTION_LINES.includes(typeof x === "string" ? x : x.name));
+}
+
 export type JobProcess = { name: string; completed: boolean };
 
 // Accepts the raw jobs.processes cell (JSON string) or an already-parsed array. Unknown names

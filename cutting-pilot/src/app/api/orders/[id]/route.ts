@@ -16,7 +16,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { getEnv } from "@/lib/db";
 import { canJobAction } from "@/lib/jobPerms";
 import { boardStatusChangeError } from "@/lib/board/statusOptions";
-import { PROCESS_NAMES, mergeProcesses, parseProcesses } from "@/lib/processes";
+import { LINE_REQUIRED_MESSAGE, PROCESS_NAMES, hasProductionLine, mergeProcesses, parseProcesses } from "@/lib/processes";
 import { computeAndPersistHoleyChunks } from "@/lib/holeyChunks";
 import { JOB_TO_SHIPMENT_SYNC, reconcileLoadingAssignments, syncJobFieldsToShipment, type JobSyncField } from "@/lib/logistics/jobSync";
 import { propagateJobCarrierToBols } from "@/lib/logistics/bolCarrier";
@@ -154,6 +154,11 @@ export async function PUT(request: NextRequest, ctx: { params: Promise<{ id: str
     }
     const prev = parseProcesses(existing.processes);
     const next = mergeProcesses(p.processes, prev);
+    // ord-line-01: a live order must keep Main Line or Blue Line. Shipped jobs are exempt so old
+    // records can be cleaned up (archived jobs are already rejected above).
+    if (existing.status !== "shipped" && !hasProductionLine(next)) {
+      return NextResponse.json({ ok: false, code: "line_required", error: LINE_REQUIRED_MESSAGE }, { status: 400 });
+    }
     for (const removed of prev.filter((e) => !next.some((n) => n.name === e.name))) {
       const busy = await DB.prepare(
         "SELECT 1 FROM cutting_lines WHERE job_id = ? AND line = ? AND line_status = 'in_progress' LIMIT 1"

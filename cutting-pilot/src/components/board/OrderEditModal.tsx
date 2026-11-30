@@ -36,7 +36,7 @@ import LoadTimesEditor, {
   type LoadTimesData,
 } from "@/components/orders/LoadTimesEditor";
 import type { BoardJob } from "./ProductionBoard";
-import { mergeProcesses, parseProcesses, type JobProcess } from "@/lib/processes";
+import { LINE_REQUIRED_MESSAGE, hasProductionLine, mergeProcesses, parseProcesses, type JobProcess } from "@/lib/processes";
 import { linesMissingDims, missingDimsMessage } from "@/lib/orderLineDims";
 
 interface EditJob {
@@ -164,6 +164,15 @@ export default function OrderEditModal({ jobId, onClose, onSaved, boardJobs = []
     setDimsChecked(true);
     requestAnimationFrame(() => saveErrorRef.current?.scrollIntoView({ behavior: "smooth", block: "center" }));
   }
+  // ord-line-01: once a save is blocked for no Main Line / Blue Line, flag the Cutting lines
+  // section until one is ticked (derived from job.processes, so ticking ML or BL clears it).
+  const [lineChecked, setLineChecked] = useState(false);
+  const lineMissing = lineChecked && !!job && job.status !== "shipped" && !hasProductionLine(job.processes);
+  function showLineError() {
+    setSaveError(LINE_REQUIRED_MESSAGE);
+    setLineChecked(true);
+    requestAnimationFrame(() => saveErrorRef.current?.scrollIntoView({ behavior: "smooth", block: "center" }));
+  }
 
   const [assignees, setAssignees] = useState<Assignee[]>([]);
   const [assignableUsers, setAssignableUsers] = useState<AssignableUser[]>([]);
@@ -255,6 +264,7 @@ export default function OrderEditModal({ jobId, onClose, onSaved, boardJobs = []
     setAssignees([]);
     setSaveError(null);
     setDimsChecked(false);
+    setLineChecked(false);
     setAssignError(null);
 
     (async () => {
@@ -403,6 +413,8 @@ export default function OrderEditModal({ jobId, onClose, onSaved, boardJobs = []
     }
     const dimsMsg = missingDimsMessage(lineItems);
     if (dimsMsg) { showDimsError(dimsMsg); return; }
+    // ord-line-01: a live order needs Main Line or Blue Line (shipped jobs exempt, like the API).
+    if (job.status !== "shipped" && !hasProductionLine(job.processes)) { showLineError(); return; }
     setSaving(true);
     setSaveError(null);
     try {
@@ -452,6 +464,7 @@ export default function OrderEditModal({ jobId, onClose, onSaved, boardJobs = []
       const data = await res.json();
       if (!res.ok || !data.ok) {
         if (data.code === "line_missing_dims") { showDimsError(data.error); return; }
+        if (data.code === "line_required") { showLineError(); return; }
         setSaveError(data.error || "Couldn't save. Try again.");
         return;
       }
@@ -997,8 +1010,15 @@ export default function OrderEditModal({ jobId, onClose, onSaved, boardJobs = []
           </section>
 
           {/* Cutting lines (board-lines-01) */}
-          <section className="space-y-2">
-            <h2 className="text-sm font-semibold text-text">Cutting lines</h2>
+          <section
+            role="group"
+            aria-labelledby="edit-processes-heading"
+            aria-required={job.status !== "shipped" || undefined}
+            aria-invalid={lineMissing || undefined}
+            className={lineMissing ? "space-y-2 rounded-lg border-2 border-[var(--warn-border)] p-3" : "space-y-2"}
+          >
+            <h2 id="edit-processes-heading" className="text-sm font-semibold text-text">Cutting lines{job.status !== "shipped" ? " *" : ""}</h2>
+            {lineMissing && <p className="text-xs font-semibold text-[var(--warn-text)]">{LINE_REQUIRED_MESSAGE}</p>}
             <ProcessPicker
               value={job.processes.map((p) => p.name)}
               onChange={(names) => setJob({ ...job, processes: mergeProcesses(names, job.processes) })}

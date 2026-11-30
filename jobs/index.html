@@ -3639,6 +3639,18 @@ async function saveJob() {
     return;
   }
 
+  // ord-line-01: every live order needs Main Line or Blue Line (the only lines the floor runs).
+  // Mirrors the server rule in _worker.js/routes/jobs.js: shipped/archived jobs are exempt on edit.
+  const editingJob = editingJobId ? allJobs.find(j => j.id === editingJobId) : null;
+  const lineRuleApplies = !editingJobId || !editingJob || (!editingJob.archived_at && editingJob.status !== 'shipped');
+  if (lineRuleApplies
+      && !document.getElementById('proc-main-line').checked
+      && !document.getElementById('proc-blue-line').checked) {
+    setModalStatus('Pick Main Line or Blue Line — without one the order never reaches the cutting floor.', true);
+    document.getElementById('proc-main-line').focus();
+    return;
+  }
+
   const shipDate = document.getElementById('f-ship-date').value;
 
   const loadCountVal = parseInt(document.getElementById('f-load-count').value, 10) || 1;

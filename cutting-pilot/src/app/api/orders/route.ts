@@ -7,7 +7,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { getEnv } from "@/lib/db";
 import { createJob, type JobCreateInput } from "@/lib/jobCreate";
-import { PROCESS_NAMES } from "@/lib/processes";
+import { PROCESS_NAMES, LINE_REQUIRED_MESSAGE, hasProductionLine } from "@/lib/processes";
 import { linesMissingDims, missingDimsMessage } from "@/lib/orderLineDims";
 
 // slip-parse-05: identical to slip-parse-03's copy in orders/[id]/route.ts (ported verbatim from
@@ -65,6 +65,11 @@ export async function POST(request: NextRequest) {
   const procsJson = (Array.isArray(p.processes) ? p.processes : [])
     .filter((x: any) => x && ALLOWED_PROCS.includes(String(x.name)))
     .map((x: any) => ({ name: String(x.name), completed: !!x.completed }));
+  // ord-line-01: every order needs Main Line or Blue Line (the only lines /v2/cutting runs).
+  // Route layer only — createJob() stays rule-free so QuickBooks creates remain exempt.
+  if (!hasProductionLine(procsJson)) {
+    return NextResponse.json({ ok: false, code: "line_required", error: LINE_REQUIRED_MESSAGE }, { status: 400 });
+  }
 
   // qb-01: normalize into JobCreateInput (same expressions the inline INSERT used to bind).
   const input: JobCreateInput = {

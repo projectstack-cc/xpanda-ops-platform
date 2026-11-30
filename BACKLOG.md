@@ -370,6 +370,7 @@
   retries a processing failure. Add a periodic sweep using QBO `ChangeDataCapture` for Invoice since the
   last sweep, feeding the same `processEvents` path. Needs a cron trigger on the v2 Worker. This is
   the safety net against silent drift.
+- [ ] **ord-line-01 follow-up — QB-created jobs land with no line;** the review queue / board must prompt for one before QB-R goes live. (`createJob()` is deliberately exempt from the Main Line / Blue Line rule.)
 
 ---
 
@@ -381,6 +382,7 @@
 > `job_line_items`; no new schema.
 
 - [ ] **Orders desk:** ord-dash-03 batch slip drop (flag slips whose text matches an ordinal wording (OFFLOAD / DELIVER / `<ORD> TO DELIVER`) but yield no zones, per the slip-parse-08/10 BACKLOG item; reuse `lib/orders/deskLabels.ts`), ord-dash-04 cutover (held). ord-dash-01 (`GET /v2/api/orders/desk`) and ord-dash-02 (`/v2/orders/desk` UI, dark) shipped.
+  - ord-dash-03 batch rows must require ML/BL (reuse `hasProductionLine` from `lib/processes.ts`, ord-line-01).
 - [ ] **Orders desk i18n (en/es/ht).** `/v2/orders/desk` is English-only (like Reports); move its strings and `deskLabels.ts` labels to the lang dictionaries.
 - [ ] **Desk Edit omits `boardJobs`**, so trailer-group link candidates are empty in the desk's Edit modal; pass a candidate list if Steve links trailers from the desk.
 - [ ] **Orders desk — density conflicts aren't persisted.** If the desk should flag them, store a per-line flag at create (schema change).
