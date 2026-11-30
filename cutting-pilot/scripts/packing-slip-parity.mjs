@@ -182,6 +182,31 @@ for (const [text, want] of UNIT_CASES) {
   });
 }
 
+// ── ord-dash-03: v2-only zone_ordinal_seen on the prefill (mapToPrefill(parseDoc(…))) ──
+// True where a zone ordinal is on the slip, false for label wording alone / no zones. Not a parity
+// field (the legacy parser doesn't have it), so normDoc above never compares it.
+const ORDINAL_CASES = [
+  ["INV 4404 —", true],
+  ["SYN 9101 —", true],
+  ["SYN 9108 —", false],
+  ["INV 4417 — wrapped", false],
+];
+for (const [prefix, want] of ORDINAL_CASES) {
+  const fx = SLIP_FIXTURES.find((f) => f.name.startsWith(prefix));
+  const got = fx ? v2.mapToPrefill(v2.parseDoc(rawCopy(fx.items))).zone_ordinal_seen : undefined;
+  const ok = got === want;
+  if (!ok) failed = true;
+  rows.push({
+    name: `zone_ordinal_seen: ${fx ? fx.name : prefix}`,
+    items: "-",
+    legacy: "-",
+    v2: ok ? "PASS" : "FAIL",
+    parity: "-",
+    extra: "-",
+    details: ok ? [] : [`[v2] zone_ordinal_seen expected ${want} got ${fmt(got)}`],
+  });
+}
+
 // ── Report ──
 const cols = ["name", "items", "legacy", "v2", "parity", "extra"];
 const heads = { name: "fixture", items: "items L/v2", legacy: "expect:legacy", v2: "expect:v2", parity: "parity", extra: "hb-dims" };

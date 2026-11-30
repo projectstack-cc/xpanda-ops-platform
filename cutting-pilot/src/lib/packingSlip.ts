@@ -93,6 +93,8 @@ interface ParsedDoc {
   line_items: ParsedLineItem[];
   offload_zones_enabled: 0 | 1;
   offload_warnings: OffloadWarning[];
+  /** ord-dash-03: v2-only — slipHasZoneOrdinal() on the parsed rows (not in the legacy parser). */
+  zone_ordinal_seen?: boolean;
 }
 
 export interface PackingSlipPrefill {
@@ -111,6 +113,10 @@ export interface PackingSlipPrefill {
   line_items?: OrderLineItem[];
   offload_zones_enabled?: boolean;
   offload_warnings?: OffloadWarning[];
+  /** ord-dash-03: some row carries an OFFLOAD / DELIVER zone ordinal (slip-parse-10's rule; label
+   *  wording alone never counts). Batch flags "Possible missed zones" when this is true but
+   *  offload_zones_enabled is false. v2-only; the parity harness ignores it. */
+  zone_ordinal_seen?: boolean;
 }
 
 export type ParsePackingSlipResult =
@@ -970,6 +976,8 @@ function parseDoc(rawItems: RawItem[]): ParsedDoc {
 
   // slip-parse-05: legacy parseDoc tail order, verbatim — tagOffloadZones → zone flags on the doc →
   // dropHbBdftSummaries → tagDensityConflicts → delete _rawText → qty filter (below).
+  // ord-dash-03: the same check tagOffloadZones() opens with, kept for the batch upload's warning.
+  data.zone_ordinal_seen = slipHasZoneOrdinal(data.line_items || []);
   const zoneResult = tagOffloadZones(data.line_items || []);
   data.line_items = zoneResult.items;
   data.offload_zones_enabled = zoneResult.zonesFound > 0 ? 1 : 0;
@@ -1026,6 +1034,7 @@ function mapToPrefill(data: ParsedDoc): PackingSlipPrefill {
 
   prefill.offload_zones_enabled = !!data.offload_zones_enabled;
   prefill.offload_warnings = data.offload_warnings;
+  prefill.zone_ordinal_seen = !!data.zone_ordinal_seen;
 
   if (data.line_items.length) {
     prefill.line_items = data.line_items.map((li) => {

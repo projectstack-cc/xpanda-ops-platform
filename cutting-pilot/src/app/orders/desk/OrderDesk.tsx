@@ -8,8 +8,12 @@
 //   detail → OrderDetailModal (read-only: no quickEdit, no onViewBol; its cut-list viewer covers printing)
 //   edit   → OrderEditModal (boardJobs omitted — see BACKLOG)
 //   entry  → OrderEntryForm embedded in SlideOver size="xl"; its success screen stays in the panel.
+//   batch  → ord-dash-03 BatchSlipPanel in SlideOver size="xl". Its state lives in useBatchSlips HERE
+//            (SlideOver unmounts children when closed). Fix opens `entry` with the row's File; Done or
+//            the form's X returns to `batch`. A Created / Existing-order link opens `detail` with
+//            returnTo "batch". Closing the batch with uncreated rows asks in-panel first.
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Plus, RefreshCw } from "lucide-react";
+import { FileStack, Plus, RefreshCw } from "lucide-react";
 import PlatformHeader from "@/components/PlatformHeader";
 import MetricTile from "@/components/dashboard/MetricTile";
 import { type RangeValue } from "@/components/dashboard/RangeSelector";
@@ -19,6 +23,8 @@ import OrderDetailModal from "@/components/board/OrderDetailModal";
 import OrderEditModal from "@/components/board/OrderEditModal";
 import AttentionPanel from "@/components/orders/desk/AttentionPanel";
 import RecentOrders, { SkeletonRows } from "@/components/orders/desk/RecentOrders";
+import BatchSlipPanel from "@/components/orders/desk/BatchSlipPanel";
+import { useBatchSlips } from "./useBatchSlips";
 import { etNowWallClock } from "@/lib/etDateTime";
 import { presetRange } from "@/lib/reports/range";
 import type { DeskResponse } from "@/types/ordersDesk";
@@ -31,12 +37,15 @@ interface Props {
 
 type Overlay =
   | { kind: "none" }
-  | { kind: "detail"; id: string }
+  | { kind: "detail"; id: string; returnTo?: "batch" }
   | { kind: "edit"; id: string }
-  | { kind: "entry"; invoice?: string };
+  | { kind: "entry"; invoice?: string; fixRowId?: string }
+  | { kind: "batch" };
 
 const PRIMARY_BTN =
   "min-h-[44px] px-4 inline-flex items-center gap-2 rounded-md bg-[var(--brand)] text-white text-sm font-semibold cursor-pointer hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]";
+const SECONDARY_BTN =
+  "min-h-[44px] px-4 inline-flex items-center gap-2 rounded-md border border-[var(--input-border)] text-text text-sm font-semibold cursor-pointer hover:bg-[var(--ghost-bg)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]";
 
 export default function OrderDesk({ userName, isAdmin, permissions }: Props) {
   const [today] = useState(() => etNowWallClock().date);
@@ -81,6 +90,26 @@ export default function OrderDesk({ userName, isAdmin, permissions }: Props) {
     if (refresh) refetch();
   }
 
+  // ord-dash-03: batch packing-slip upload.
+  const batch = useBatchSlips(refetch);
+  const fixRow = overlay.kind === "entry" && overlay.fixRowId ? batch.rows.find((r) => r.id === overlay.fixRowId) ?? null : null;
+  function backToBatch() {
+    setOverlay({ kind: "batch" });
+    refetch();
+  }
+  function closeBatch() {
+    if (batch.pending > 0) {
+      batch.setConfirmingClose(true);
+      return;
+    }
+    batch.clear();
+    closeOverlay(true);
+  }
+  function discardBatch() {
+    batch.clear();
+    closeOverlay(true);
+  }
+
   const kpis = data?.kpis;
   const attentionCount = kpis ? kpis.attention_jobs + kpis.schedule_gaps : undefined;
 
@@ -94,10 +123,19 @@ export default function OrderDesk({ userName, isAdmin, permissions }: Props) {
             <h1 className="text-xl font-bold tracking-tight text-text">Order desk</h1>
             <p className="text-xs text-muted">Orders entered, and what still needs fixing before they reach the floor.</p>
           </div>
-          <button type="button" className={PRIMARY_BTN} onClick={() => setOverlay({ kind: "entry" })}>
-            <Plus size={16} aria-hidden="true" />
-            New order
-          </button>
+          <div className="flex flex-wrap items-center gap-2">
+            <button type="button" className={SECONDARY_BTN} onClick={() => setOverlay({ kind: "batch" })}>
+              <FileStack size={16} aria-hidden="true" />
+              Upload slips
+              {batch.rows.length > 0 && (
+                <span className="font-mono tabular-nums text-xs text-muted" aria-label={`${batch.rows.length} in the batch`}>({batch.rows.length})</span>
+              )}
+            </button>
+            <button type="button" className={PRIMARY_BTN} onClick={() => setOverlay({ kind: "entry" })}>
+              <Plus size={16} aria-hidden="true" />
+              New order
+            </button>
+          </div>
         </div>
 
         {error && (
@@ -157,7 +195,10 @@ export default function OrderDesk({ userName, isAdmin, permissions }: Props) {
         )}
       </main>
 
-      <OrderDetailModal jobId={overlay.kind === "detail" ? overlay.id : null} onClose={() => closeOverlay(false)} />
+      <OrderDetailModal
+        jobId={overlay.kind === "detail" ? overlay.id : null}
+        onClose={() => (overlay.kind === "detail" && overlay.returnTo === "batch" ? setOverlay({ kind: "batch" }) : closeOverlay(false))}
+      />
       <OrderEditModal
         jobId={overlay.kind === "edit" ? overlay.id : null}
         onClose={() => closeOverlay(false)}
@@ -165,15 +206,48 @@ export default function OrderDesk({ userName, isAdmin, permissions }: Props) {
         isAdmin={isAdmin}
         permissions={permissions}
       />
-      <SlideOver isOpen={overlay.kind === "entry"} onClose={() => closeOverlay(true)} title="New order" size="xl">
-        {overlay.kind === "entry" && (
-          <OrderEntryForm
-            userName={userName}
-            isAdmin={isAdmin}
-            permissions={permissions}
-            embedded
-            initialInvoice={overlay.invoice}
-            onDone={() => closeOverlay(true)}
+      <SlideOver
+        isOpen={overlay.kind === "entry"}
+        onClose={() => (fixRow ? backToBatch() : closeOverlay(true))}
+        title={fixRow ? `Fix slip — ${fixRow.filename}` : "New order"}
+        size="xl"
+      >
+        {overlay.kind === "entry" &&
+          (fixRow ? (
+            <OrderEntryForm
+              key={fixRow.id}
+              userName={userName}
+              isAdmin={isAdmin}
+              permissions={permissions}
+              embedded
+              initialSlipFile={fixRow.file}
+              initialCarrier={fixRow.carrier}
+              initialCustomerPickup={fixRow.customerPickup}
+              initialProcesses={fixRow.processes}
+              onCreated={(job) => batch.markCreated(fixRow.id, job)}
+              onDone={backToBatch}
+            />
+          ) : (
+            <OrderEntryForm
+              userName={userName}
+              isAdmin={isAdmin}
+              permissions={permissions}
+              embedded
+              initialInvoice={overlay.invoice}
+              onDone={() => closeOverlay(true)}
+            />
+          ))}
+      </SlideOver>
+      <SlideOver isOpen={overlay.kind === "batch"} onClose={closeBatch} title="Batch packing slips" size="xl">
+        {overlay.kind === "batch" && (
+          <BatchSlipPanel
+            batch={batch}
+            onFix={(row) => {
+              batch.setConfirmingClose(false);
+              setOverlay({ kind: "entry", fixRowId: row.id });
+            }}
+            onOpenJob={(id) => setOverlay({ kind: "detail", id, returnTo: "batch" })}
+            onDiscardAndClose={discardBatch}
           />
         )}
       </SlideOver>

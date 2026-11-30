@@ -8,8 +8,10 @@ import { FileUp, Plus, Printer, Trash2 } from "lucide-react";
 import PlatformHeader from "@/components/PlatformHeader";
 import { useLang } from "@/components/lang";
 import { parsePackingSlip, type OffloadWarning } from "@/lib/packingSlip";
-import { matchLineItemToPart, loadPartsLibrary, partDimsString, hbSlipDims } from "@/lib/partMatch";
+import { loadPartsLibrary, type Part } from "@/lib/partMatch";
 import { bdftPerPiece, computeTotalBdft } from "@/lib/bdft";
+import { buildOrderPayload, fileToBase64, prepareSlipLines, type OrderPayload } from "@/lib/orders/orderPayload";
+import { applyShipToChoice, hasFullShipTo, validateShipTo } from "@/lib/orders/shipTo";
 import { linesMissingDims, missingDimsMessage } from "@/lib/orderLineDims";
 import { buildCutListPdf, type CutListJob } from "@/lib/cutList";
 import PartsPicker from "@/components/orders/PartsPicker";
@@ -48,48 +50,8 @@ export interface OrderLineItem {
   density_conflict?: { category_density: number; description_density: number };
 }
 
-export interface OrderPayload {
-  customer: string;
-  po_number: string;
-  invoice_number: string;
-  ship_to_company: string;
-  ship_to_attention: string;
-  ship_to_street: string;
-  ship_to_city: string;
-  ship_to_state: string;
-  ship_to_zip: string;
-  ship_to_street2?: string;
-  ship_to_verified?: string;
-  ship_to_standardized?: unknown;
-  ship_to_verified_at?: string;
-  customer_pickup: boolean;
-  carrier: string;
-  delivery_time: string;
-  scrap_pickup: string;
-  contact_name: string;
-  contact_phone: string;
-  processes: Array<{ name: string; completed: boolean }>;
-  ship_date: string;
-  load_count: number;
-  total_bdft: number;
-  cutting_instructions: string;
-  packing_instructions: string;
-  notes: string;
-  packing_slip_filename?: string;
-  packing_slip_invoice?: string;
-  offload_zones_enabled?: boolean; // slip-parse-05
-  source?: "manual" | "packing_slip"; // quickwin-03: slip PDF attached → packing_slip
-  line_items: Array<{
-    part_number: string;
-    description: string;
-    quantity: number;
-    dimensions: string;
-    density: string;
-    offload_seq?: number;
-    zone_label?: string;
-    zone_bdft?: number;
-  }>;
-}
+// ord-dash-03: moved to src/lib/orders/orderPayload.ts (shared with the desk's batch upload).
+export type { OrderPayload };
 
 // slip-parse-05: v2 t() has no interpolation — fill {placeholders} (function replacer so a label
 // containing "$" is inserted literally).
@@ -149,9 +111,20 @@ interface OrderEntryFormProps {
   initialInvoice?: string;
   /** ord-dash-02: embedded success screen's "Done" button. */
   onDone?: () => void;
+  /** ord-dash-03: batch Fix — parse this slip once on mount, exactly as if it had been dropped. */
+  initialSlipFile?: File;
+  /** ord-dash-03: batch row inputs, pre-applied (the slip never sets these fields). */
+  initialCarrier?: string;
+  initialCustomerPickup?: boolean;
+  initialProcesses?: string[];
+  /** ord-dash-03: called right after a successful create, before the success screen. */
+  onCreated?: (job: { id: string; invoice_number: string }) => void;
 }
 
-export default function OrderEntryForm({ userName, isAdmin, permissions, embedded, initialInvoice, onDone }: OrderEntryFormProps) {
+export default function OrderEntryForm({
+  userName, isAdmin, permissions, embedded, initialInvoice, onDone,
+  initialSlipFile, initialCarrier, initialCustomerPickup, initialProcesses, onCreated,
+}: OrderEntryFormProps) {
   const { t } = useLang();
   const [customer, setCustomer] = useState("");
   const [poNumber, setPoNumber] = useState("");
@@ -165,8 +138,8 @@ export default function OrderEntryForm({ userName, isAdmin, permissions, embedde
   const [shipToZip, setShipToZip] = useState("");
 
   const [shipDate, setShipDate] = useState("");
-  const [customerPickup, setCustomerPickup] = useState(false);
-  const [carrier, setCarrier] = useState("");
+  const [customerPickup, setCustomerPickup] = useState(initialCustomerPickup ?? false);
+  const [carrier, setCarrier] = useState(initialCarrier ?? "");
   const [loadCount, setLoadCount] = useState("1");
   const [deliveryTime, setDeliveryTime] = useState("");
   // dlv-03: per-load delivery times (one row per load). `deliveryTime` is now the editor's pattern text.
@@ -179,11 +152,11 @@ export default function OrderEntryForm({ userName, isAdmin, permissions, embedde
   const [contactName, setContactName] = useState("");
   const [contactPhone, setContactPhone] = useState("");
   const [dragActive, setDragActive] = useState(false);
-  const [procCrossCutter, setProcCrossCutter] = useState(false);
-  const [procHoleCutter, setProcHoleCutter] = useState(false);
-  const [procMainLine, setProcMainLine] = useState(false);
-  const [procBlueLine, setProcBlueLine] = useState(false);
-  const [procLaminate, setProcLaminate] = useState(false);
+  const [procCrossCutter, setProcCrossCutter] = useState(!!initialProcesses?.includes("Cross Cutter"));
+  const [procHoleCutter, setProcHoleCutter] = useState(!!initialProcesses?.includes("Hole Cutter"));
+  const [procMainLine, setProcMainLine] = useState(!!initialProcesses?.includes("Main Line"));
+  const [procBlueLine, setProcBlueLine] = useState(!!initialProcesses?.includes("Blue Line"));
+  const [procLaminate, setProcLaminate] = useState(!!initialProcesses?.includes("Laminate"));
 
   const [lineItems, setLineItems] = useState<OrderLineItem[]>([{ ...EMPTY_LINE }]);
   // slip-parse-05: offload zones from a parsed packing slip (legacy parsedOffloadZonesEnabled).
@@ -299,11 +272,7 @@ export default function OrderEntryForm({ userName, isAdmin, permissions, embedde
       // (R2 by default, D1 base64 fallback) on POST — otherwise the legacy job board
       // has no packing slip to display. Mirrors legacy /api/jobs/ POST behavior.
       try {
-        const buf = await file.arrayBuffer();
-        const bytes = new Uint8Array(buf);
-        let bin = "";
-        for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
-        setPackingSlipBase64(btoa(bin));
+        setPackingSlipBase64(await fileToBase64(file));
       } catch {
         /* if we can't read the bytes, the form still saves with just the filename */
       }
@@ -320,28 +289,15 @@ export default function OrderEntryForm({ userName, isAdmin, permissions, embedde
       if (data.contact_name) setContactName(data.contact_name);
       if (data.contact_phone) setContactPhone(data.contact_phone);
       if (data.line_items && data.line_items.length) {
-        let items = data.line_items;
         // Auto-match each parsed line to the parts library (fail-open: unmatched rows stay blank
-        // for manual entry / the "From parts library" picker).
+        // for manual entry / the "From parts library" picker), HB dims, zoned-first order.
+        let parts: Part[] | null = null;
         try {
-          const parts = await loadPartsLibrary();
-          items = items.map((li) => {
-            const m = matchLineItemToPart(li, parts);
-            return m
-              ? { ...li, part_id: m.part.id, part_number: m.part.part_number,
-                  dimensions: li.dimensions || partDimsString(m.part) }
-              : li;
-          });
+          parts = await loadPartsLibrary();
         } catch {
           /* parts unavailable — leave rows for manual entry */
         }
-        items = items.map((li) => (li.dimensions ? li : { ...li, dimensions: hbSlipDims(li) }));
-        // slip-parse-05: delivery order, same as legacy prefillForm — zoned lines by offload_seq
-        // ascending (no seq → 999), unzoned lines after in their original parse order.
-        const zoned = items.filter((li) => li.zone_label);
-        const unzoned = items.filter((li) => !li.zone_label);
-        zoned.sort((a, b) => (a.offload_seq ?? 999) - (b.offload_seq ?? 999));
-        items = [...zoned, ...unzoned];
+        const items = prepareSlipLines(data.line_items, parts);
         setOffloadZonesEnabled(!!data.offload_zones_enabled);
         setOffloadWarnings(data.offload_warnings ?? []);
         setLineItems(items);
@@ -352,6 +308,16 @@ export default function OrderEntryForm({ userName, isAdmin, permissions, embedde
       setParsing(false);
     }
   }
+
+  // ord-dash-03: batch Fix hands the row's File in — parse it once (ref guard: dev StrictMode
+  // double-fires mount effects). Carrier / pickup / lines were seeded into useState above.
+  const initialSlipDoneRef = useRef(false);
+  useEffect(() => {
+    if (!initialSlipFile || initialSlipDoneRef.current) return;
+    initialSlipDoneRef.current = true;
+    handleSlipFile(initialSlipFile);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   function updateLine(idx: number, patch: Partial<OrderLineItem>) {
     setLineItems((prev) => prev.map((li, i) => {
@@ -662,100 +628,28 @@ function setQtyAsBdftConvert(on: boolean) {
     // ord-line-01: the floor (/v2/cutting) only runs Main Line and Blue Line.
     if (!procMainLine && !procBlueLine) { showLineError(); return; }
 
-    const payload: OrderPayload = {
-      customer: customer.trim(),
-      po_number: poNumber.trim(),
-      invoice_number: invoiceNumber.trim(),
-      ship_to_company: shipToCompany.trim(),
-      ship_to_attention: shipToAttention.trim(),
-      ship_to_street: shipToStreet.trim(),
-      ship_to_city: shipToCity.trim(),
-      ship_to_state: shipToState.trim(),
-      ship_to_zip: shipToZip.trim(),
-      customer_pickup: customerPickup,
-      carrier: carrier.trim(),
-      ship_date: shipDate,
-      // dlv-03: createJob is unchanged — the typed pattern if any, else the expanded rows' summary.
-      delivery_time: deliveryTime.trim() || draftsSummary(loadTimes),
-      scrap_pickup: scrapPickup,
-      contact_name: contactName.trim(),
-      contact_phone: contactPhone.trim(),
-      processes: [
-        { name: "Cross Cutter", completed: false, checked: procCrossCutter },
-        { name: "Hole Cutter", completed: false, checked: procHoleCutter },
-        { name: "Main Line", completed: false, checked: procMainLine },
-        { name: "Blue Line", completed: false, checked: procBlueLine },
-        { name: "Laminate", completed: false, checked: procLaminate },
-      ]
-        .filter((p) => p.checked)
-        .map((p) => ({ name: p.name, completed: p.completed })),
-      load_count: Number.isFinite(Number(loadCount)) && Number(loadCount) > 0 ? Number(loadCount) : 1,
-      total_bdft: totalBdft,
-      cutting_instructions: cuttingInstructions.trim(),
-      packing_instructions: packingInstructions.trim(),
-      notes: notes.trim(),
-      ...(packingSlipFilename ? { packing_slip_filename: packingSlipFilename } : {}),
-      ...(packingSlipFilename && invoiceNumber.trim() ? { packing_slip_invoice: invoiceNumber.trim() } : {}),
-      ...(packingSlipBase64 ? { packing_slip_pdf: packingSlipBase64 } : {}),
-      source: packingSlipBase64 ? "packing_slip" : "manual",
-      offload_zones_enabled: offloadZonesEnabled,
-      line_items: lineItems
-        .filter((li) => li.part_number.trim() || li.description.trim())
-        .map((li) => ({
-          part_number: li.part_number.trim(),
-          description: li.description.trim(),
-          quantity: Number.isFinite(Number(li.quantity)) ? Number(li.quantity) : 0,
-          dimensions: li.dimensions.trim(),
-          density: li.density.trim(),
-          ...(li.part_id ? { part_id: li.part_id } : {}),
-          ...(li.offload_seq != null ? { offload_seq: li.offload_seq } : {}),
-          ...(li.zone_label ? { zone_label: li.zone_label } : {}),
-          ...(li.zone_bdft != null ? { zone_bdft: li.zone_bdft } : {}),
-        })),
-    };
+    // ord-dash-03: the shared builder (src/lib/orders/orderPayload.ts) — batch upload uses it too.
+    const payload: OrderPayload = buildOrderPayload({
+      customer, poNumber, invoiceNumber,
+      shipToCompany, shipToAttention, shipToStreet, shipToCity, shipToState, shipToZip,
+      customerPickup, carrier, shipDate, deliveryTime, loadTimesSummary: draftsSummary(loadTimes),
+      scrapPickup, contactName, contactPhone,
+      procCrossCutter, procHoleCutter, procMainLine, procBlueLine, procLaminate,
+      loadCount, lineItems, cuttingInstructions, packingInstructions, notes,
+      packingSlipFilename, packingSlipBase64, offloadZonesEnabled,
+    });
 
     // ── Ship-to verification (Lob via legacy /api/address/validate) — fail-open ──
-    const hasFullShipTo = !!(payload.ship_to_street && payload.ship_to_city && payload.ship_to_state && payload.ship_to_zip);
-    if (hasFullShipTo) {
-      let result: any = { status: "unverifiable" };
-      try {
-        const vr = await fetch("/api/address/validate", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            street: payload.ship_to_street,
-            street2: "",
-            city: payload.ship_to_city,
-            state: payload.ship_to_state,
-            zip: payload.ship_to_zip,
-          }),
-        });
-        const vb = await vr.json();
-        if (vr.ok && vb?.data) result = vb.data;
-      } catch {
-        result = { status: "unverifiable" };
-      }
-
-      let finalStatus: string = result.status || "unverifiable";
+    if (hasFullShipTo(payload)) {
+      const result = await validateShipTo(payload);
+      let choice: "use" | "keep" | undefined;
       if (result.status === "corrected" && result.standardized) {
-        const choice = await askAddressChoice(
+        choice = await askAddressChoice(
           { street: payload.ship_to_street, city: payload.ship_to_city, state: payload.ship_to_state, zip: payload.ship_to_zip },
           result.standardized
         );
-        if (choice === "use") {
-          payload.ship_to_street = result.standardized.street || payload.ship_to_street;
-          payload.ship_to_street2 = result.standardized.street2 || "";
-          payload.ship_to_city = result.standardized.city || payload.ship_to_city;
-          payload.ship_to_state = result.standardized.state || payload.ship_to_state;
-          payload.ship_to_zip = result.standardized.zip || payload.ship_to_zip;
-          finalStatus = "corrected";
-        } else {
-          finalStatus = "kept_original";
-        }
       }
-      payload.ship_to_verified = finalStatus;
-      payload.ship_to_standardized = result.standardized || null;
-      payload.ship_to_verified_at = new Date().toISOString();
+      applyShipToChoice(payload, result, choice);
     }
 
     setSaving(true);
@@ -774,6 +668,7 @@ function setQtyAsBdftConvert(on: boolean) {
         setError(data.error || "Couldn't save the order. Try again.");
         return;
       }
+      onCreated?.({ id: data.id, invoice_number: payload.invoice_number });
       await savePerLoadTimes(data.id, payload.invoice_number);
       await savePerLoadCarriers(data.id);
       setSavedId(data.id);

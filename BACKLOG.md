@@ -381,8 +381,8 @@
 > fallback. Both boards are in **active testing**; legacy retirement (jb-09) has no date. Reuses `jobs` +
 > `job_line_items`; no new schema.
 
-- [ ] **Orders desk:** ord-dash-03 batch slip drop (flag slips whose text matches an ordinal wording (OFFLOAD / DELIVER / `<ORD> TO DELIVER`) but yield no zones, per the slip-parse-08/10 BACKLOG item; reuse `lib/orders/deskLabels.ts`), ord-dash-04 cutover (held). ord-dash-01 (`GET /v2/api/orders/desk`) and ord-dash-02 (`/v2/orders/desk` UI, dark) shipped.
-  - ord-dash-03 batch rows must require ML/BL (reuse `hasProductionLine` from `lib/processes.ts`, ord-line-01).
+- [ ] **Orders desk:** ord-dash-05 (next), ord-dash-04 cutover (held). ord-dash-01 (`GET /v2/api/orders/desk`), ord-dash-02 (`/v2/orders/desk` UI, dark) and ord-dash-03 (batch packing-slip upload, dark) shipped.
+- [ ] **Batch: per-load times/carriers are left to the schedule sync and the board.** ord-dash-03 batch rows never PUT `job_load_times` / per-load carriers (load count is always 1 and no delivery-time pattern is entered); the schedule sync sets times for invoiced orders, and anything else is set from the Job Board. Add per-row load count / delivery time only if Steve asks.
 - [ ] **Orders desk i18n (en/es/ht).** `/v2/orders/desk` is English-only (like Reports); move its strings and `deskLabels.ts` labels to the lang dictionaries.
 - [ ] **Desk Edit omits `boardJobs`**, so trailer-group link candidates are empty in the desk's Edit modal; pass a candidate list if Steve links trailers from the desk.
 - [ ] **Orders desk — density conflicts aren't persisted.** If the desk should flag them, store a per-line flag at create (schema change).
@@ -652,7 +652,6 @@
 - [ ] Surface ZIP+4 (`ship_to_standardized.zip4`, captured by P249's Lob verification) onto the printed BOL.
 - [ ] **Lob verification: act on diagnostic outcome from P255.** P255 added `key_mode`/`error_detail` observability but changed no verification behavior. After deploy, Steve must save a job with a known-good address and read the browser console: `key_mode: 'test'` → swap the Worker secret to a `live_` key (hypothesis confirmed, no code change needed); `key_mode: 'live'` + `reason: 'lob_error'` → read `error_detail`'s Lob HTTP status (401 bad key / 429 rate limit / 5xx outage) and scope a follow-up fix from there; `key_mode: 'live'` + `no_match` on a verified-correct address → escalate to Lob (data/account issue, not a code bug).
 - [ ] **P254 follow-up — real `street2` form input.** P254 stopped the job form from hardcoding a blank `ship_to_street2` on every save (it now only ever writes a Lob-suggested value), but there is still no manual suite/unit-line input on the job form. Add one if the Lob flow shows manual entry needs it (e.g. addresses with a suite # that Lob doesn't split out).
-- [ ] **Batch Packing Slip upload in v2 order entry (`/v2/orders`)** — allow uploading multiple packing slips at once to create multiple jobs in bulk; likely a first feature of a planned Order Entry dashboard.
 - [ ] Create packet feature with Bill of Materials (BOM)
 - [ ] Recurring jobs / job templates — "duplicate as template" or "create from previous" for repeat customers (e.g. DiversiTech, All Florida Weatherproofing)
 - [ ] Label printing — UL labels (DiversiTech labels shipped in P421)
