@@ -7,6 +7,7 @@ import * as XLSX from "xlsx";
 import { getAccessToken, type GoogleAuthEnv } from "./google-auth";
 import type { PushEnv } from "./push";
 import { syncLoadTimesForJobs } from "./loadTimesSync";
+import { syncShipDatesFromSchedule } from "./shipDateSync";
 
 // dlv-02: PushEnv's optional VAPID keys ride along so the per-load delivery-time sync can push its
 // change alerts (custom-worker.ts passes the full Worker env).
@@ -440,4 +441,9 @@ export async function runSchedulePoll(env: ScheduleEnv): Promise<void> {
 
   await matchAndUpsert(env.DB, parsedRows, Array.from(sheetData.keys()));
   await syncLoadTimesForJobs(env).catch((err) => console.error("load-times: sync failed", err));
+  // ship-days-02: order ship date + unshipped BOL dates follow the schedule. Runs AFTER the load-times
+  // sync so the ship-days-01 triggers have already mirrored each load's day onto loading_assignments.
+  await syncShipDatesFromSchedule(env, Array.from(sheetData.keys())).catch((err) =>
+    console.error("ship-dates: sync failed", err)
+  );
 }
