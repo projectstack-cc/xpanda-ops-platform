@@ -16,17 +16,31 @@ function normalizeDate(d: string): string {
   return d;
 }
 
+// ord-dash-05: `month` + `onMonthChange` make the month controlled (Orders desk drives its fetch from
+// it); when absent the calendar keeps its own month state exactly as before (production board).
+// `flaggedIds` adds a small warn dot to those jobs; absent → no extra markup.
 export default function CalendarView({
   jobs,
   onSelectJob,
+  month: monthProp,
+  onMonthChange,
+  flaggedIds,
 }: {
   jobs: CalJob[];
   onSelectJob: (id: string) => void;
+  month?: Date;
+  onMonthChange?: (d: Date) => void;
+  flaggedIds?: ReadonlySet<string>;
 }) {
-  const [month, setMonth] = useState(() => {
+  const [ownMonth, setOwnMonth] = useState(() => {
     const n = new Date();
     return new Date(n.getFullYear(), n.getMonth(), 1);
   });
+  const month = monthProp ?? ownMonth;
+  const setMonth = (d: Date) => {
+    if (monthProp === undefined) setOwnMonth(d);
+    onMonthChange?.(d);
+  };
   const [dayModal, setDayModal] = useState<string | null>(null);
 
   const jobsByDate = useMemo(() => {
@@ -88,7 +102,10 @@ export default function CalendarView({
                 {list.slice(0, 4).map((j) => {
                   const v = STATUS_VARIANTS[j.status] ?? { cls: "border border-[var(--border)] text-[var(--text-hint)]" };
                   return (
-                    <button key={j.id} type="button" onClick={() => onSelectJob(j.id)} title={`${j.customer ?? "Untitled"} — ${j.status.replace(/_/g, " ")}`} className={`block w-full truncate text-left text-[11px] rounded px-1.5 py-0.5 cursor-pointer ${v.cls}`}>
+                    <button key={j.id} type="button" onClick={() => onSelectJob(j.id)} title={`${j.customer ?? "Untitled"} — ${j.status.replace(/_/g, " ")}${flaggedIds?.has(j.id) ? " — needs attention" : ""}`} className={`block w-full truncate text-left text-[11px] rounded px-1.5 py-0.5 cursor-pointer ${v.cls}`}>
+                      {flaggedIds?.has(j.id) && (
+                        <span role="img" aria-label="Needs attention" className="inline-block w-1.5 h-1.5 mr-1 align-middle rounded-full bg-[var(--danger-ink)]" />
+                      )}
                       {j.customer || "Untitled"}
                     </button>
                   );

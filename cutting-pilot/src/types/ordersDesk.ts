@@ -3,6 +3,7 @@
 
 export type AttentionRule =
   | "schedule_gap"        // on the schedule sheet, no job
+  | "schedule_changed"    // ord-dash-05: unacked sheet-driven ship date/time change (job_load_times)
   | "no_ship_date"
   | "no_processes"
   | "blank_dims"
@@ -14,7 +15,8 @@ export interface AttentionItem {
   invoice_number: string | null;
   customer: string | null;
   ship_date: string | null;       // YYYY-MM-DD
-  detail: string | null;          // e.g. "Lines 2, 5" for blank_dims; ship_to_verified value; schedule sheet_status
+  detail: string | null;          // e.g. "Lines 2, 5" for blank_dims; ship_to_verified value; schedule sheet_status;
+                                  // schedule_changed: "Thurs 8:30AM → Tues 8:30AM" / "Load 1: … → …; Load 3: … → …"
 }
 
 export interface DeskRecentRow {
@@ -37,15 +39,18 @@ export interface DeskKpis {
   entered_today: number;          // jobs whose created_et_date === today (ET), archived included
   entered_week: number;           // current ET week Mon–Sun, independent of from/to
   bdft_week: number;              // Σ total_bdft (null → 0) over entered_week jobs, rounded to whole bdft
-  attention_jobs: number;         // distinct job_ids across attention[] (excl. schedule gaps)
+  attention_jobs: number;         // distinct job_ids across attention[] (excl. schedule gaps; incl. schedule_changed)
   schedule_gaps: number;
 }
+
+/** ord-dash-05: which date `recent` is windowed on. entered = created_at ET date (default); ship = ship_date. */
+export type DeskBasis = "entered" | "ship";
 
 export interface DeskResponse {
   ok: true;
   today: string;                  // ET YYYY-MM-DD
-  range: { from: string; to: string };
+  range: { from: string; to: string; basis: DeskBasis };
   kpis: DeskKpis;
-  recent: DeskRecentRow[];        // newest first by created_at
+  recent: DeskRecentRow[];        // entered: newest first by created_at; ship: ship_date asc, then invoice
   attention: AttentionItem[];
 }

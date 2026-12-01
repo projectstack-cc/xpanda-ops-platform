@@ -3,8 +3,8 @@
 // Run with: npx tsx src/lib/orders/desk.selfcheck.ts   (from cutting-pilot/). Exits 1 on any failure.
 import { etDateKey } from "../etDateTime";
 import {
-  addDaysEt, buildDesk, dimsDetail, etWeekRange, inAttentionScope, jobAttention, orderAttention, scheduleGaps, validDeskRange,
-  type DeskInput, type DeskJobRow, type DeskLineRow, type DeskScheduleRow, type DeskScopeJobRow,
+  addDaysEt, buildDesk, changeDetail, dimsDetail, etWeekRange, inAttentionScope, jobAttention, orderAttention, scheduleGaps, validDeskRange,
+  type DeskInput, type DeskJobRow, type DeskLineRow, type DeskLoadChangeRow, type DeskScheduleRow, type DeskScopeJobRow,
 } from "./desk";
 import type { AttentionItem } from "../../types/ordersDesk";
 
@@ -165,6 +165,81 @@ eq("address: Marina (customer) excluded", rules(jobAttention(scope({ id: "u", sh
   eq("kpi schedule_gaps", d.kpis.schedule_gaps, 1);
   eq("attention order", d.attention.map((i) => `${i.rule}:${i.job_id ?? i.invoice_number}`),
     ["schedule_gap:4610", "no_ship_date:r2", "no_processes:r2", "address_unverified:x1"]);
+}
+
+// ── ord-dash-05: schedule_changed ─────────────────────────────────────────────────────────────
+{
+  const chg = (job_id: string, load_number: number, prev: string | null, display: string, changed_at: string, acked: string | null = null): DeskLoadChangeRow =>
+    ({ job_id, load_number, prev_display: prev, display, changed_at, change_acked_at: acked });
+  const base: DeskInput = { from: TODAY, to: TODAY, recentJobs: [], weekJobs: [], scopeJobs: [], lines: [], schedule: [] };
+  const run = (scopeJobs: DeskScopeJobRow[], loadChanges: DeskLoadChangeRow[], extra: Partial<DeskInput> = {}) =>
+    buildDesk({ ...base, scopeJobs, lines: scopeJobs.map((j) => goodLine(j.id)), loadChanges, ...extra }, TODAY);
+  const changed = (d: ReturnType<typeof buildDesk>) => d.attention.filter((i) => i.rule === "schedule_changed");
+
+  eq("changed: single load detail", changed(run([scope({ id: "c1" })], [chg("c1", 1, "Thurs 8:30AM", "Tues 8:30AM", "2026-11-19 12:00:00")])).map((i) => [i.job_id, i.detail]),
+    [["c1", "Thurs 8:30AM → Tues 8:30AM"]]);
+  eq("changed: acked rows ignored", changed(run([scope({ id: "c1" })], [chg("c1", 1, "A", "B", "2026-11-19 12:00:00", "2026-11-19 13:00:00")])).length, 0);
+  eq("changed: no changed_at ignored", changed(run([scope({ id: "c1" })], [{ job_id: "c1", load_number: 1, prev_display: "A", display: "B", changed_at: null }])).length, 0);
+  eq("changed: past ship date ignored", changed(run([scope({ id: "c1", ship_date: "2026-11-19" })], [chg("c1", 1, "A", "B", "2026-11-18 12:00:00")])).length, 0);
+  eq("changed: shipped / loading / archived ignored",
+    changed(run([
+      scope({ id: "s", status: "shipped" }), scope({ id: "l", status: "loading" }), scope({ id: "a", archived_at: "2026-11-19 10:00:00" }),
+    ], [chg("s", 1, "A", "B", "2026-11-19 12:00:00"), chg("l", 1, "A", "B", "2026-11-19 12:00:00"), chg("a", 1, "A", "B", "2026-11-19 12:00:00")])).length, 0);
+  {
+    const d = run([scope({ id: "m" })], [
+      chg("m", 3, "Mon 9:00AM", "Tues 9:00AM", "2026-11-19 12:00:00"),
+      chg("m", 1, "Mon 8:00AM", "Tues 8:00AM", "2026-11-19 12:00:00"),
+      chg("m", 2, "Mon 8:30AM", "Tues 8:30AM", "2026-11-19 12:00:00", "2026-11-19 13:00:00"), // acked: dropped
+    ]);
+    eq("changed: one item per job, multi-load detail by load number", changed(d).map((i) => [i.job_id, i.detail]),
+      [["m", "Load 1: Mon 8:00AM → Tues 8:00AM; Load 3: Mon 9:00AM → Tues 9:00AM"]]);
+  }
+  eq("changed: one changed load that isn't load 1 is prefixed", changeDetail([chg("x", 2, "A", "B", "2026-11-19 12:00:00")]), "Load 2: A → B");
+  eq("changed: +N more after 3 loads",
+    changeDetail([1, 2, 3, 4, 5].map((n) => chg("x", n, `P${n}`, `D${n}`, "2026-11-19 12:00:00"))),
+    "Load 1: P1 → D1; Load 2: P2 → D2; Load 3: P3 → D3; +2 more");
+  eq("changed: null prev_display → —", changeDetail([chg("x", 1, null, "Wed 7:00AM", "2026-11-19 12:00:00")]), "— → Wed 7:00AM");
+  eq("changed: no rows → null", changeDetail([]), null);
+  {
+    const d = run(
+      [scope({ id: "old", invoice_number: "100" }), scope({ id: "new", invoice_number: "200" }), scope({ id: "nl", invoice_number: "300", processes: "[]" })],
+      [chg("old", 1, "A", "B", "2026-11-18 12:00:00"), chg("new", 1, "C", "D", "2026-11-19 12:00:00"), chg("nl", 1, "E", "F", "2026-11-17T12:00:00.000Z")],
+      { schedule: [{ invoice_number: "4610", ship_date: "2026-11-24", customer: "Gap Co", sheet_status: "Scheduled", match_job_id: null }] }
+    );
+    eq("changed: ordered after schedule_gap, newest change first, before job rules",
+      d.attention.map((i) => `${i.rule}:${i.job_id ?? i.invoice_number}`),
+      ["schedule_gap:4610", "schedule_changed:new", "schedule_changed:old", "schedule_changed:nl", "no_processes:nl"]);
+    eq("changed: attention_jobs counts changed-only jobs", d.kpis.attention_jobs, 3);
+    eq("changed: schedule_gaps unaffected", d.kpis.schedule_gaps, 1);
+  }
+  {
+    // The row badge list carries the rule too (recent row for an in-scope changed job).
+    const job: DeskJobRow = { id: "c1", invoice_number: "INV-c1", customer: "Acme", ship_date: "2026-11-25", status: "not_started", source: "manual",
+      total_bdft: 1, load_count: 1, line_count: 1, created_at: "2026-11-20 14:00:00", archived_at: null };
+    const d = run([scope({ id: "c1" })], [chg("c1", 1, "A", "B", "2026-11-19 12:00:00")], { recentJobs: [job] });
+    eq("changed: recent row attention includes schedule_changed", d.recent[0].attention, ["schedule_changed"]);
+  }
+}
+
+// ── ord-dash-05: basis = ship ──────────────────────────────────────────────────────────────────
+{
+  const job = (p: Partial<DeskJobRow> & { id: string }): DeskJobRow => ({
+    invoice_number: `INV-${p.id}`, customer: "Acme", ship_date: "2026-11-25", status: "not_started", source: "packing_slip",
+    total_bdft: 100, load_count: 1, line_count: 1, created_at: "2026-11-01 14:00:00", archived_at: null, ...p,
+  });
+  const recentJobs = [
+    job({ id: "b", ship_date: "2026-11-27", invoice_number: "200" }),
+    job({ id: "a", ship_date: "2026-11-24", invoice_number: "300" }),
+    job({ id: "c", ship_date: "2026-11-27", invoice_number: "100", status: "shipped", archived_at: "2026-11-27 10:00:00" }),
+    job({ id: "out", ship_date: "2026-11-30" }),
+    job({ id: "blank", ship_date: "" }),
+    job({ id: "slash", ship_date: "11/25/2026" }),
+  ];
+  const input: DeskInput = { from: "2026-11-23", to: "2026-11-29", basis: "ship", recentJobs, weekJobs: [], scopeJobs: [], lines: [], schedule: [] };
+  const d = buildDesk(input, TODAY);
+  eq("ship basis: ship_date cut, ship asc then invoice, archived + shipped kept", d.recent.map((r) => r.id), ["a", "c", "b"]);
+  eq("ship basis: archived flagged, created_et_date still set", [d.recent[1].archived, d.recent[0].created_et_date], [true, "2026-11-01"]);
+  eq("entered basis (default) unchanged: created_at cut", buildDesk({ ...input, basis: undefined, from: "2026-11-01", to: "2026-11-01" }, TODAY).recent.length, 6);
 }
 
 const failed = results.filter((r) => !r.pass);

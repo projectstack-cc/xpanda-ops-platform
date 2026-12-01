@@ -4,11 +4,13 @@
 // jobs.created_at comes in two UTC shapes ("2026-10-01T01:38:53.048Z" older, "2026-11-20 13:41:51"
 // current); always bucket with etDateKey, never compare created_at strings to ET dates.
 // Exercised by desk.selfcheck.ts (`npx tsx src/lib/orders/desk.selfcheck.ts` from cutting-pilot/).
+// ord-dash-05: `schedule_changed` (unacked job_load_times changes, one item per in-scope job) and
+// basis "ship" (recent windowed on ship_date instead of the created_at ET date).
 import { etDateKey, parseStoredUtc } from "../etDateTime";
 import { linesMissingDims } from "../orderLineDims";
 import { parseProcesses } from "../processes";
 import { isSisterCompanyDelivery } from "../logistics/toLoadSheet";
-import type { AttentionItem, AttentionRule, DeskKpis, DeskRecentRow } from "../../types/ordersDesk";
+import type { AttentionItem, AttentionRule, DeskBasis, DeskKpis, DeskRecentRow } from "../../types/ordersDesk";
 
 export const DESK_MAX_RANGE_DAYS = 92;
 export const ATTENTION_STATUSES = ["not_started", "in_production", "done"] as const;
@@ -85,14 +87,25 @@ export interface DeskScheduleRow {
   match_job_id: string | null;
   has_job?: number | boolean | null;   // route's LEFT JOIN result; rows with a job are dropped
 }
+/** ord-dash-05: one job_load_times row with a sheet-driven change (route: changed_at set, not acked). */
+export interface DeskLoadChangeRow {
+  job_id: string;
+  load_number: number | null;
+  prev_display: string | null;
+  display: string | null;
+  changed_at: string | null;
+  change_acked_at?: string | null;   // the route never selects acked rows; re-checked here anyway
+}
 export interface DeskInput {
   from: string;
   to: string;
-  recentJobs: DeskJobRow[];     // superset; exact ET cut happens here
+  basis?: DeskBasis;            // ord-dash-05; default "entered" (created_at ET date)
+  recentJobs: DeskJobRow[];     // superset; exact ET cut happens here (ship basis: exact ship_date cut)
   weekJobs: DeskJobRow[];       // superset for the current ET week
   scopeJobs: DeskScopeJobRow[]; // candidates for the attention rules (filtered again here)
   lines: DeskLineRow[];
   schedule: DeskScheduleRow[];  // unmatched schedule rows with no job (route-filtered)
+  loadChanges?: DeskLoadChangeRow[]; // ord-dash-05: unacked load-time changes for the scope jobs
 }
 
 const blank = (v: unknown) => String(v ?? "").trim() === "";
@@ -132,6 +145,28 @@ export function jobAttention(job: DeskScopeJobRow, jobLines: DeskLineRow[]): Att
   return out;
 }
 
+export const CHANGE_DETAIL_CAP = 3;
+
+/**
+ * ord-dash-05 detail for one job's open load-time changes (rows already filtered to open ones).
+ * One changed row on load 1 (or no load number): "Thurs 8:30AM → Tues 8:30AM". Otherwise each row is
+ * prefixed "Load N: ", by load number, joined "; ", capped at 3 then "+N more". A null prev → "—".
+ */
+export function changeDetail(rows: DeskLoadChangeRow[]): string | null {
+  if (!rows.length) return null;
+  const sorted = [...rows].sort((a, b) => (Number(a.load_number) || 0) - (Number(b.load_number) || 0));
+  const arrow = (r: DeskLoadChangeRow) => `${r.prev_display ?? "—"} → ${r.display ?? "—"}`;
+  if (sorted.length === 1 && (Number(sorted[0].load_number) || 1) <= 1) return arrow(sorted[0]);
+  const shown = sorted.slice(0, CHANGE_DETAIL_CAP).map((r) => `Load ${Number(r.load_number) || 1}: ${arrow(r)}`);
+  const more = sorted.length - CHANGE_DETAIL_CAP;
+  return more > 0 ? `${shown.join("; ")}; +${more} more` : shown.join("; ");
+}
+
+/** Open = changed_at set and not acknowledged. */
+export function openLoadChanges(rows: DeskLoadChangeRow[]): DeskLoadChangeRow[] {
+  return rows.filter((r) => !blank(r.changed_at) && blank(r.change_acked_at));
+}
+
 /** Unmatched schedule rows with ship_date ≥ yesterday ET and no job (archived or not) for the invoice; de-duped by invoice (earliest ship date). */
 export function scheduleGaps(rows: DeskScheduleRow[], todayEt: string, jobInvoices: ReadonlySet<string> = new Set()): AttentionItem[] {
   const yesterday = addDaysEt(todayEt, -1);
@@ -151,10 +186,18 @@ export function scheduleGaps(rows: DeskScheduleRow[], todayEt: string, jobInvoic
   return Array.from(byInv.values());
 }
 
-function cmpItems(a: AttentionItem, b: AttentionItem): number {
-  const ga = a.rule === "schedule_gap" ? 0 : 1;
-  const gb = b.rule === "schedule_gap" ? 0 : 1;
+const ruleGroup = (r: AttentionRule) => (r === "schedule_gap" ? 0 : r === "schedule_changed" ? 1 : 2);
+
+function cmpItems(a: AttentionItem, b: AttentionItem, changedAt?: ReadonlyMap<string, string>): number {
+  const ga = ruleGroup(a.rule);
+  const gb = ruleGroup(b.rule);
   if (ga !== gb) return ga - gb;
+  if (ga === 1 && changedAt) {
+    // schedule_changed: newest change first.
+    const ca = parseStoredUtc(changedAt.get(a.job_id ?? "") ?? null) ?? 0;
+    const cb = parseStoredUtc(changedAt.get(b.job_id ?? "") ?? null) ?? 0;
+    if (ca !== cb) return cb - ca;
+  }
   const sa = a.ship_date ?? "";
   const sb = b.ship_date ?? "";
   if (sa !== sb) {
@@ -167,8 +210,10 @@ function cmpItems(a: AttentionItem, b: AttentionItem): number {
   return ia < ib ? -1 : ia > ib ? 1 : 0;
 }
 
-export function orderAttention(items: AttentionItem[]): AttentionItem[] {
-  return [...items].sort(cmpItems);
+/** Gaps, then schedule_changed (newest `changedAt[job_id]` first), then the job rules; then ship asc
+ *  (nulls first) and invoice. */
+export function orderAttention(items: AttentionItem[], changedAt?: ReadonlyMap<string, string>): AttentionItem[] {
+  return [...items].sort((a, b) => cmpItems(a, b, changedAt));
 }
 
 export function buildDesk(input: DeskInput, todayEt: string): {
@@ -183,22 +228,49 @@ export function buildDesk(input: DeskInput, todayEt: string): {
     list.push(l);
     linesBy.set(l.job_id, list);
   }
+  const changesBy = new Map<string, DeskLoadChangeRow[]>();
+  for (const c of openLoadChanges(input.loadChanges ?? [])) {
+    const list = changesBy.get(c.job_id) ?? [];
+    list.push(c);
+    changesBy.set(c.job_id, list);
+  }
   const jobItems: AttentionItem[] = [];
   const rulesBy = new Map<string, AttentionRule[]>();
+  const changedAt = new Map<string, string>();
   for (const j of input.scopeJobs ?? []) {
     if (!inAttentionScope(j, todayEt)) continue;
-    const items = jobAttention(j, linesBy.get(j.id) ?? []);
+    const items: AttentionItem[] = [];
+    const changes = changesBy.get(j.id);
+    if (changes?.length) {
+      items.push({
+        rule: "schedule_changed", job_id: j.id, invoice_number: j.invoice_number, customer: j.customer,
+        ship_date: blank(j.ship_date) ? null : String(j.ship_date).trim(), detail: changeDetail(changes),
+      });
+      let newest = "";
+      for (const c of changes) {
+        if ((parseStoredUtc(c.changed_at) ?? 0) >= (parseStoredUtc(newest) ?? 0)) newest = String(c.changed_at);
+      }
+      changedAt.set(j.id, newest);
+    }
+    items.push(...jobAttention(j, linesBy.get(j.id) ?? []));
     if (items.length) rulesBy.set(j.id, items.map((i) => i.rule));
     jobItems.push(...items);
   }
   const gaps = scheduleGaps(input.schedule ?? [], todayEt);
-  const attention = orderAttention([...gaps, ...jobItems]);
+  const attention = orderAttention([...gaps, ...jobItems], changedAt);
 
-  // Recent (exact ET cut on created_at)
+  // Recent: entered → exact ET cut on created_at; ship (ord-dash-05) → exact ship_date cut (plain
+  // YYYY-MM-DD string compare), every status, archived included.
+  const byShip = input.basis === "ship";
   const recent: DeskRecentRow[] = [];
+  const seenRecent = new Set<string>();
   for (const j of input.recentJobs ?? []) {
     const et = etDateKey(j.created_at);
-    if (!et || et < input.from || et > input.to) continue;
+    if (byShip) {
+      const sd = String(j.ship_date ?? "").trim();
+      if (!isYmd(sd) || sd < input.from || sd > input.to || seenRecent.has(j.id)) continue;
+      seenRecent.add(j.id);
+    } else if (!et || et < input.from || et > input.to) continue;
     recent.push({
       id: j.id,
       invoice_number: j.invoice_number,
@@ -210,12 +282,22 @@ export function buildDesk(input: DeskInput, todayEt: string): {
       load_count: j.load_count == null ? null : Number(j.load_count),
       line_count: Number(j.line_count) || 0,
       created_at: j.created_at,
-      created_et_date: et,
+      created_et_date: et ?? "",
       archived: !!j.archived_at,
       attention: rulesBy.get(j.id) ?? [],
     });
   }
-  recent.sort((a, b) => (parseStoredUtc(b.created_at) ?? 0) - (parseStoredUtc(a.created_at) ?? 0));
+  if (byShip) {
+    const sd = (r: DeskRecentRow) => String(r.ship_date ?? "").trim();
+    recent.sort((a, b) => {
+      if (sd(a) !== sd(b)) return sd(a) < sd(b) ? -1 : 1;
+      const ia = a.invoice_number ?? "";
+      const ib = b.invoice_number ?? "";
+      return ia < ib ? -1 : ia > ib ? 1 : 0;
+    });
+  } else {
+    recent.sort((a, b) => (parseStoredUtc(b.created_at) ?? 0) - (parseStoredUtc(a.created_at) ?? 0));
+  }
 
   // KPIs (week is the current ET week, independent of from/to)
   const week = etWeekRange(todayEt);

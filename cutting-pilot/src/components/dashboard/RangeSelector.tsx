@@ -6,6 +6,9 @@
 // Controlled: the parent holds { preset, from, to }; a Custom range is only emitted once it's valid
 // (from ≤ to, ≤ MAX_RANGE_DAYS, not after today) — until then the inline error shows and the old
 // range stays in force. Range maths: lib/reports/range.ts (calendar dates, DST-safe).
+// ord-dash-05: optional `presets` (which buttons, in order; absent → the four Reports presets, so the
+// Reports pages render exactly as before) and `allowFuture` (Custom drops max = today and the
+// future-date error; default off) for the Orders desk ship-date view.
 import { useEffect, useState } from "react";
 import { presetRange, rangeLabel, validRange, type RangePreset } from "@/lib/reports/range";
 
@@ -15,7 +18,19 @@ interface Props {
   value: RangeValue;
   today: string;                       // ET YYYY-MM-DD (etNowWallClock().date)
   onChange: (next: RangeValue) => void;
+  presets?: RangePreset[];
+  allowFuture?: boolean;
 }
+
+const PRESET_LABELS: Record<RangePreset, string> = {
+  this_week: "This week",
+  last_7: "Last 7 days",
+  last_30: "Last 30 days",
+  week_full: "This week",
+  next_week: "Next week",
+  next_2_weeks: "Next 2 weeks",
+  custom: "Custom",
+};
 
 const PRESETS: { key: RangePreset; label: string }[] = [
   { key: "this_week", label: "This week" },
@@ -27,7 +42,8 @@ const PRESETS: { key: RangePreset; label: string }[] = [
 const DATE_INPUT =
   "min-h-[44px] px-3 rounded-lg border border-[var(--border)] bg-surface text-text text-xs font-mono tabular-nums focus:outline-hidden focus:border-[var(--brand)]";
 
-export default function RangeSelector({ value, today, onChange }: Props) {
+export default function RangeSelector({ value, today, onChange, presets, allowFuture = false }: Props) {
+  const buttons = presets ? presets.map((key) => ({ key, label: PRESET_LABELS[key] })) : PRESETS;
   const [draft, setDraft] = useState({ from: value.from, to: value.to });
   const [error, setError] = useState<string | null>(null);
 
@@ -44,7 +60,7 @@ export default function RangeSelector({ value, today, onChange }: Props) {
   function editCustom(next: { from: string; to: string }) {
     setDraft(next);
     if (!next.from || !next.to) return;
-    if (next.to > today || next.from > today) {
+    if (!allowFuture && (next.to > today || next.from > today)) {
       setError("Dates can't be in the future.");
       return;
     }
@@ -60,7 +76,7 @@ export default function RangeSelector({ value, today, onChange }: Props) {
   return (
     <div className="flex flex-wrap items-center gap-2">
       <div className="inline-flex flex-wrap rounded-lg border border-[var(--border)] p-0.5 bg-[var(--ghost-bg)]" role="group" aria-label="Date range">
-        {PRESETS.map((p) => (
+        {buttons.map((p) => (
           <button
             key={p.key}
             type="button"
@@ -82,7 +98,7 @@ export default function RangeSelector({ value, today, onChange }: Props) {
             type="date"
             className={DATE_INPUT}
             value={draft.from}
-            max={today}
+            max={allowFuture ? undefined : today}
             onChange={(e) => editCustom({ ...draft, from: e.target.value })}
           />
           <span className="text-xs text-muted" aria-hidden="true">to</span>
@@ -92,7 +108,7 @@ export default function RangeSelector({ value, today, onChange }: Props) {
             type="date"
             className={DATE_INPUT}
             value={draft.to}
-            max={today}
+            max={allowFuture ? undefined : today}
             onChange={(e) => editCustom({ ...draft, to: e.target.value })}
           />
         </div>

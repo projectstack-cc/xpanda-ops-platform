@@ -3,7 +3,8 @@
 // UTC, so a DST change (Nov 1 2026) can never shift a day. "Today" comes from the caller (ET, via
 // etNowWallClock) — nothing here reads the clock.
 
-export type RangePreset = "this_week" | "last_7" | "last_30" | "custom";
+// ord-dash-05: week_full / next_week / next_2_weeks (Orders desk ship-date view; Reports don't list them).
+export type RangePreset = "this_week" | "last_7" | "last_30" | "week_full" | "next_week" | "next_2_weeks" | "custom";
 export const MAX_RANGE_DAYS = 92;
 
 function parts(ymd: string): [number, number, number] | null {
@@ -60,8 +61,16 @@ function mondayIndex(ymd: string): number {
 
 // Preset → { from, to } for an ET `today`. This week = Monday → today; Last N days = today − (N − 1) → today
 // (N dates, today included — "Sat Oct 17 – Fri Oct 23" for Last 7 days on Fri Oct 23; rpt-03).
+// ord-dash-05: week_full = this Mon → Sun; next_week = next Mon → Sun; next_2_weeks = next Mon → the
+// Sunday 13 days later. A Sunday belongs to the week that started six days earlier.
 export function presetRange(preset: Exclude<RangePreset, "custom">, today: string): { from: string; to: string } {
   if (preset === "this_week") return { from: addDaysYmd(today, -mondayIndex(today)), to: today };
+  if (preset === "week_full" || preset === "next_week" || preset === "next_2_weeks") {
+    const monday = addDaysYmd(today, -mondayIndex(today));
+    if (preset === "week_full") return { from: monday, to: addDaysYmd(monday, 6) };
+    const next = addDaysYmd(monday, 7);
+    return { from: next, to: addDaysYmd(next, preset === "next_week" ? 6 : 13) };
+  }
   if (preset === "last_30") return { from: addDaysYmd(today, -29), to: today };
   return { from: addDaysYmd(today, -6), to: today };
 }

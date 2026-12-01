@@ -2,7 +2,7 @@
 // Ship-to verification (Lob via legacy POST /api/address/validate), fail-open. Extracted
 // behaviour-identical from OrderEntryForm's "── Ship-to verification" block so the form and the
 // desk's batch upload share it. The form still asks the operator (AddressCorrectionModal); batch
-// uses autoAcceptCorrection (scope decision 6) instead.
+// uses autoAcceptCorrection (scope decision 6, widened in ord-dash-05 to USPS abbreviations) instead.
 import type { OrderPayload } from "./orderPayload";
 
 export interface AddressLike {
@@ -83,15 +83,50 @@ function splitZip(zip: string | undefined, zip4?: string): { five: string; four:
   return { five: m[1], four: m[2] ?? String(zip4 ?? "").trim() };
 }
 
+// ord-dash-05: USPS Publication 28 standard abbreviations. Whole tokens only; both sides are mapped,
+// so "Street" and "ST" compare equal. The bare "#" stays its own token (never equated with STE/APT).
+const USPS_SUFFIX: Record<string, string> = {
+  STREET: "ST", AVENUE: "AVE", DRIVE: "DR", ROAD: "RD", BOULEVARD: "BLVD", LANE: "LN", COURT: "CT",
+  CIRCLE: "CIR", PARKWAY: "PKWY", HIGHWAY: "HWY", PLACE: "PL", TERRACE: "TER", TRAIL: "TRL",
+  SQUARE: "SQ", EXPRESSWAY: "EXPY", FREEWAY: "FWY", POINT: "PT", CROSSING: "XING", CENTER: "CTR",
+  PLAZA: "PLZ", COVE: "CV", RUN: "RUN", WAY: "WAY", LOOP: "LOOP",
+};
+const USPS_DIRECTIONAL: Record<string, string> = {
+  NORTH: "N", SOUTH: "S", EAST: "E", WEST: "W",
+  NORTHEAST: "NE", NORTHWEST: "NW", SOUTHEAST: "SE", SOUTHWEST: "SW",
+};
+const USPS_UNIT: Record<string, string> = {
+  SUITE: "STE", APARTMENT: "APT", BUILDING: "BLDG", FLOOR: "FL", ROOM: "RM", DEPARTMENT: "DEPT", UNIT: "UNIT",
+};
+const USPS_TOKEN: Record<string, string> = { ...USPS_SUFFIX, ...USPS_DIRECTIONAL, ...USPS_UNIT };
+
 /**
- * Scope decision 6: a correction may be auto-accepted in batch only when it differs from the slip's
- * address by letter case / whitespace alone, or only by the ZIP gaining a +4, or both. Anything else
- * (a street number, "St" → "Street", punctuation, a split-out suite, city, state, ZIP5) → false.
- * `orig` is what was sent (street2 is always "" from order entry).
+ * street + street2 as one normalized token list: uppercase, "." and "," dropped, "#" split into its
+ * own token ("#4" and "# 4" → "#", "4"), whitespace collapsed, each token mapped through USPS_TOKEN.
+ */
+export function uspsStreetTokens(street: string | undefined, street2: string | undefined): string[] {
+  return `${street ?? ""} ${street2 ?? ""}`
+    .toUpperCase()
+    .replace(/[.,]/g, "")
+    .replace(/#/g, " # ")
+    .split(/\s+/)
+    .filter(Boolean)
+    .map((t) => USPS_TOKEN[t] ?? t);
+}
+
+/**
+ * Scope decision 6 (widened by Steve 2026-11-30, ord-dash-05): a correction may be auto-accepted in
+ * batch only when street + street2, joined and normalized (uspsStreetTokens), are the same token list
+ * — so case, whitespace, "." / ",", standard USPS suffix / directional / unit abbreviations and a
+ * suite moving between street and street2 don't count — city and state are equal (case-insensitive,
+ * trimmed), ZIP5 is equal, and the +4 is unchanged or newly added. Anything else (a house number or
+ * street name change, a token added or removed such as a new unit, "#" → "STE", city, state, ZIP5) →
+ * false. `orig` is what was sent (street2 is always "" from order entry).
  */
 export function autoAcceptCorrection(orig: AddressLike, std: AddressLike): boolean {
-  if (norm(orig.street) !== norm(std.street)) return false;
-  if (norm(orig.street2) !== norm(std.street2)) return false;
+  const a = uspsStreetTokens(orig.street, orig.street2);
+  const b = uspsStreetTokens(std.street, std.street2);
+  if (a.length !== b.length || a.some((t, i) => t !== b[i])) return false;
   if (norm(orig.city) !== norm(std.city)) return false;
   if (norm(orig.state) !== norm(std.state)) return false;
   const o = splitZip(orig.zip, orig.zip4);

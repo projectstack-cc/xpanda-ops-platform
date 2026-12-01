@@ -13,6 +13,7 @@ export interface RuleLabel {
 
 export const RULE_LABELS: Record<AttentionRule, RuleLabel> = {
   schedule_gap: { label: "On schedule, not entered", short: "Not entered" },
+  schedule_changed: { label: "Ship date/time changed", short: "Changed" },
   no_ship_date: { label: "No ship date", short: "No date" },
   no_processes: { label: "No cutting lines", short: "No lines" },
   blank_dims: { label: "Blank dimensions", short: "Dims" },
@@ -22,6 +23,7 @@ export const RULE_LABELS: Record<AttentionRule, RuleLabel> = {
 /** Panel group order (matches the scope: gaps first). */
 export const RULE_ORDER: AttentionRule[] = [
   "schedule_gap",
+  "schedule_changed",
   "no_ship_date",
   "no_processes",
   "blank_dims",
@@ -33,10 +35,11 @@ const ADDRESS_DETAIL: Record<string, string> = {
   unverifiable: "Couldn't verify",
 };
 
-/** Human `detail` for an attention item: blank_dims shows "Lines 2, 5"; address shows its humanized
- *  state (a null stored value counts as "Not checked"); other rules show nothing. */
+/** Human `detail` for an attention item: blank_dims shows "Lines 2, 5"; schedule_changed shows the
+ *  server's "Thurs 8:30AM → Tues 8:30AM" (ord-dash-05); address shows its humanized state (a null
+ *  stored value counts as "Not checked"); other rules show nothing. */
 export function ruleDetail(rule: AttentionRule, detail: string | null): string | null {
-  if (rule === "blank_dims") return detail;
+  if (rule === "blank_dims" || rule === "schedule_changed") return detail;
   if (rule === "address_unverified") return ADDRESS_DETAIL[detail ?? "unverified"] ?? detail;
   return null;
 }
