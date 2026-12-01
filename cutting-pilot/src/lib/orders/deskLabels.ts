@@ -20,9 +20,9 @@ export const RULE_LABELS: Record<AttentionRule, RuleLabel> = {
   address_unverified: { label: "Address not verified", short: "Address" },
 };
 
-/** Panel group order (matches the scope: gaps first). */
+/** Panel group order. ord-dash-06: schedule_gap dropped — the desk's To enter queue replaces it (its
+ *  label stays above for the deprecated union member). */
 export const RULE_ORDER: AttentionRule[] = [
-  "schedule_gap",
   "schedule_changed",
   "no_ship_date",
   "no_processes",

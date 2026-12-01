@@ -381,7 +381,8 @@
 > fallback. Both boards are in **active testing**; legacy retirement (jb-09) has no date. Reuses `jobs` +
 > `job_line_items`; no new schema.
 
-- [ ] **Orders desk:** ord-dash-04 cutover — HELD for Steve's test of single + batch upload. ord-dash-01 (`GET /v2/api/orders/desk`), ord-dash-02 (`/v2/orders/desk` UI), ord-dash-03 (batch upload) and ord-dash-05 (ship date/time changed + Seen, ship-date view + calendar, USPS auto-accept) shipped, all dark.
+- [ ] **Orders desk:** ord-dash-04 cutover — HELD for Steve's test of single + batch upload. ord-dash-01 (`GET /v2/api/orders/desk`), ord-dash-02 (`/v2/orders/desk` UI), ord-dash-03 (batch upload), ord-dash-05 (ship date/time changed + Seen, ship-date view + calendar, USPS auto-accept) and ord-dash-06 (To enter queue) shipped, all dark.
+- [ ] **To enter queue reads only this + next week's tabs** (sync scope, unchanged by Steve's choice 2026-12-01). Revisit if orders start landing on later tabs.
 - [ ] **`ViewModeToggle` buttons are under 44 px** (shared with the Shipment Dashboard and Job Board; reused as-is on the desk's ship-date view in ord-dash-05). Raise to 44 px in one shared change.
 - [ ] **Desk calendar on phones is cramped** — the board's `CalendarView` 7-column grid truncates chips to "#D…" at 390 px (same on `/v2/board`). Consider a day-list fallback below `md` for both.
 - [ ] **Prod stale "Time changed" backlog.** 24 jobs / 40 load rows had unacked `job_load_times` changes on 2026-12-01; only the 7 in-scope ones show on the desk. The rest (past-dated, shipped, loading, archived) stay unacked — the logistics badge still clears them one by one; bulk-ack them only if Steve asks.

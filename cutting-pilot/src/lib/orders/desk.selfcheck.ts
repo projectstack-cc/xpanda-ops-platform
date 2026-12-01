@@ -3,7 +3,7 @@
 // Run with: npx tsx src/lib/orders/desk.selfcheck.ts   (from cutting-pilot/). Exits 1 on any failure.
 import { etDateKey } from "../etDateTime";
 import {
-  addDaysEt, buildDesk, changeDetail, dimsDetail, etWeekRange, inAttentionScope, jobAttention, orderAttention, scheduleGaps, validDeskRange,
+  addDaysEt, buildDesk, changeDetail, dimsDetail, etWeekRange, inAttentionScope, jobAttention, orderAttention, sheetNum, toEnterQueue, validDeskRange,
   type DeskInput, type DeskJobRow, type DeskLineRow, type DeskLoadChangeRow, type DeskScheduleRow, type DeskScopeJobRow,
 } from "./desk";
 import type { AttentionItem } from "../../types/ordersDesk";
@@ -99,14 +99,35 @@ eq("address: Marina (customer) excluded", rules(jobAttention(scope({ id: "u", sh
 // ── Schedule gaps ──────────────────────────────────────────────────────────────────────────────
 {
   const sched = (p: Partial<DeskScheduleRow>): DeskScheduleRow => ({ invoice_number: "4610", ship_date: "2026-11-24", customer: "Acme", sheet_status: "Scheduled", match_job_id: null, ...p });
-  eq("gap basic", scheduleGaps([sched({})], TODAY).map((g) => [g.rule, g.invoice_number, g.detail, g.job_id]), [["schedule_gap", "4610", "Scheduled", null]]);
-  eq("gap: matched row dropped", scheduleGaps([sched({ match_job_id: "j1" })], TODAY).length, 0);
-  eq("gap: suppressed when a job has the invoice (route has_job flag)", scheduleGaps([sched({ has_job: 1 })], TODAY).length, 0);
-  eq("gap: suppressed by archived job invoice", scheduleGaps([sched({ invoice_number: " 4610 " })], TODAY, new Set(["4610"])).length, 0);
-  eq("gap: Marina kept", scheduleGaps([sched({ customer: "Marina Foam" })], TODAY).length, 1);
-  eq("gap: yesterday kept", scheduleGaps([sched({ ship_date: "2026-11-19" })], TODAY).length, 1);
-  eq("gap: day before yesterday dropped", scheduleGaps([sched({ ship_date: "2026-11-18" })], TODAY).length, 0);
-  eq("gap: de-duped, earliest ship date", scheduleGaps([sched({ ship_date: "2026-11-26" }), sched({ invoice_number: "4610 ", ship_date: "2026-11-24" })], TODAY).map((g) => g.ship_date), ["2026-11-24"]);
+  // ord-dash-06: the gap rule now builds the To enter queue (same inclusion, grouped by invoice).
+  eq("queue basic", toEnterQueue([sched({})], TODAY).map((g) => [g.invoice_number, g.sheet_status, g.ship_date, g.days]), [["4610", "Scheduled", "2026-11-24", ["2026-11-24"]]]);
+  eq("queue: matched row dropped", toEnterQueue([sched({ match_job_id: "j1" })], TODAY).length, 0);
+  eq("queue: suppressed when a job has the invoice (route has_job flag)", toEnterQueue([sched({ has_job: 1 })], TODAY).length, 0);
+  eq("queue: archived job with the invoice → excluded", toEnterQueue([sched({ invoice_number: " 4610 " })], TODAY, new Set(["4610"])).length, 0);
+  eq("queue: blank invoice dropped", toEnterQueue([sched({ invoice_number: "  " })], TODAY).length, 0);
+  eq("queue: Marina kept", toEnterQueue([sched({ customer: "Marina Foam" })], TODAY).length, 1);
+  eq("queue: yesterday kept", toEnterQueue([sched({ ship_date: "2026-11-19" })], TODAY).length, 1);
+  eq("queue: day before yesterday dropped", toEnterQueue([sched({ ship_date: "2026-11-18" })], TODAY).length, 0);
+  {
+    const two = toEnterQueue([
+      sched({ ship_date: "2026-11-26", load_count: "2", total_bdft: "1,200", delivery_time: "10:00AM", carrier: "", created_at: "2026-11-18 15:00:00", sort_order: 3 }),
+      sched({ invoice_number: "4610 ", ship_date: "2026-11-24", load_count: 1, total_bdft: "", delivery_time: "8:00AM", carrier: "XPO", location: "Orlando", created_at: "2026-11-17 12:00:00", sort_order: 5 }),
+    ], TODAY);
+    eq("queue: invoice on two days → one item, summed loads/bdft, two days, earliest first_seen",
+      two.map((g) => [g.invoice_number, g.ship_date, g.days, g.load_count, g.total_bdft, g.delivery_time, g.carrier, g.location, g.first_seen_at]),
+      [["4610", "2026-11-24", ["2026-11-24", "2026-11-26"], 3, 1200, "8:00AM", "XPO", "Orlando", "2026-11-17 12:00:00"]]);
+    const blankNums = toEnterQueue([sched({ load_count: "", total_bdft: null, carrier: " ", delivery_time: null, location: "" })], TODAY)[0];
+    eq("queue: blank numerics / text → null", [blankNums.load_count, blankNums.total_bdft, blankNums.carrier, blankNums.delivery_time, blankNums.location], [null, null, null, null, null]);
+    eq("sheetNum coercion", [sheetNum("2"), sheetNum(""), sheetNum(" 1,250.5 "), sheetNum("TBD"), sheetNum(null), sheetNum(3)], [2, null, 1250.5, null, null, 3]);
+    eq("queue ordering: ship asc, then sheet sort_order, then invoice",
+      toEnterQueue([
+        sched({ invoice_number: "300", ship_date: "2026-11-25", sort_order: 1 }),
+        sched({ invoice_number: "200", ship_date: "2026-11-24", sort_order: 7 }),
+        sched({ invoice_number: "100", ship_date: "2026-11-24", sort_order: 7 }),
+        sched({ invoice_number: "999", ship_date: "2026-11-24", sort_order: 2 }),
+      ], TODAY).map((g) => g.invoice_number),
+      ["999", "100", "200", "300"]);
+  }
 }
 
 // ── Ordering ───────────────────────────────────────────────────────────────────────────────────
@@ -162,9 +183,11 @@ eq("address: Marina (customer) excluded", rules(jobAttention(scope({ id: "u", sh
   eq("kpi entered_week ignores from/to, archived counted", d.kpis.entered_week, 3);
   eq("kpi bdft_week null-safe + rounded", d.kpis.bdft_week, 151);
   eq("kpi attention_jobs distinct jobs", d.kpis.attention_jobs, 2);
-  eq("kpi schedule_gaps", d.kpis.schedule_gaps, 1);
-  eq("attention order", d.attention.map((i) => `${i.rule}:${i.job_id ?? i.invoice_number}`),
-    ["schedule_gap:4610", "no_ship_date:r2", "no_processes:r2", "address_unverified:x1"]);
+  eq("kpi schedule_gaps === to_enter.length", [d.kpis.schedule_gaps, d.to_enter.length], [1, 1]);
+  eq("to_enter carries the Marina gap", d.to_enter.map((t) => t.invoice_number), ["4610"]);
+  eq("attention order (no schedule_gap items)", d.attention.map((i) => `${i.rule}:${i.job_id ?? i.invoice_number}`),
+    ["no_ship_date:r2", "no_processes:r2", "address_unverified:x1"]);
+  eq("attention[] has no schedule_gap", d.attention.some((i) => i.rule === "schedule_gap"), false);
 }
 
 // ── ord-dash-05: schedule_changed ─────────────────────────────────────────────────────────────
@@ -206,9 +229,9 @@ eq("address: Marina (customer) excluded", rules(jobAttention(scope({ id: "u", sh
       [chg("old", 1, "A", "B", "2026-11-18 12:00:00"), chg("new", 1, "C", "D", "2026-11-19 12:00:00"), chg("nl", 1, "E", "F", "2026-11-17T12:00:00.000Z")],
       { schedule: [{ invoice_number: "4610", ship_date: "2026-11-24", customer: "Gap Co", sheet_status: "Scheduled", match_job_id: null }] }
     );
-    eq("changed: ordered after schedule_gap, newest change first, before job rules",
+    eq("changed: newest change first, before job rules (gap now in to_enter)",
       d.attention.map((i) => `${i.rule}:${i.job_id ?? i.invoice_number}`),
-      ["schedule_gap:4610", "schedule_changed:new", "schedule_changed:old", "schedule_changed:nl", "no_processes:nl"]);
+      ["schedule_changed:new", "schedule_changed:old", "schedule_changed:nl", "no_processes:nl"]);
     eq("changed: attention_jobs counts changed-only jobs", d.kpis.attention_jobs, 3);
     eq("changed: schedule_gaps unaffected", d.kpis.schedule_gaps, 1);
   }

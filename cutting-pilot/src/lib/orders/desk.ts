@@ -6,11 +6,13 @@
 // Exercised by desk.selfcheck.ts (`npx tsx src/lib/orders/desk.selfcheck.ts` from cutting-pilot/).
 // ord-dash-05: `schedule_changed` (unacked job_load_times changes, one item per in-scope job) and
 // basis "ship" (recent windowed on ship_date instead of the created_at ET date).
+// ord-dash-06: unmatched schedule rows become the `to_enter` queue (grouped by invoice) instead of
+// `schedule_gap` attention items.
 import { etDateKey, parseStoredUtc } from "../etDateTime";
 import { linesMissingDims } from "../orderLineDims";
 import { parseProcesses } from "../processes";
 import { isSisterCompanyDelivery } from "../logistics/toLoadSheet";
-import type { AttentionItem, AttentionRule, DeskBasis, DeskKpis, DeskRecentRow } from "../../types/ordersDesk";
+import type { AttentionItem, AttentionRule, DeskBasis, DeskKpis, DeskRecentRow, ToEnterItem } from "../../types/ordersDesk";
 
 export const DESK_MAX_RANGE_DAYS = 92;
 export const ATTENTION_STATUSES = ["not_started", "in_production", "done"] as const;
@@ -86,6 +88,14 @@ export interface DeskScheduleRow {
   sheet_status: string | null;
   match_job_id: string | null;
   has_job?: number | boolean | null;   // route's LEFT JOIN result; rows with a job are dropped
+  // ord-dash-06 (queue columns; the sheet is text, so numerics are coerced in toEnterQueue)
+  load_count?: number | string | null;
+  carrier?: string | null;
+  delivery_time?: string | null;
+  total_bdft?: number | string | null;
+  location?: string | null;
+  created_at?: string | null;
+  sort_order?: number | string | null;
 }
 /** ord-dash-05: one job_load_times row with a sheet-driven change (route: changed_at set, not acked). */
 export interface DeskLoadChangeRow {
@@ -167,10 +177,29 @@ export function openLoadChanges(rows: DeskLoadChangeRow[]): DeskLoadChangeRow[] 
   return rows.filter((r) => !blank(r.changed_at) && blank(r.change_acked_at));
 }
 
-/** Unmatched schedule rows with ship_date ≥ yesterday ET and no job (archived or not) for the invoice; de-duped by invoice (earliest ship date). */
-export function scheduleGaps(rows: DeskScheduleRow[], todayEt: string, jobInvoices: ReadonlySet<string> = new Set()): AttentionItem[] {
+/** Sheet numeric → number: "2" → 2, "1,200" → 1200, "" / null / junk → null. */
+export function sheetNum(v: unknown): number | null {
+  if (v == null) return null;
+  if (typeof v === "number") return Number.isFinite(v) ? v : null;
+  const s = String(v).replace(/,/g, "").trim();
+  if (!s) return null;
+  const n = Number(s);
+  return Number.isFinite(n) ? n : null;
+}
+
+const textOrNull = (v: unknown) => (blank(v) ? null : String(v).trim());
+
+/**
+ * ord-dash-06 "To enter" queue. Same inclusion rule as ord-dash-01's schedule gaps: match_job_id null,
+ * no job (archived or not) with the trimmed invoice, non-blank invoice, ship_date ≥ yesterday ET,
+ * Marina counted. Then grouped by trimmed invoice: earliest ship date, distinct days ascending, loads
+ * and bdft summed (null when every row is blank), text fields from the first row (ship date, then
+ * sheet sort_order) that has one, first_seen_at = earliest created_at. Sorted ship_date asc, then the
+ * first row's sort_order, then invoice.
+ */
+export function toEnterQueue(rows: DeskScheduleRow[], todayEt: string, jobInvoices: ReadonlySet<string> = new Set()): ToEnterItem[] {
   const yesterday = addDaysEt(todayEt, -1);
-  const byInv = new Map<string, AttentionItem>();
+  const byInv = new Map<string, DeskScheduleRow[]>();
   for (const r of rows) {
     if (r.match_job_id) continue;
     if (r.has_job) continue;
@@ -178,12 +207,62 @@ export function scheduleGaps(rows: DeskScheduleRow[], todayEt: string, jobInvoic
     const sd = String(r.ship_date ?? "").trim();
     if (!inv || !sd || sd < yesterday) continue;
     if (jobInvoices.has(inv)) continue;
-    const prev = byInv.get(inv);
-    if (!prev || sd < String(prev.ship_date)) {
-      byInv.set(inv, { rule: "schedule_gap", job_id: null, invoice_number: inv, customer: r.customer, ship_date: sd, detail: r.sheet_status });
-    }
+    const list = byInv.get(inv) ?? [];
+    list.push(r);
+    byInv.set(inv, list);
   }
-  return Array.from(byInv.values());
+  const order = (r: DeskScheduleRow) => sheetNum(r.sort_order) ?? 0;
+  const items: { item: ToEnterItem; sort: number }[] = [];
+  byInv.forEach((list, inv) => {
+    const sorted = [...list].sort((a, b) => {
+      const sa = String(a.ship_date).trim();
+      const sb = String(b.ship_date).trim();
+      return sa !== sb ? (sa < sb ? -1 : 1) : order(a) - order(b);
+    });
+    const firstText = (k: "customer" | "carrier" | "delivery_time" | "location" | "sheet_status") => {
+      for (const r of sorted) {
+        const t = textOrNull(r[k]);
+        if (t) return t;
+      }
+      return null;
+    };
+    const sum = (k: "load_count" | "total_bdft") => {
+      let total: number | null = null;
+      for (const r of sorted) {
+        const n = sheetNum(r[k]);
+        if (n != null) total = (total ?? 0) + n;
+      }
+      return total;
+    };
+    let firstSeen = "";
+    for (const r of sorted) {
+      const c = String(r.created_at ?? "").trim();
+      if (c && (!firstSeen || (parseStoredUtc(c) ?? Infinity) < (parseStoredUtc(firstSeen) ?? Infinity))) firstSeen = c;
+    }
+    const days = Array.from(new Set(sorted.map((r) => String(r.ship_date).trim())));
+    items.push({
+      sort: order(sorted[0]),
+      item: {
+        invoice_number: inv,
+        customer: firstText("customer"),
+        ship_date: days[0],
+        load_count: sum("load_count"),
+        carrier: firstText("carrier"),
+        delivery_time: firstText("delivery_time"),
+        total_bdft: sum("total_bdft"),
+        location: firstText("location"),
+        sheet_status: firstText("sheet_status"),
+        first_seen_at: firstSeen,
+        days,
+      },
+    });
+  });
+  items.sort((a, b) => {
+    if (a.item.ship_date !== b.item.ship_date) return a.item.ship_date < b.item.ship_date ? -1 : 1;
+    if (a.sort !== b.sort) return a.sort - b.sort;
+    return a.item.invoice_number < b.item.invoice_number ? -1 : a.item.invoice_number > b.item.invoice_number ? 1 : 0;
+  });
+  return items.map((x) => x.item);
 }
 
 const ruleGroup = (r: AttentionRule) => (r === "schedule_gap" ? 0 : r === "schedule_changed" ? 1 : 2);
@@ -220,6 +299,7 @@ export function buildDesk(input: DeskInput, todayEt: string): {
   kpis: DeskKpis;
   recent: DeskRecentRow[];
   attention: AttentionItem[];
+  to_enter: ToEnterItem[];
 } {
   // Attention
   const linesBy = new Map<string, DeskLineRow[]>();
@@ -256,8 +336,9 @@ export function buildDesk(input: DeskInput, todayEt: string): {
     if (items.length) rulesBy.set(j.id, items.map((i) => i.rule));
     jobItems.push(...items);
   }
-  const gaps = scheduleGaps(input.schedule ?? [], todayEt);
-  const attention = orderAttention([...gaps, ...jobItems], changedAt);
+  // ord-dash-06: unmatched schedule rows go to the to_enter queue, never into attention[].
+  const toEnter = toEnterQueue(input.schedule ?? [], todayEt);
+  const attention = orderAttention(jobItems, changedAt);
 
   // Recent: entered → exact ET cut on created_at; ship (ord-dash-05) → exact ship_date cut (plain
   // YYYY-MM-DD string compare), every status, archived included.
@@ -323,9 +404,10 @@ export function buildDesk(input: DeskInput, todayEt: string): {
       entered_week: enteredWeek,
       bdft_week: Math.round(bdftWeek),
       attention_jobs: rulesBy.size,
-      schedule_gaps: gaps.length,
+      schedule_gaps: toEnter.length,
     },
     recent,
     attention,
+    to_enter: toEnter,
   };
 }

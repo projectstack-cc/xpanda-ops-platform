@@ -8,6 +8,8 @@
 // ord-dash-05: `basis=ship` windows `recent` on jobs.ship_date (all statuses, archived too; ship asc);
 // default `entered` is the ord-dash-01 behaviour unchanged. KPIs and attention ignore basis and range.
 // Attention also gets `schedule_changed` from unacked job_load_times changes on the scope jobs.
+// ord-dash-06: unmatched schedule rows → `to_enter` (grouped by invoice, not in attention[]) plus
+// `sheet_synced_at` = MAX(schedule_rows.last_seen_at). The schedule sync itself is untouched.
 import { NextResponse, type NextRequest } from "next/server";
 import { getEnv } from "@/lib/db";
 import { etNowWallClock } from "@/lib/etDateTime";
@@ -110,18 +112,23 @@ export async function GET(request: NextRequest) {
     }
 
     // 5. Schedule gaps: unmatched rows from yesterday on with no job (archived or not) for the invoice.
+    //    ord-dash-06: plus the queue columns.
     const sched = await DB.prepare(
-      `SELECT s.invoice_number, s.ship_date, s.customer, s.sheet_status, s.match_job_id
+      `SELECT s.invoice_number, s.ship_date, s.customer, s.sheet_status, s.match_job_id,
+              s.load_count, s.carrier, s.delivery_time, s.total_bdft, s.location, s.created_at, s.sort_order
          FROM schedule_rows s
          LEFT JOIN jobs j ON trim(j.invoice_number) = trim(s.invoice_number)
         WHERE s.match_job_id IS NULL AND s.ship_date >= ? AND j.id IS NULL`
     ).bind(addDaysEt(today, -1)).all<DeskScheduleRow>();
 
+    // 6. ord-dash-06: sheet freshness — the poll stamps last_seen_at on every row it sees.
+    const synced = await DB.prepare(`SELECT MAX(last_seen_at) AS synced FROM schedule_rows`).first<{ synced: string | null }>();
+
     const desk = buildDesk(
       { from, to, basis, recentJobs, weekJobs, scopeJobs, lines, schedule: sched.results ?? [], loadChanges },
       today
     );
-    const body: DeskResponse = { ok: true, today, range: { from, to, basis }, ...desk };
+    const body: DeskResponse = { ok: true, today, range: { from, to, basis }, ...desk, sheet_synced_at: synced?.synced ?? null };
     return NextResponse.json(body);
   } catch (e: any) {
     return NextResponse.json({ ok: false, error: "Server error.", detail: String(e?.message || e) }, { status: 500 });

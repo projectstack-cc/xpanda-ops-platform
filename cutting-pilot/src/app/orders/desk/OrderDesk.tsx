@@ -1,6 +1,7 @@
 "use client";
 // src/app/orders/desk/OrderDesk.tsx — ord-dash-02
-// Orders intake desk (/v2/orders/desk, dark). KPI row (MetricTile ×4) → Needs attention (≈⅓, sticky
+// Orders intake desk (/v2/orders/desk, dark). KPI row (MetricTile ×5; ord-dash-06 adds "To enter") →
+// ord-dash-06 ToEnterQueue (full width: schedule-sheet invoices not on the platform) → Needs attention (≈⅓, sticky
 // on lg) beside Recent orders (≈⅔); single column on phones, attention above recent.
 // Data: GET /v2/api/orders/desk?from&to (contract src/types/ordersDesk.ts). Refetched after every
 // overlay close that may have changed data (entry slide-over close/Done, edit save).
@@ -29,6 +30,7 @@ import OrderEntryForm from "@/components/orders/OrderEntryForm";
 import OrderDetailModal from "@/components/board/OrderDetailModal";
 import OrderEditModal from "@/components/board/OrderEditModal";
 import AttentionPanel from "@/components/orders/desk/AttentionPanel";
+import ToEnterQueue from "@/components/orders/desk/ToEnterQueue";
 import RecentOrders, { SHIP_PRESETS, SkeletonRows } from "@/components/orders/desk/RecentOrders";
 import BatchSlipPanel from "@/components/orders/desk/BatchSlipPanel";
 import { useBatchSlips } from "./useBatchSlips";
@@ -85,6 +87,7 @@ export default function OrderDesk({ userName, isAdmin, permissions }: Props) {
   const [error, setError] = useState<string | null>(null);
   const [overlay, setOverlay] = useState<Overlay>({ kind: "none" });
   const attentionRef = useRef<HTMLElement>(null);
+  const toEnterRef = useRef<HTMLElement>(null);
   const reqId = useRef(0);
 
   const canEdit = isAdmin || !!permissions.orders?.edit;
@@ -173,7 +176,9 @@ export default function OrderDesk({ userName, isAdmin, permissions }: Props) {
   }
 
   const kpis = data?.kpis;
-  const attentionCount = kpis ? kpis.attention_jobs + kpis.schedule_gaps : undefined;
+  // ord-dash-06: schedule gaps are the To enter tile / queue now, not part of Needs attention.
+  const attentionCount = kpis ? kpis.attention_jobs : undefined;
+  const toEnterCount = kpis?.schedule_gaps;
 
   return (
     <div className="min-h-screen flex flex-col bg-bg text-text">
@@ -213,7 +218,7 @@ export default function OrderDesk({ userName, isAdmin, permissions }: Props) {
           <DeskSkeleton />
         ) : !data ? null : (
           <>
-            <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+            <div className="grid grid-cols-2 lg:grid-cols-5 gap-3">
               <MetricTile label="Entered today" value={kpis!.entered_today} unit={kpis!.entered_today === 1 ? "order" : "orders"} />
               <MetricTile label="Entered this week" value={kpis!.entered_week} unit={kpis!.entered_week === 1 ? "order" : "orders"} />
               <MetricTile label="Board feet this week" value={kpis!.bdft_week.toLocaleString("en-US")} unit="bdft" />
@@ -224,7 +229,26 @@ export default function OrderDesk({ userName, isAdmin, permissions }: Props) {
                 tone={attentionCount ? "warn" : "default"}
                 onClick={() => attentionRef.current?.scrollIntoView({ behavior: "smooth", block: "start" })}
               />
+              <div className="col-span-2 lg:col-span-1">
+                <MetricTile
+                  label="To enter"
+                  value={toEnterCount}
+                  unit={toEnterCount === 1 ? "order" : "orders"}
+                  caption={toEnterCount ? "On the schedule, not entered" : "Schedule all entered"}
+                  tone={toEnterCount ? "warn" : "default"}
+                  onClick={() => toEnterRef.current?.scrollIntoView({ behavior: "smooth", block: "start" })}
+                />
+              </div>
             </div>
+
+            <ToEnterQueue
+              ref={toEnterRef}
+              items={data.to_enter ?? []}
+              syncedAt={data.sheet_synced_at ?? null}
+              today={today}
+              onNewOrder={(invoice) => setOverlay({ kind: "entry", invoice })}
+              onUploadSlips={() => setOverlay({ kind: "batch" })}
+            />
 
             {loading && (
               <p className="text-xs text-muted inline-flex items-center gap-1.5" aria-live="polite">
@@ -238,7 +262,6 @@ export default function OrderDesk({ userName, isAdmin, permissions }: Props) {
                   ref={attentionRef}
                   items={data.attention}
                   onOpenJob={(id) => setOverlay({ kind: "detail", id })}
-                  onNewOrder={(invoice) => setOverlay({ kind: "entry", invoice })}
                   canAck={canAck}
                   onChanged={refetch}
                 />
@@ -328,9 +351,9 @@ export default function OrderDesk({ userName, isAdmin, permissions }: Props) {
 function DeskSkeleton() {
   return (
     <div className="space-y-5" aria-busy="true" aria-label="Loading the order desk">
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-        {[0, 1, 2, 3].map((i) => (
-          <div key={i} className="bg-surface border border-[var(--card-border)] rounded p-4 space-y-2 animate-pulse motion-reduce:animate-none">
+      <div className="grid grid-cols-2 lg:grid-cols-5 gap-3">
+        {[0, 1, 2, 3, 4].map((i) => (
+          <div key={i} className={`${i === 4 ? "col-span-2 lg:col-span-1 " : ""}bg-surface border border-[var(--card-border)] rounded p-4 space-y-2 animate-pulse motion-reduce:animate-none`}>
             <div className="h-3 w-2/3 rounded bg-[var(--ghost-bg)]" />
             <div className="h-6 w-1/3 rounded bg-[var(--ghost-bg)]" />
           </div>

@@ -1,22 +1,21 @@
 "use client";
 // src/components/orders/desk/AttentionPanel.tsx — ord-dash-02
 // "Needs attention" for /v2/orders/desk: the desk API's attention[] grouped by rule (RULE_ORDER,
-// empty groups hidden). A job item opens the read-only OrderDetailModal (onOpenJob); a schedule gap
-// has no job, so it offers "+ New order" with its invoice # prefilled (onNewOrder). All clear → a
+// empty groups hidden). A job item opens the read-only OrderDetailModal (onOpenJob). All clear → a
 // designed empty state. Labels live in lib/orders/deskLabels.ts (shared with ord-dash-03).
+// ord-dash-06: schedule gaps moved to the desk's ToEnterQueue panel — no gap group, no onNewOrder.
 // ord-dash-05: "Ship date/time changed" items get a sibling **Seen** button (only when canAck =
 // admin or logistics.dashboard edit — the ack route's gate). It POSTs the shared
 // /v2/api/orders/:id/load-times/ack (the same ack as the v2 logistics "Time changed" badge), then
 // onChanged() refetches the desk; a failure shows the server error under the item and keeps it.
 import { forwardRef, useState } from "react";
-import { Check, CircleCheck, ChevronRight, Plus } from "lucide-react";
+import { Check, CircleCheck, ChevronRight } from "lucide-react";
 import type { AttentionItem, AttentionRule } from "@/types/ordersDesk";
 import { RULE_LABELS, RULE_ORDER, deskShipDay, ruleDetail } from "@/lib/orders/deskLabels";
 
 interface AttentionPanelProps {
   items: AttentionItem[];
   onOpenJob: (jobId: string) => void;
-  onNewOrder: (invoice: string) => void;
   canAck: boolean;
   onChanged: () => Promise<void> | void;
 }
@@ -44,7 +43,7 @@ function ItemText({ item }: { item: AttentionItem }) {
 }
 
 const AttentionPanel = forwardRef<HTMLElement, AttentionPanelProps>(function AttentionPanel(
-  { items, onOpenJob, onNewOrder, canAck, onChanged },
+  { items, onOpenJob, canAck, onChanged },
   ref
 ) {
   const [ack, setAck] = useState<AckState>({ pending: new Set(), errors: {} });
@@ -74,8 +73,7 @@ const AttentionPanel = forwardRef<HTMLElement, AttentionPanelProps>(function Att
   const groups = RULE_ORDER.map((rule) => ({ rule, rows: items.filter((i) => i.rule === rule) })).filter(
     (g) => g.rows.length > 0
   );
-  const orderCount =
-    new Set(items.filter((i) => i.job_id).map((i) => i.job_id)).size + items.filter((i) => !i.job_id).length;
+  const orderCount = new Set(items.filter((i) => i.job_id).map((i) => i.job_id)).size;
 
   return (
     <section ref={ref} aria-labelledby="desk-attention-title" className={`${CARD} scroll-mt-4`}>
@@ -83,7 +81,7 @@ const AttentionPanel = forwardRef<HTMLElement, AttentionPanelProps>(function Att
         <h2 id="desk-attention-title" className="text-sm font-bold text-text">
           Needs attention
         </h2>
-        {/* Same figure as the KPI: distinct jobs + schedule gaps (a job can sit in several groups). */}
+        {/* Same figure as the KPI: distinct jobs (a job can sit in several groups). */}
         <span className="text-xs text-muted">
           <strong className="text-text font-mono tabular-nums">{orderCount}</strong> {orderCount === 1 ? "order" : "orders"}
         </span>
@@ -95,8 +93,8 @@ const AttentionPanel = forwardRef<HTMLElement, AttentionPanelProps>(function Att
           <div>
             <p className="text-sm font-semibold text-text">Nothing needs attention</p>
             <p className="mt-1 text-xs text-muted">
-              Every open order has a ship date, cutting lines, dimensions and a checked address, everything on the
-              schedule sheet has been entered, and no ship date or time change is waiting to be seen.
+              Every open order has a ship date, cutting lines, dimensions and a checked address, and no ship date or
+              time change is waiting to be seen.
             </p>
           </div>
         </div>
@@ -108,7 +106,6 @@ const AttentionPanel = forwardRef<HTMLElement, AttentionPanelProps>(function Att
               rule={rule}
               rows={rows}
               onOpenJob={onOpenJob}
-              onNewOrder={onNewOrder}
               canAck={canAck}
               ack={ack}
               onSeen={markSeen}
@@ -129,7 +126,6 @@ function Group({
   rule,
   rows,
   onOpenJob,
-  onNewOrder,
   canAck,
   ack,
   onSeen,
@@ -137,7 +133,6 @@ function Group({
   rule: AttentionRule;
   rows: AttentionItem[];
   onOpenJob: (jobId: string) => void;
-  onNewOrder: (invoice: string) => void;
   canAck: boolean;
   ack: AckState;
   onSeen: (jobId: string) => void;
@@ -155,7 +150,7 @@ function Group({
       </div>
       <ul>
         {rows.map((item, i) => (
-          <li key={`${item.job_id ?? item.invoice_number ?? "gap"}-${i}`}>
+          <li key={`${item.job_id ?? item.invoice_number ?? "item"}-${i}`}>
             {item.job_id && rule === "schedule_changed" && canAck ? (
               <>
                 <div className="flex items-stretch">
@@ -186,20 +181,7 @@ function Group({
                 <ItemText item={item} />
                 <ChevronRight size={16} className="text-muted shrink-0" aria-hidden="true" />
               </button>
-            ) : (
-              <div className="min-h-[44px] flex items-center gap-2 px-4 py-2">
-                <ItemText item={item} />
-                <button
-                  type="button"
-                  onClick={() => onNewOrder(item.invoice_number ?? "")}
-                  aria-label={`New order for invoice ${item.invoice_number ?? ""}`}
-                  className={SIDE_BTN}
-                >
-                  <Plus size={14} aria-hidden="true" />
-                  New order
-                </button>
-              </div>
-            )}
+            ) : null}
           </li>
         ))}
       </ul>
