@@ -30,8 +30,8 @@ The xPanda Operations Platform is an ERP-lite system for foam manufacturing oper
 - **D1 Database (SQLite)** → all operational records (jobs, BOLs, parts, shipments, users, roles, activity log, production)
 
 **Migration status.** Strangler pattern: modules are ported one at a time, built unlinked, tested, then cut over (links repointed, legacy pages archived and replaced by redirect stubs). The end state is full retirement of the legacy worker and the Pages project.
-- **Cut over to v2:** Dock Loading (`/v2/logistics/loading`), BOL Email Queue (`/v2/logistics/bol-email`), Production Log (`/v2/production`), Admin (`/v2/admin`), Reports (`/v2/reports`, rpt-05).
-- **Still legacy:** Job Board Classic (`/jobs/`) and Logistics Classic (`/logistics/`) — both in active testing alongside their v2 counterparts — the Manufacturing calculators, Safety, and the shell (home `index.html`, `login.html`, `track/`, `legal/`, `account/`).
+- **Cut over to v2:** Logistics dashboard and Load Builder (`/v2/logistics`, `/v2/logistics/load-builder`, lbr-11), Dock Loading (`/v2/logistics/loading`), BOL Email Queue (`/v2/logistics/bol-email`), Production Log (`/v2/production`), Admin (`/v2/admin`), Reports (`/v2/reports`, rpt-05).
+- **Still legacy:** Job Board Classic (`/jobs/`, in active testing alongside its v2 counterpart), the Manufacturing calculators, Safety, and the shell (home `index.html`, `login.html`, `track/`, `legal/`, `account/`).
 
 ---
 
@@ -52,7 +52,7 @@ The xPanda Operations Platform is an ERP-lite system for foam manufacturing oper
 /api/parts             — unified parts library (block calc + load builder + job board + /v2/admin Parts tab)
 /api/load-builder-skus — load builder SKU interface (maps to parts table)
 /api/combos            — saved block calculator combinations
-/api/saved-loads       — saved load builder states (D1, 90-day TTL)
+/api/saved-loads       — saved load builder states (D1; v2 reads/writes via /v2/api/saved-loads; order-linked loads don't expire)
 /api/loading-*         — dock bays, assignments, photos
 /api/completions       — QC final inspections
 /api/scrap-log         — QC scrap entries
@@ -110,7 +110,7 @@ The xPanda Operations Platform is an ERP-lite system for foam manufacturing oper
 | Module | Path(s) | Status | Purpose | Key files |
 |---|---|---|---|---|
 | **Jobs** | `/v2/board`, `/v2/orders`; Classic `/jobs/` | both (Classic still up, in active testing) | Job lifecycle board, order entry, packing slip upload/parse, line items | `cutting-pilot/src/app/board/`, `cutting-pilot/src/app/orders/`, `jobs/index.html`, `jobs/packing-slip-parser.js` |
-| **Logistics** | `/v2/logistics` (dashboard, invoice analytics), `/v2/logistics/bol-email`, `/v2/logistics/loading` (Dock Loading), `/v2/loading` (Loading TV), `/v2/logistics/load-builder` (dark); Classic `/logistics/` | both (dashboard / BOL email / dock on v2; Load Builder v2 dark, Classic still up) | Shipments, BOL generation, load building, dock loading | `cutting-pilot/src/app/logistics/`, `cutting-pilot/src/app/loading/`, `cutting-pilot/src/lib/bolShared.ts`, `logistics/bol-shared.js`, `logistics/bol-compose.js`, `logistics/index.html`, `logistics/load-builder.html` |
+| **Logistics** | `/v2/logistics` (dashboard, invoice analytics), `/v2/logistics/bol-email`, `/v2/logistics/loading` (Dock Loading), `/v2/loading` (Loading TV), `/v2/logistics/load-builder` | v2 (Classic retired lbr-11; originals in `logistics/_archived/`) | Shipments, BOL generation, load building, dock loading | `cutting-pilot/src/app/logistics/`, `cutting-pilot/src/app/loading/`, `cutting-pilot/src/lib/bolShared.ts`, `logistics/bol-shared.js` |
 | **Carrier view** | `/v2/carrier` | v2 | Carrier 2-day schedule, BOLs, charges | `cutting-pilot/src/app/carrier/` |
 | **Cutting** | `/v2/cutting`, `/v2/cutting/crosscutter` | v2 | Main/Blue Line cutting boards, Cross Cutter chunk board | `cutting-pilot/src/app/cutting/` |
 | **Manufacturing** | `/manufacturing/`; block nesting `/v2/blocks` | legacy calculators; block nesting v2 | Block calculator, block nesting | `manufacturing/block-calculator.html`, `cutting-pilot/src/app/blocks/` |
@@ -124,7 +124,7 @@ The xPanda Operations Platform is an ERP-lite system for foam manufacturing oper
 | **Shell** | `/` (home), `/login`, `/track/`, `/legal/`, `/account/` | legacy | Home cards, login, public tracking, legal pages, password change | `index.html`, `login.html`, `track/`, `legal/`, `account/` |
 
 **Shared infrastructure:**
-- `logistics/bol-shared.js` — single source of truth for legacy BOL PDF coordinates and rendering. Both the BOL generator and the load builder consume it. **NEVER duplicate COORDS.** While legacy and v2 coexist, BOL rendering changes are mirrored in `cutting-pilot/src/lib/bolShared.ts` (§6 bilateral BOL parity).
+- `logistics/bol-shared.js` — single source of truth for legacy BOL PDF coordinates and rendering. The Classic Job Board, `track/` and v2 `bolShared.ts` (parity) depend on it. **NEVER duplicate COORDS.** While legacy and v2 coexist, BOL rendering changes are mirrored in `cutting-pilot/src/lib/bolShared.ts` (§6 bilateral BOL parity).
 - Module header JS files (`*-header.js`) — render the top bar, user display, logout button, 401 interceptor. Cache the auth response on `window.__xpandaUser`.
 - Module shared CSS files (`*-shared.css`) — scoped per module.
 - `cutting-pilot/src/lib/permissions.ts` — the single source of permission keys, labels and notification types.

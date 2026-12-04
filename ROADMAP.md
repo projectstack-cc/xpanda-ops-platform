@@ -14,9 +14,9 @@ over, and archived. Then the legacy `_worker.js` and the Cloudflare Pages projec
 
 | Status | Modules |
 |---|---|
-| **Done** | Admin · QC · Reports · Dock Loading · BOL Email · Production · Block Calculator (blk-01..03) · Safety training (saf-01..04; the SDS browser stays standalone at xpanda-sds) |
+| **Done** | Admin · QC · Reports · Dock Loading · BOL Email · Production · Block Calculator (blk-01..03) · Safety training (saf-01..04; the SDS browser stays standalone at xpanda-sds) · Load Builder (lbr-11) · Logistics (Classic retired lbr-11) |
 | **In progress** | — |
-| **On hold — floor / stakeholder sign-off** | Load Builder (lbr-11 cutover) · Job Board Classic · Logistics Classic |
+| **On hold — floor / stakeholder sign-off** | Job Board Classic |
 | **Not started** | Shell, auth & worker (last) |
 
 The strangler pattern holds throughout: build unlinked, test, cut over (repoint links, archive

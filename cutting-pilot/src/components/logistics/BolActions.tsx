@@ -31,7 +31,7 @@ export default function BolActions({ shipment, onViewBol, onGenerateBol }: BolAc
       <IconAction
         icon={Truck}
         label="Open Load Builder"
-        href={jobId ? `/logistics/load-builder.html?job_id=${jobId}` : ""}
+        href={jobId ? `/v2/logistics/load-builder?job_id=${jobId}` : ""}
         disabledReason={buildLoadReason}
       />
 

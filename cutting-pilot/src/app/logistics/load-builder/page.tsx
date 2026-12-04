@@ -1,7 +1,6 @@
 // src/app/logistics/load-builder/page.tsx  ->  /v2/logistics/load-builder
-// Server shell for the v2 load builder (lb-ui-01). lbr-06: Load Builder Beta — middleware gates this
-// page on legacy's own logistics.load-builder key (same audience as legacy Load Builder); order
-// 'Build Load' links still go to legacy until cutover. The write permissions the page needs are
+// Server shell for the v2 load builder (lb-ui-01). lbr-11: live; middleware gates it on
+// logistics.load-builder. The write permissions the page needs are
 // derived here from the same X-User-Permissions header and passed down (LoadBuilderAccess).
 //
 // Deliberately reads identity from the middleware-injected X-User-* headers only — no

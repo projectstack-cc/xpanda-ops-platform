@@ -41,21 +41,16 @@
   prompt (e.g. force such rows to a sane default like `'done'` on unarchive, with a toast explaining
   why).
 
-### Logistics dashboard — legacy `logistics/index.html` (Classic) → `/v2/logistics` · ACTIVE TESTING, no retirement date
+### Logistics dashboard — legacy `logistics/index.html` (Classic) → `/v2/logistics` · LEGACY RETIRED (lbr-11)
 
 - [ ] **v2-wide `--danger-text` foreground sweep (found in lgx-boldel-01).** `--danger-text` is #fff (text ON red), but ~30 v2 lines use `text-[var(--danger-text)]` as a red foreground on light surfaces (EditorGuards, PartsLibraryPanel, ShipmentEditModal, LoadPickerModal, ProductionBoard, CarrierChargeModal, TrailerDiagram, NoteRow, CustomizeEditor, …), so those errors/icons render invisible. Classify each use (on-red-bg = keep; foreground = swap to `--danger-bg`), or add a dedicated `--danger-fg` token and sweep.
 - [ ] **lgx-boldel-01 follow-up — dedupe BOL lock/cleanup.** PUT /v2/api/bols/:id's inline bol-lock-01 check and POST's regenerate-replace cleanup loop duplicate `lib/logistics/bolDelete.ts`; switch them to the helpers.
-- [ ] **Retire legacy `logistics/index.html`** once v2 has run a few weeks without fallback use. At retirement also remove the home Logistics card's "Classic Dashboard" button (`index.html`) and its `common.classicDashboard` i18n key, and repoint `logistics/logistics-header.js` `dashboardPath`.
-- [ ] **archived-hide-01 follow-up — legacy Classic shipment dashboard still shows archived pre-departure shipments.** Left as-is per the v2-only logistics rule; goes away when legacy `logistics/index.html` retires.
 - [ ] **`shipments.trailer_number` is dead for job-linked shipments** (trailer # lives on
-  `loading_assignments` since lgx-rows-01). Drop the column once legacy `logistics/index.html` is retired.
-- [ ] **Legacy `logistics/index.html` edit form still shows Method and still can't edit job-owned fields.** Retire with the legacy dashboard rather than patching. (Follow-on from lgx-editmodal-01.)
-- [ ] Classic `logistics/index.html` still fetches `/api/silos` and `/api/bead-types` (both removed in prod-b-04) and shows an empty Silo / Bead Type picker on inbound shipments. Goes away when Classic retires; don't patch.
+  `loading_assignments` since lgx-rows-01), but v2 still writes it for job-less shipments (`ShipmentEditModal.tsx`):
+  drop only after job-less shipments move their trailer # to `loading_assignments`.
 
-### Load Builder — legacy `logistics/load-builder.html` → `/v2/logistics/load-builder` · NEEDS MAJOR WORK (dark)
+### Load Builder — legacy `logistics/load-builder.html` → `/v2/logistics/load-builder` · LIVE (lbr-11)
 
-- [ ] **Edit/move on-edge holey columns in the legacy customize editor + dissolve** (lb-box-02 locked them: not
-  draggable, not drop targets, never dissolve receivers; a dense re-pack flattens them).
 - [ ] **Dissolve measures flat headroom and weight against `state.dims`, not the receiver trailer's own dims**
   (found during lb-edge-02, pre-existing). On an auto-downsized plan (53ft + a 26ft Box Truck), a flat move onto the
   box truck is sized against 109″ / 44,000 lb instead of 108″ / 28,000 lb. `validateForApply` still blocks a bad
@@ -66,47 +61,15 @@
 - [ ] **Shift to wall on trailers with on-edge columns** — `reflowTrailer` still only closes empty rows on a trailer
   with any on-edge column (lb-box-03 behaviour, left as is by lb-edge-01). Revisit now that edge stacks can move.
 - [ ] **lgx-review-01 follow-up — Load Builder "Generate BOLs" has no post-generate review step.** LoadPlanView's BolGenerateModal path still just closes. Job-less plans have no job_id, so wiring it needs BolViewerModal to accept saved BOL ids (or the POST responses) instead of a jobId.
-- [ ] **Load Builder rework (`lbr-NN`) — scoped 2026-10-12.** Keep the v2 stack; legacy-like layout; engine made as
-  close to optimal as possible; novice-friendly customization. Locked rules (final 2026-10-12, supersede
-  holey-sequential-fill): fewest trucks (always mix if it saves one; pure plan one tap away) → pure full stacks +
-  ≤1 leftover per size; mix ONLY to save a truck, single-piece top-offs where possible → ≤2 sizes/stack, thinner on
-  top → shorten full stacks only as a last resort, fewest possible → thickest at nose; within a size pure first,
-  topped/partial stacks LAST. Series:
-  - [x] lbr-01 — regression harness + baseline (`scripts/lb-harness.mjs`, `Audits/lbr-01-engine-baseline.md`)
-  - [x] lbr-02 — `src/lib/stackPlanner.ts` (pure, golden-exact) + harness row-direction fix
-  - [x] lbr-03 — wire `planStacks` into `packEngine.ts` (holey + blocks), multi-family consolidation via re-simulate,
-    row order per rule 5, "N stacks shortened" note + `consolidate` option, selfcheck ratchet updates
-  - [x] lbr-04 — save to order: BOL generated from an order auto-saves the load to it; Build Load reopens it;
-    order-linked loads don't expire; "save before leaving?" on tab close + in-app nav
-  - [x] lbr-05 — Load · Parts · Results tabs; Results redesign; thickness palette on screen + PDF; top-off band;
-    pure-plan toggle
-  - [x] lbr-06 — Load Builder Beta: dashboard button + gated on logistics.load-builder (order links stay legacy)
-  - [x] lbr-07 — tap-to-place customize (drag removed): stack pieces onto stacks, take N off the top, place from
-    holding (new stack or onto a stack), swap, green/amber/faded targets with reasons, undo, step hints
-  - [x] lbr-08 — Load tab: legacy parts picker (rail + search + grid + subgroups), editable load list (order + no-order),
-    changed-from-order note + reset, manual source kind, BDFT readout
-  - [x] lbr-09 — FRONT=doors / REAR=nose label swap; Shift to rear (auto after every move + button, order kept);
-    trailer scroll box with fixed side panel; PDF tables with row rules + swatches beside stack lines
-  - [x] lbr-10 — Force sizes (forcedPack.ts composes pack(); queue in order, then default type; auto-downsize off) +
-    Shift to rear slides stacks on mixed-footprint rows (same-depth only, never lengthens)
-  - [ ] lbr-11 — cutover with a Classic link (held until Steve has floor-tested)
-    - **Blocked by the lbz-v2 port (Steve, 2026-11-09).** Zoned orders must not lose sequencing at cutover.
-    - [x] lbz-v2-01 zonedPack wrapper
-    - [x] lbz-v2-02 job pull, planner, per-zone load list, save/restore
-    - [x] lbz-v2-03 diagram, PDF, Customize (the sliver-label fix is v2-only; the legacy bug item stays open)
-    - [x] lbz-v2-04 Generate BOL zone data
-    - [x] lbz-v2-05 BOL zone-column editing
-  - [ ] lb-diag-01 follow-up — decide the `EditorGuards.tsx` overflow wording ("…past the rear of the trailer there").
-    lb-diag-01 renamed the floor terms to WALL / DOORS but left this message alone. Which end a row overflows from is a
-    judgement call.
-  - [ ] lbr-04 follow-up — legacy Load Builder still writes order loads with a 90-day TTL; moot after lbr-11 cutover.
-  - [ ] lbr-rot-01 follow-up — a too-tall-as-entered part that shares its L×W footprint with another SKU joins a 2+
-    member family, which only offers flat / flat-rotated (never tips height), so it stays unplaced. Harness: INV 4462,
-    4×55×110 (with 4×55×96) — 10 pcs. Fix idea: split envelope-misfit members into their own family.
-  - [ ] lbr follow-up — multi-truck loads: topped stacks that spill across a truck boundary open the next truck's nose
-    row; consider per-truck top-off placement. (lbr-03 audit: planner-backed v2 frontRowMixed = 36.)
-- [ ] Repoint the v2 links that still open legacy Load Builder once v2 is ready: `components/logistics/BolActions.tsx`
-  (`/logistics/load-builder.html?job_id=`), `app/logistics/ShipmentDashboard.tsx`, and the home Logistics card.
+- [ ] lb-diag-01 follow-up — decide the `EditorGuards.tsx` overflow wording ("…past the rear of the trailer there").
+  lb-diag-01 renamed the floor terms to WALL / DOORS but left this message alone. Which end a row overflows from is a
+  judgement call.
+- [ ] lbr-rot-01 follow-up — a too-tall-as-entered part that shares its L×W footprint with another SKU joins a 2+
+  member family, which only offers flat / flat-rotated (never tips height), so it stays unplaced. Harness: INV 4462,
+  4×55×110 (with 4×55×96) — 10 pcs. Fix idea: split envelope-misfit members into their own family.
+- [ ] lbr follow-up — multi-truck loads: topped stacks that spill across a truck boundary open the next truck's nose
+  row; consider per-truck top-off placement. (lbr-03 audit: planner-backed v2 frontRowMixed = 36.)
+- [ ] v2 Load Builder is English-only; legacy had en/es/ht in `logistics-i18n.js` (archived: `logistics/_archived/logistics-i18n.js`).
 
 ### Dock Loading — legacy `logistics/loading.html` → `/v2/logistics/loading` · CUT OVER (dock-04)
 

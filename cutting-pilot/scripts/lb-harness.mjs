@@ -100,7 +100,7 @@ const START_ANCHOR = "const TRAILER_TYPES = {";
 const END_ANCHOR = "function groupCartByZone(cart) {";
 
 function loadLegacyEngine() {
-  const html = readFileSync(join(repoRoot, "logistics", "load-builder.html"), "utf8");
+  const html = readFileSync(join(repoRoot, "logistics", "_archived", "load-builder.html"), "utf8");
   const lines = html.split(/\r?\n/);
   const startHits = lines.filter((l) => l.includes(START_ANCHOR)).length;
   const endHits = lines.filter((l) => l.includes(END_ANCHOR)).length;

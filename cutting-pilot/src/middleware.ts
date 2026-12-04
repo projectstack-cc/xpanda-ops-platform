@@ -90,8 +90,7 @@ const PERMISSION_MAP: Array<{ prefix: string; keys: string[] }> = [
   { prefix: "/v2/api/bol-email", keys: ["logistics.bol"] },
   // lb-ui-04: saved loads live under Load Builder -- gated the same way as its page below rather than
   // borrowing "logistics.bol" (a different sub-feature) or inventing a new key.
-  // lbr-06: Load Builder Beta — gated on legacy's own logistics.load-builder key (same audience as
-  // legacy Load Builder); order 'Build Load' links still go to legacy until cutover.
+  // lbr-11: Load Builder is live (legacy retired); gated on logistics.load-builder.
   { prefix: "/v2/api/saved-loads", keys: ["logistics.load-builder"] },
   { prefix: "/v2/api/loading-assignments", keys: ["logistics.loading"] },
   { prefix: "/v2/api/loading-bays", keys: ["logistics.loading"] },
@@ -99,8 +98,7 @@ const PERMISSION_MAP: Array<{ prefix: string; keys: string[] }> = [
   // --- lgx-roll-01: /v2/logistics (dashboard) + /v2/logistics/invoice-analytics are LIVE and fall
   // through to the logistics.dashboard rule below. dock-04: /v2/logistics/loading is now LIVE too
   // (its dark line was deleted, so it falls to the logistics.loading rule below).
-  // lbr-06: Load Builder Beta — gated on legacy's own logistics.load-builder key (same audience as
-  // legacy Load Builder); order 'Build Load' links still go to legacy until cutover. It must precede
+  // lbr-11: Load Builder is live (legacy retired); gated on logistics.load-builder. It must precede
   // the general /v2/logistics rule.
   { prefix: "/v2/logistics/load-builder", keys: ["logistics.load-builder"] },
   { prefix: "/v2/logistics/loading", keys: ["logistics.loading"] },

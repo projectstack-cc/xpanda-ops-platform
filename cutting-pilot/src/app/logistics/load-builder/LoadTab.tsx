@@ -141,10 +141,6 @@ export default function LoadTab(p: LoadTabProps) {
   const bdft = Math.round((p.dims.length * p.dims.width * effHeight) / 144);
   return (
     <div className="space-y-4">
-      {/* lbr-06: beta notice — the order links haven't been cut over yet. */}
-      <p className="text-sm text-[var(--warn-text)] bg-[var(--warn-bg)] border border-[var(--warn-border)] rounded-lg px-3 py-2">
-        Beta — order &apos;Build Load&apos; links still open the classic Load Builder. Report anything odd to Steve.
-      </p>
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 items-start">
         <div className="space-y-4 min-w-0">
           {/* Order card */}

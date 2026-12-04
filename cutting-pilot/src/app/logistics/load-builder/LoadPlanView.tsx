@@ -754,10 +754,7 @@ export default function LoadPlanView({ access }: { access: LoadBuilderAccess }) 
   return (
     <div className="flex-1 w-full max-w-screen-2xl mx-auto px-4 py-6 space-y-4 min-w-0">
       <div>
-        <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-muted">
-          Load Builder
-          <span className="px-1.5 py-px rounded text-[10px] font-bold tracking-wide bg-[var(--warn-bg)] text-[var(--warn-text)] border border-[var(--warn-border)]">BETA</span>
-        </div>
+        <div className="text-xs font-semibold uppercase tracking-wider text-muted">Load Builder</div>
         <h1 className="text-xl font-semibold text-text">{fixture.label}</h1>
         <div className="flex flex-wrap gap-x-4 gap-y-1 mt-1 text-sm text-muted font-mono tabular-nums">
           {hasSource && (

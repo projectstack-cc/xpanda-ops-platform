@@ -1,0 +1,2029 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Logistics — xPanda Operations</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="manifest" href="/manifest.json">
+
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="mobile-web-app-capable" content="yes">
+
+<link rel="icon" href="/assets/img/favicon.png" sizes="any">
+<link rel="apple-touch-icon" href="/assets/img/favicon.png">
+
+<link rel="stylesheet" href="/logistics/logistics-shared.css">
+</head>
+<body>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf-lib/1.17.1/pdf-lib.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js"></script>
+<script src="https://unpkg.com/@pdf-lib/fontkit@1.1.1/dist/fontkit.umd.min.js"></script>
+<script src="/logistics/bol-shared.js?v=320"></script>
+<script src="/logistics/bol-editor.js?v=4"></script>
+<script src="/logistics/bol-compose.js?v=317"></script>
+
+<div id="log-bol-view-modal" onclick="if(event.target===this) closeBolViewModal()" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,.5);z-index:1100;align-items:center;justify-content:center;">
+  <div style="max-width:95vw;width:95vw;max-height:95vh;height:95vh;display:flex;flex-direction:column;background:var(--card-bg);border-radius:10px;overflow:hidden;">
+    <div style="padding:10px 16px;border-bottom:1px solid var(--line);display:flex;justify-content:space-between;align-items:center;flex-shrink:0;">
+      <h3 style="margin:0;font-size:16px;font-weight:700;color:var(--text);" data-i18n="logistics.billOfLading">Bill of Lading</h3>
+      <div style="display:flex;gap:8px;align-items:center;">
+        <button id="log-bol-edit-btn" onclick="openBolEditor()" style="display:none;padding:6px 12px;background:var(--ghost-bg);color:var(--muted);border:1px solid var(--input-border);border-radius:6px;font-weight:600;cursor:pointer;font-size:13px;" data-i18n="logistics.edit">Edit</button>
+        <button onclick="downloadBolFromViewer()" style="padding:6px 12px;background:var(--ghost-bg);color:var(--muted);border:1px solid var(--input-border);border-radius:6px;font-weight:600;cursor:pointer;font-size:13px;" data-i18n="logistics.download">Download</button>
+        <button onclick="closeBolViewModal()" style="background:none;border:none;font-size:24px;cursor:pointer;color:var(--muted);padding:0;line-height:1;">×</button>
+      </div>
+    </div>
+    <iframe id="log-bol-view-iframe" style="flex:1;width:100%;border:none;background:#525659;"></iframe>
+    <div id="log-bol-edit-host" style="display:none;flex:1;flex-direction:column;overflow:hidden;background:var(--card-bg);">
+      <div id="log-bol-edit-picker" style="display:none;padding:8px 16px;border-bottom:1px solid var(--line);">
+        <label style="font-size:13px;color:var(--muted);margin-right:8px;" data-i18n="logistics.editingLoad">Editing load:</label>
+        <select id="log-bol-edit-select" style="padding:6px 10px;border:1px solid var(--input-border);border-radius:6px;background:var(--card-bg);color:var(--text);font-size:13px;"></select>
+      </div>
+      <div id="log-bol-edit-mount" style="flex:1;overflow:auto;"></div>
+    </div>
+  </div>
+</div>
+
+<script src="/logistics/logistics-header.js"></script>
+<!-- Title/subtitle are already set correctly (and translated) by shared-header.js
+     via layout.logisticsTitle/logisticsSubtitle — no override needed here. -->
+
+<div class="logistics-wrap">
+
+  <!-- Stats Row -->
+  <div class="logistics-stats">
+    <div class="logistics-stat-card">
+      <div class="logistics-stat-label" data-i18n="logistics.statOutboundWeek">This Week Outbound</div>
+      <div class="logistics-stat-value" id="stat-outbound-week">—</div>
+    </div>
+    <div class="logistics-stat-card">
+      <div class="logistics-stat-label" data-i18n="logistics.statInboundPending">Pending Inbound</div>
+      <div class="logistics-stat-value" id="stat-inbound-pending">—</div>
+      <div class="logistics-stat-sub" data-i18n="logistics.statInboundPendingSub">not yet delivered</div>
+    </div>
+    <div class="logistics-stat-card">
+      <div class="logistics-stat-label" data-i18n="logistics.statInTransit">In Transit</div>
+      <div class="logistics-stat-value" id="stat-in-transit">—</div>
+    </div>
+    <div class="logistics-stat-card">
+      <div class="logistics-stat-label" data-i18n="logistics.statDelivered">Delivered (30d)</div>
+      <div class="logistics-stat-value" id="stat-delivered">—</div>
+    </div>
+  </div>
+
+  <!-- Main Tab Strip -->
+  <div class="logistics-main-tabs">
+    <button class="logistics-main-tab active" onclick="switchTab('outbound', this)" data-i18n="logistics.tabOutbound">Outbound Shipments</button>
+    <button class="logistics-main-tab" onclick="switchTab('inbound', this)" data-i18n="logistics.tabInbound">Inbound Deliveries</button>
+  </div>
+
+  <!-- ── Outbound Tab ──────────────────────────────────────────────────── -->
+  <div class="logistics-tab-pane active" id="tab-outbound">
+
+    <div class="logistics-toolbar">
+      <div class="logistics-view-toggle">
+        <button class="logistics-view-btn active" id="outbound-view-list" onclick="setOutboundView('list')" data-i18n="logistics.viewList">List</button>
+        <button class="logistics-view-btn" id="outbound-view-calendar" onclick="setOutboundView('calendar')" data-i18n="logistics.viewCalendar">Calendar</button>
+      </div>
+      <button class="logistics-btn logistics-btn-outbound" onclick="openModal('outbound')" data-i18n="logistics.newShipment">+ New Shipment</button>
+      <button class="logistics-btn logistics-btn-outline" onclick="openShipJobPicker()" data-i18n="logistics.shipFromJob">Ship from Job…</button>
+      <a class="logistics-btn logistics-btn-outline" href="/logistics/load-builder.html" style="text-decoration:none;" data-i18n="logistics.loadBuilderLink">Load Builder</a>
+      <a class="logistics-btn logistics-btn-outline" href="/v2/logistics/loading" style="text-decoration:none;" data-i18n="logistics.loadingDashboardLink">Loading Dashboard</a>
+      <a class="logistics-btn logistics-btn-outline" href="/v2/logistics/bol-email" style="text-decoration:none;" data-i18n="logistics.bolEmailQueueLink">BOL Email Queue</a>
+
+      <div class="logistics-toolbar-right">
+        <div class="logistics-filter-row" style="margin:0;">
+          <input type="week" id="outbound-week-input" class="logistics-filter-input" onchange="loadOutbound()">
+          <select class="logistics-filter-select" id="outbound-status-filter" onchange="loadOutbound()">
+            <option value="" data-i18n="logistics.statusAll">All Statuses</option>
+            <option value="not_started" data-i18n="logistics.statusNotStarted">Not Started</option>
+            <option value="in_production" data-i18n="logistics.statusInProduction">In Production</option>
+            <option value="ready_to_ship" data-i18n="logistics.statusReadyToShip">Ready to Ship</option>
+            <option value="loading" data-i18n="logistics.statusLoading">Loading</option>
+            <option value="loaded" data-i18n="logistics.statusLoaded">Loaded</option>
+            <option value="in_transit" data-i18n="logistics.statusInTransit">In Transit</option>
+            <option value="delivered" data-i18n="logistics.statusDelivered">Delivered</option>
+            <option value="cancelled" data-i18n="logistics.statusCancelled">Cancelled</option>
+          </select>
+          <button class="logistics-btn logistics-btn-outline" onclick="setOutboundWeekOffset(0)" data-i18n="logistics.thisWeek">This Week</button>
+          <button class="logistics-btn logistics-btn-outline" onclick="setOutboundWeekOffset(1)" data-i18n="logistics.nextWeek">Next Week</button>
+          <button class="logistics-btn logistics-btn-outline" onclick="clearOutboundWeek()" data-i18n="logistics.showAll">Show All</button>
+        </div>
+      </div>
+    </div>
+
+    <div id="outbound-content">
+      <div style="color:#94a3b8;font-size:14px;padding:20px 0;" data-i18n="logistics.loadingEllipsis">Loading…</div>
+    </div>
+
+    <!-- Outbound calendar view -->
+    <div id="outbound-calendar" style="display:none;">
+      <div style="display:flex;align-items:center;justify-content:center;gap:16px;padding:12px 0;">
+        <button onclick="changeShipCalMonth('outbound', -1)" style="background:none;border:1px solid var(--input-border);border-radius:8px;padding:6px 12px;cursor:pointer;font-size:16px;">←</button>
+        <h3 id="outbound-cal-label" style="margin:0;font-size:18px;font-weight:700;min-width:180px;text-align:center;"></h3>
+        <button onclick="changeShipCalMonth('outbound', 1)" style="background:none;border:1px solid var(--input-border);border-radius:8px;padding:6px 12px;cursor:pointer;font-size:16px;">→</button>
+        <button onclick="goToShipCalToday('outbound')" style="background:var(--ghost-bg);border:1px solid var(--input-border);border-radius:8px;padding:6px 12px;cursor:pointer;font-size:12px;font-weight:600;" data-i18n="logistics.today">Today</button>
+      </div>
+      <div id="outbound-cal-grid"></div>
+    </div>
+
+  </div>
+
+  <!-- ── Inbound Tab ───────────────────────────────────────────────────── -->
+  <div class="logistics-tab-pane" id="tab-inbound">
+
+    <div class="logistics-toolbar">
+      <div class="logistics-view-toggle">
+        <button class="logistics-view-btn active" id="inbound-view-list" onclick="setInboundView('list')" data-i18n="logistics.viewList">List</button>
+        <button class="logistics-view-btn" id="inbound-view-calendar" onclick="setInboundView('calendar')" data-i18n="logistics.viewCalendar">Calendar</button>
+      </div>
+      <button class="logistics-btn logistics-btn-inbound" onclick="openModal('inbound')" data-i18n="logistics.newDelivery">+ New Delivery</button>
+
+      <div class="logistics-toolbar-right">
+        <div class="logistics-filter-row" style="margin:0;">
+          <select class="logistics-filter-select" id="inbound-status-filter" onchange="loadInbound()">
+            <option value="" data-i18n="logistics.statusAll">All Statuses</option>
+            <option value="awaiting" data-i18n="logistics.statusAwaiting">Awaiting</option>
+            <option value="not_started" data-i18n="logistics.statusNotStarted">Not Started</option>
+            <option value="loading" data-i18n="logistics.statusLoading">Loading</option>
+            <option value="loaded" data-i18n="logistics.statusLoaded">Loaded</option>
+            <option value="in_transit" data-i18n="logistics.statusInTransit">In Transit</option>
+            <option value="delivered" data-i18n="logistics.statusDelivered">Delivered</option>
+            <option value="cancelled" data-i18n="logistics.statusCancelled">Cancelled</option>
+          </select>
+          <select class="logistics-filter-select" id="inbound-days-filter" onchange="loadInbound()">
+            <option value="30" data-i18n="logistics.last30Days">Last 30 days</option>
+            <option value="7" data-i18n="logistics.last7Days">Last 7 days</option>
+            <option value="90" data-i18n="logistics.last90Days">Last 90 days</option>
+          </select>
+        </div>
+      </div>
+    </div>
+
+    <div id="inbound-content">
+      <div style="color:#94a3b8;font-size:14px;padding:20px 0;" data-i18n="logistics.loadingEllipsis">Loading…</div>
+    </div>
+
+    <!-- Inbound calendar view -->
+    <div id="inbound-calendar" style="display:none;">
+      <div style="display:flex;align-items:center;justify-content:center;gap:16px;padding:12px 0;">
+        <button onclick="changeShipCalMonth('inbound', -1)" style="background:none;border:1px solid var(--input-border);border-radius:8px;padding:6px 12px;cursor:pointer;font-size:16px;">←</button>
+        <h3 id="inbound-cal-label" style="margin:0;font-size:18px;font-weight:700;min-width:180px;text-align:center;"></h3>
+        <button onclick="changeShipCalMonth('inbound', 1)" style="background:none;border:1px solid var(--input-border);border-radius:8px;padding:6px 12px;cursor:pointer;font-size:16px;">→</button>
+        <button onclick="goToShipCalToday('inbound')" style="background:var(--ghost-bg);border:1px solid var(--input-border);border-radius:8px;padding:6px 12px;cursor:pointer;font-size:12px;font-weight:600;" data-i18n="logistics.today">Today</button>
+      </div>
+      <div id="inbound-cal-grid"></div>
+    </div>
+
+  </div>
+
+</div><!-- /.logistics-wrap -->
+
+<!-- ── Shipment Modal ─────────────────────────────────────────────────────── -->
+<div class="logistics-modal-overlay hidden" id="shipment-modal">
+  <div class="logistics-modal-panel">
+    <div class="logistics-modal-header">
+      <h2 id="modal-title" data-i18n="logistics.newShipmentTitle">New Shipment</h2>
+      <button class="logistics-modal-close" onclick="closeModal()">×</button>
+    </div>
+    <div class="logistics-modal-body">
+      <div class="logistics-error" id="modal-error"></div>
+      <div id="modal-actions" class="logistics-modal-actions" style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px;"></div>
+      <div id="modal-documents" style="margin-bottom:12px;"></div>
+      <div id="job-linked-note" style="display:none;background:var(--info-bg);border:1px solid var(--info-border);border-radius:8px;padding:10px 14px;margin-bottom:16px;font-size:13px;color:var(--info-text);"></div>
+
+      <!-- Direction toggle — hidden when editing (direction is locked) -->
+      <div id="dir-toggle-wrap">
+        <div class="logistics-dir-toggle">
+          <button class="logistics-dir-btn active-outbound" id="dir-btn-outbound" onclick="setDirection('outbound')" data-i18n="logistics.directionOutbound">Outbound</button>
+          <button class="logistics-dir-btn" id="dir-btn-inbound" onclick="setDirection('inbound')" data-i18n="logistics.directionInbound">Inbound</button>
+        </div>
+      </div>
+
+      <!-- Common fields -->
+      <div class="logistics-field-row">
+        <div class="logistics-field">
+          <label data-i18n="logistics.fieldShipDate">Ship Date</label>
+          <input type="date" id="f-ship-date">
+        </div>
+        <div class="logistics-field">
+          <label data-i18n="logistics.fieldStatus">Status</label>
+          <select id="f-status">
+            <option value="not_started" data-i18n="logistics.statusNotStarted">Not Started</option>
+            <option value="in_production" data-i18n="logistics.statusInProduction">In Production</option>
+            <option value="ready_to_ship" data-i18n="logistics.statusReadyToShip">Ready to Ship</option>
+            <option value="loading" data-i18n="logistics.statusLoading">Loading</option>
+            <option value="loaded" data-i18n="logistics.statusLoaded">Loaded</option>
+            <option value="in_transit" data-i18n="logistics.statusInTransit">In Transit</option>
+            <option value="delivered" data-i18n="logistics.statusDelivered">Delivered</option>
+            <option value="cancelled" data-i18n="logistics.statusCancelled">Cancelled</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="logistics-field-row">
+        <div class="logistics-field">
+          <label data-i18n="logistics.fieldMethod">Method</label>
+          <select id="f-method">
+            <option value="" data-i18n="logistics.selectPlaceholder">— select —</option>
+            <option value="Dry Van" data-i18n="logistics.methodDryVan">Dry Van</option>
+            <option value="Flatbed" data-i18n="logistics.methodFlatbed">Flatbed</option>
+            <option value="XPanda Truck" data-i18n="logistics.methodXpandaTruck">XPanda Truck</option>
+            <option value="Customer Pickup" data-i18n="logistics.methodCustomerPickup">Customer Pickup</option>
+            <option value="LTL" data-i18n="logistics.methodLtl">LTL</option>
+            <option value="Other" data-i18n="logistics.methodOther">Other</option>
+          </select>
+        </div>
+        <div class="logistics-field">
+          <label data-i18n="logistics.fieldCarrier">Carrier</label>
+          <input type="text" id="f-carrier" placeholder="e.g. LISMA, XPanda Truck" data-i18n-placeholder="logistics.carrierPlaceholder">
+        </div>
+      </div>
+
+      <div class="logistics-field">
+        <label data-i18n="logistics.fieldBolNumber">BOL Number</label>
+        <input type="text" id="f-bol-number" placeholder="BOL / tracking #" data-i18n-placeholder="logistics.bolPlaceholder">
+      </div>
+
+      <!-- Outbound-specific -->
+      <div class="logistics-field-section" id="outbound-fields">
+        <div class="logistics-field-section-label" data-i18n="logistics.sectionCustomerOrder">Customer &amp; Order</div>
+
+        <div class="logistics-field">
+          <label><span data-i18n="logistics.fieldCustomer">Customer</span> <span style="color:#dc2626;">*</span></label>
+          <input type="text" id="f-customer" placeholder="Customer name" data-i18n-placeholder="logistics.customerPlaceholder">
+        </div>
+
+        <div class="logistics-field-row">
+          <div class="logistics-field">
+            <label data-i18n="logistics.fieldPoNumber">PO Number</label>
+            <input type="text" id="f-po-number" placeholder="PO #" data-i18n-placeholder="logistics.poPlaceholder">
+          </div>
+          <div class="logistics-field">
+            <label data-i18n="logistics.fieldInvoiceNumber">Invoice Number</label>
+            <input type="text" id="f-invoice-number" placeholder="INV #" data-i18n-placeholder="logistics.invoicePlaceholder">
+          </div>
+        </div>
+
+        <div class="logistics-field-section-label" style="margin-top:12px;" data-i18n="logistics.sectionShipToAddress">Ship-To Address</div>
+
+        <div class="logistics-field-row">
+          <div class="logistics-field">
+            <label data-i18n="logistics.fieldCompany">Company</label>
+            <input type="text" id="f-ship-to-company" placeholder="Ship-to company name" data-i18n-placeholder="logistics.companyPlaceholder">
+          </div>
+          <div class="logistics-field">
+            <label data-i18n="logistics.fieldAttention">Attention</label>
+            <input type="text" id="f-ship-to-attention" placeholder="ATTN: name" data-i18n-placeholder="logistics.attentionPlaceholder">
+          </div>
+        </div>
+
+        <div class="logistics-field">
+          <label data-i18n="logistics.fieldStreet">Street</label>
+          <input type="text" id="f-ship-to-street" placeholder="Street address" data-i18n-placeholder="logistics.streetPlaceholder">
+        </div>
+
+        <div style="display:grid;grid-template-columns:2fr 1fr 1fr;gap:8px;">
+          <div class="logistics-field">
+            <label data-i18n="logistics.fieldCity">City</label>
+            <input type="text" id="f-ship-to-city" placeholder="City" data-i18n-placeholder="logistics.cityPlaceholder">
+          </div>
+          <div class="logistics-field">
+            <label data-i18n="logistics.fieldState">State</label>
+            <input type="text" id="f-ship-to-state" placeholder="ST" maxlength="2" style="text-transform:uppercase;" data-i18n-placeholder="logistics.statePlaceholder">
+          </div>
+          <div class="logistics-field">
+            <label data-i18n="logistics.fieldZip">Zip</label>
+            <input type="text" id="f-ship-to-zip" placeholder="Zip" maxlength="10" data-i18n-placeholder="logistics.zipPlaceholder">
+          </div>
+        </div>
+
+        <div class="logistics-field-section-label" style="margin-top:12px;" data-i18n="logistics.sectionShipping">Shipping</div>
+
+        <div class="logistics-field">
+          <label data-i18n="logistics.fieldTrailerNumber">Trailer #</label>
+          <input type="text" id="f-trailer-number" placeholder="Trailer number" data-i18n-placeholder="logistics.trailerPlaceholder">
+        </div>
+
+        <div class="logistics-field-row">
+          <div class="logistics-field">
+            <label data-i18n="logistics.fieldDeliveryTime">Delivery Time</label>
+            <input type="text" id="f-delivery-time" placeholder="e.g. 7:00 am" data-i18n-placeholder="logistics.deliveryTimePlaceholder">
+          </div>
+          <div class="logistics-field">
+            <label data-i18n="logistics.fieldScrapPickup">Scrap Pickup</label>
+            <select id="f-scrap-pickup">
+              <option value="" data-i18n="logistics.naOption">— N/A —</option>
+              <option value="YES" data-i18n="logistics.yes">YES</option>
+              <option value="NO" data-i18n="logistics.no">NO</option>
+            </select>
+          </div>
+        </div>
+
+        <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;">
+          <div class="logistics-field">
+            <label data-i18n="logistics.fieldLoadCount">Load Count</label>
+            <input type="number" id="f-load-count" min="1" step="1" value="1">
+          </div>
+          <div class="logistics-field">
+            <label data-i18n="logistics.fieldTotalBdft">Total BDFT</label>
+            <input type="number" id="f-total-bdft" min="0" step="0.01" placeholder="0.00">
+          </div>
+          <div class="logistics-field">
+            <label data-i18n="logistics.fieldLocation">Location</label>
+            <input type="text" id="f-destination" placeholder="City, State" data-i18n-placeholder="logistics.locationPlaceholder">
+          </div>
+        </div>
+
+        <div class="logistics-field-section-label" style="margin-top:12px;" data-i18n="logistics.sectionContact">Contact</div>
+
+        <div class="logistics-field-row">
+          <div class="logistics-field">
+            <label data-i18n="logistics.fieldContactName">Contact Name</label>
+            <input type="text" id="f-contact-name" placeholder="Contact person" data-i18n-placeholder="logistics.contactNamePlaceholder">
+          </div>
+          <div class="logistics-field">
+            <label data-i18n="logistics.fieldContactPhone">Contact Phone</label>
+            <input type="tel" id="f-contact-phone" placeholder="Phone number" data-i18n-placeholder="logistics.contactPhonePlaceholder">
+          </div>
+        </div>
+
+        <div class="logistics-field">
+          <label data-i18n="logistics.fieldLinkedJob">Linked Job</label>
+          <select id="f-job-id">
+            <option value="" data-i18n="logistics.noLinkedJob">— no linked job —</option>
+          </select>
+        </div>
+
+        <!-- Read-only Line Items -->
+        <div id="shipment-line-items" style="display:none;margin-top:16px;">
+          <div class="logistics-field-section-label" data-i18n="logistics.sectionLineItems">Line Items</div>
+          <table style="width:100%;border-collapse:collapse;font-size:13px;margin-top:6px;">
+            <thead>
+              <tr style="text-align:left;border-bottom:2px solid var(--line);">
+                <th style="padding:6px 8px;font-weight:700;color:var(--muted);" data-i18n="logistics.colPartNumber">Part #</th>
+                <th style="padding:6px 8px;font-weight:700;color:var(--muted);" data-i18n="logistics.colDescription">Description</th>
+                <th style="padding:6px 8px;font-weight:700;color:var(--muted);text-align:right;" data-i18n="logistics.colQty">Qty</th>
+                <th style="padding:6px 8px;font-weight:700;color:var(--muted);" data-i18n="logistics.colDimensions">Dimensions</th>
+              </tr>
+            </thead>
+            <tbody id="shipment-line-items-body"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- Inbound-specific -->
+      <div class="logistics-field-section" id="inbound-fields" style="display:none;">
+        <div class="logistics-field-section-label" data-i18n="logistics.sectionInboundDetails">Inbound Details</div>
+
+        <div class="logistics-field">
+          <label><span data-i18n="logistics.fieldSupplier">Supplier</span> <span style="color:#dc2626;">*</span></label>
+          <input type="text" id="f-supplier" placeholder="Supplier / vendor name" data-i18n-placeholder="logistics.supplierPlaceholder">
+        </div>
+
+        <div class="logistics-field">
+          <label data-i18n="logistics.fieldOrigin">Origin</label>
+          <input type="text" id="f-origin" placeholder="Shipping from" data-i18n-placeholder="logistics.originPlaceholder">
+        </div>
+
+        <div class="logistics-field-row">
+          <div class="logistics-field">
+            <label data-i18n="logistics.fieldBeadType">Bead Type</label>
+            <select id="f-bead-type-id">
+              <option value="" data-i18n="logistics.selectTypePlaceholder">— select type —</option>
+            </select>
+          </div>
+          <div class="logistics-field">
+            <label data-i18n="logistics.fieldWeightLbs">Weight (lbs)</label>
+            <input type="number" id="f-weight-lbs" min="0" step="0.01" placeholder="0.00">
+          </div>
+        </div>
+
+        <div class="logistics-field">
+          <label data-i18n="logistics.fieldDestinationSilo">Destination Silo</label>
+          <select id="f-silo-id" onchange="onSiloChange()">
+            <option value="" data-i18n="logistics.noSiloOption">— no silo (log separately) —</option>
+          </select>
+        </div>
+
+        <div class="logistics-checkbox-row" id="auto-log-wrap" style="display:none;">
+          <input type="checkbox" id="f-auto-log" checked>
+          <label for="f-auto-log" style="text-transform:none;letter-spacing:0;font-size:14px;" data-i18n="logistics.autoLogLabel">
+            Auto-update silo inventory when saved
+          </label>
+        </div>
+      </div>
+
+      <div class="logistics-field">
+        <label data-i18n="logistics.fieldNotes">Notes</label>
+        <textarea id="f-notes" rows="2" placeholder="optional notes" data-i18n-placeholder="logistics.notesPlaceholder"></textarea>
+      </div>
+
+      <div class="logistics-field-section" id="delivery-incident-section" style="margin-top:4px;">
+        <label style="display:flex;align-items:center;gap:8px;min-height:44px;cursor:pointer;font-weight:600;color:var(--text);">
+          <input type="checkbox" id="f-delivery-incident" onchange="toggleDeliveryIncident()" style="width:18px;height:18px;">
+          <span data-i18n="logistics.deliveryIncidentLabel">Delivery incident?</span>
+        </label>
+        <div id="delivery-incident-notes-wrap" style="display:none;margin-top:8px;">
+          <label data-i18n="logistics.incidentDetailsLabel">Incident details</label>
+          <textarea id="f-delivery-incident-notes" rows="3" placeholder="Describe what happened (damage, shortage, refusal, delay, etc.)" data-i18n-placeholder="logistics.incidentDetailsPlaceholder"></textarea>
+        </div>
+      </div>
+
+      <input type="hidden" id="f-id">
+      <input type="hidden" id="f-direction">
+
+      <div id="signed-bol-section" style="display:none;">
+        <h4 style="margin: 16px 0 4px 0; font-size: 14px; font-weight: 700; color: var(--text);" data-i18n="logistics.signedBolTitle">Signed BOL (Proof of Delivery)</h4>
+        <img id="signed-bol-thumb" alt="Signed BOL" style="max-width: 100%; max-height: 240px; border: 1px solid var(--card-border); border-radius: 8px; cursor: zoom-in; background: var(--surface-2);">
+        <div id="signed-bol-meta" style="font-size: 12px; color: var(--text-muted); margin-top: 4px;"></div>
+      </div>
+
+      <div id="logistics-photo-section" style="display:none;">
+        <h4 style="margin: 16px 0 4px 0; font-size: 14px; font-weight: 700; color: var(--text);" data-i18n="logistics.loadingPhotosTitle">Loading Photos</h4>
+        <div id="logistics-photo-gallery-mount"></div>
+      </div>
+    </div>
+
+    <div class="logistics-modal-footer">
+      <button class="logistics-btn logistics-btn-outline" id="modal-delete-btn" onclick="confirmDelete()" style="margin-right:auto;display:none;" data-i18n="logistics.delete">Delete</button>
+      <button class="logistics-btn logistics-btn-outline" onclick="closeModal()" data-i18n="logistics.cancel">Cancel</button>
+      <button class="logistics-btn logistics-btn-primary" id="modal-save-btn" onclick="saveShipment()" data-i18n="logistics.save">Save</button>
+    </div>
+  </div>
+</div>
+
+<!-- ── Ship from Job Picker ───────────────────────────────────────────────── -->
+<div class="logistics-modal-overlay hidden" id="job-picker-modal">
+  <div class="logistics-modal-panel" style="max-width:520px;">
+    <div class="logistics-modal-header">
+      <h2 data-i18n="logistics.shipFromJobTitle">Ship from Job</h2>
+      <button class="logistics-modal-close" onclick="closeJobPicker()">×</button>
+    </div>
+    <div class="logistics-modal-body">
+      <p style="margin:0 0 14px;font-size:14px;color:var(--text-muted);" data-i18n="logistics.shipFromJobDesc">Select a job to pre-fill a new outbound shipment.</p>
+      <input type="text" id="job-picker-search" class="logistics-filter-input" style="width:100%;margin-bottom:12px;" placeholder="Search customer or invoice…" oninput="filterJobPickerList()" data-i18n-placeholder="logistics.jobSearchPlaceholder">
+      <div id="job-picker-list" style="max-height:340px;overflow-y:auto;display:flex;flex-direction:column;gap:6px;"></div>
+    </div>
+    <div class="logistics-modal-footer">
+      <button class="logistics-btn logistics-btn-outline" onclick="closeJobPicker()" data-i18n="logistics.cancel">Cancel</button>
+    </div>
+  </div>
+</div>
+
+<!-- ── Prompt Banner ──────────────────────────────────────────────────────── -->
+<div class="logistics-prompt-banner" id="prompt-banner">
+  <div class="logistics-prompt-banner-title" id="prompt-title" data-i18n="logistics.shipmentDelivered">Shipment delivered</div>
+  <div class="logistics-prompt-banner-msg" id="prompt-msg"></div>
+  <div class="logistics-prompt-banner-actions">
+    <button class="logistics-btn logistics-btn-outbound" id="prompt-yes-btn" onclick="promptYes()" data-i18n="logistics.yesUpdateJob">Yes, update job</button>
+    <button class="logistics-btn logistics-btn-outline" onclick="dismissPrompt()" style="color:#fff;border-color:rgba(255,255,255,.2);" data-i18n="logistics.dismiss">Dismiss</button>
+  </div>
+</div>
+
+<script>
+// ── State ──────────────────────────────────────────────────────────────────
+let activeTab       = 'outbound';
+let allSilos        = [];
+let allBeadTypes    = [];
+let allOpenJobs     = [];
+let outboundData    = [];
+let inboundData     = [];
+let allLoadingBays  = [];
+let loadingAssignmentsByJobId = {};
+let loadsByJobId = {};
+let outboundCalView = 'list';
+let inboundCalView  = 'list';
+let outboundCalMonth = new Date();
+let inboundCalMonth  = new Date();
+
+const SHIPMENT_STATUS_COLORS = {
+  awaiting:    { bg: '#f3f4f6', text: '#374151', border: '#9ca3af' },
+  not_started: { bg: '#fef3c7', text: '#92400e', border: '#f59e0b' },
+  loading:     { bg: '#dbeafe', text: '#1e40af', border: '#3b82f6' },
+  loaded:      { bg: '#d1fae5', text: '#065f46', border: '#10b981' },
+  in_transit:  { bg: '#e0e7ff', text: '#3730a3', border: '#6366f1' },
+  delivered:   { bg: '#f0fdf4', text: '#166534', border: '#22c55e' },
+  cancelled:   { bg: '#f3f4f6', text: '#9ca3af', border: '#d1d5db' },
+  scheduled:   { bg: '#f1f5f9', text: '#475569', border: '#94a3b8' },
+};
+let editingId       = null;
+let promptJobId     = null;
+let jobPickerFull   = [];
+
+// ── Init ───────────────────────────────────────────────────────────────────
+(async () => {
+  setCurrentWeek();
+  await Promise.allSettled([loadSilos(), loadBeadTypes(), loadOpenJobs(), loadBays(), loadLoadingAssignments()]);
+  await Promise.all([loadOutbound(), loadInbound()]);
+  updateStats();
+
+  // Job board → Logistics: pre-fill from ?job_id=
+  const params = new URLSearchParams(location.search);
+  const preJobId = params.get('job_id');
+  if (preJobId) {
+    const job = allOpenJobs.find(j => j.id === preJobId);
+    if (job) { openModal('outbound'); prefillFromJob(job); }
+  }
+})();
+
+function setCurrentWeek() {
+  const input = document.getElementById('outbound-week-input');
+  const now   = new Date();
+  const day   = now.getDay(); // 0=Sun
+  const diff  = day === 0 ? -6 : 1 - day;
+  const mon   = new Date(now);
+  mon.setDate(now.getDate() + diff);
+  // format YYYY-WNN for week input
+  const yr   = mon.getFullYear();
+  const wn   = getISOWeek(mon);
+  input.value = `${yr}-W${String(wn).padStart(2, '0')}`;
+}
+
+function getISOWeek(d) {
+  const tmp = new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()));
+  tmp.setUTCDate(tmp.getUTCDate() + 4 - (tmp.getUTCDay() || 7));
+  const yearStart = new Date(Date.UTC(tmp.getUTCFullYear(), 0, 1));
+  return Math.ceil((((tmp - yearStart) / 86400000) + 1) / 7);
+}
+
+function weekInputToMonday(val) {
+  if (!val) return null;
+  // val = "YYYY-Www"
+  const [yearStr, weekStr] = val.split('-W');
+  const year = parseInt(yearStr, 10);
+  const week = parseInt(weekStr, 10);
+  const jan4 = new Date(year, 0, 4);
+  const dayOfWeek = jan4.getDay() || 7;
+  const mon = new Date(jan4);
+  mon.setDate(jan4.getDate() - dayOfWeek + 1 + (week - 1) * 7);
+  return mon.toISOString().slice(0, 10);
+}
+
+// ── Data Loaders ───────────────────────────────────────────────────────────
+async function loadSilos() {
+  const { ok, data } = await api.get('/api/silos');
+  if (ok) {
+    allSilos = data.data;
+    const siloOpts = allSilos.map(s => `<option value="${s.id}">${esc(s.name)}</option>`).join('');
+    document.getElementById('f-silo-id').innerHTML =
+      `<option value="">— no silo (log separately) —</option>${siloOpts}`;
+  }
+}
+
+async function loadBeadTypes() {
+  const { ok, data } = await api.get('/api/bead-types');
+  if (ok) {
+    allBeadTypes = data.data;
+    const opts = allBeadTypes.map(t => `<option value="${t.id}">${esc(t.name)}</option>`).join('');
+    document.getElementById('f-bead-type-id').innerHTML =
+      `<option value="">— select type —</option>${opts}`;
+  }
+}
+
+async function loadOpenJobs() {
+  const { ok, data } = await api.get('/api/jobs?status=not_started,in_production,done,loading,shipped');
+  if (ok) {
+    allOpenJobs = data.jobs;
+    jobPickerFull = data.jobs;
+    const opts = allOpenJobs.map(j => {
+      const label = `${esc(j.customer)}${j.invoice_number ? ' · ' + esc(j.invoice_number) : ''}`;
+      return `<option value="${j.id}">${label}</option>`;
+    }).join('');
+    document.getElementById('f-job-id').innerHTML =
+      `<option value="">— no linked job —</option>${opts}`;
+  }
+}
+
+async function loadBays() {
+  try {
+    const { ok, data } = await api.get('/api/loading-bays');
+    allLoadingBays = ok ? (data.bays || []).filter(b => b.is_active) : [];
+  } catch {
+    allLoadingBays = [];
+  }
+}
+
+async function loadLoadingAssignments() {
+  try {
+    const { ok, data } = await api.get('/api/loading-assignments');
+    if (ok && data.assignments) {
+      loadingAssignmentsByJobId = {};
+      loadsByJobId = {};
+      for (const la of data.assignments) {
+        if (!loadingAssignmentsByJobId[la.job_id]) {
+          loadingAssignmentsByJobId[la.job_id] = la;
+        }
+        (loadsByJobId[la.job_id] = loadsByJobId[la.job_id] || []).push(la);
+      }
+    }
+  } catch {
+    loadingAssignmentsByJobId = {};
+    loadsByJobId = {};
+  }
+}
+
+async function assignBayFromDashboard(assignmentId, bayId) {
+  if (!bayId) return;
+  try {
+    const { ok, data } = await api.put('/api/loading-assignments', {
+      id: assignmentId,
+      bay_id: bayId,
+      loading_status: 'not_started',
+    });
+    if (ok) {
+      await loadLoadingAssignments();
+      renderOutbound();
+
+      const toast = document.createElement('div');
+      toast.style.cssText = 'position:fixed;bottom:24px;left:50%;transform:translateX(-50%);background:#1e293b;color:#fff;padding:12px 24px;border-radius:10px;font-size:14px;z-index:10000;';
+      toast.innerHTML = '<span style="color:#34d399;">✓</span> ' + esc(t('logistics.bayAssigned'));
+      document.body.appendChild(toast);
+      setTimeout(() => toast.remove(), 3000);
+    } else {
+      alert(data?.error || t('logistics.failedAssignBay'));
+    }
+  } catch (e) {
+    console.error('Bay assignment failed:', e);
+    alert(t('logistics.failedAssignBay'));
+  }
+}
+
+async function loadOutbound() {
+  const weekVal = outboundCalView === 'calendar' ? '' : document.getElementById('outbound-week-input').value;
+  const status  = document.getElementById('outbound-status-filter').value;
+  const params  = new URLSearchParams({ direction: 'outbound' });
+  if (weekVal) {
+    const mon = weekInputToMonday(weekVal);
+    if (mon) params.set('week', mon);
+  } else {
+    params.set('days', outboundCalView === 'calendar' ? '365' : '60');
+  }
+  if (status) params.set('status', status);
+
+  try {
+    const { ok, data } = await api.get(`/api/shipments?${params}`);
+    outboundData = ok ? data.data : [];
+  } catch {
+    outboundData = [];
+  }
+  await loadLoadingAssignments();
+  renderOutbound();
+}
+
+async function loadInbound() {
+  const status = document.getElementById('inbound-status-filter').value;
+  const days   = inboundCalView === 'calendar' ? '365' : document.getElementById('inbound-days-filter').value;
+  const params = new URLSearchParams({ direction: 'inbound', days });
+  if (status) params.set('status', status);
+
+  try {
+    const { ok, data } = await api.get(`/api/shipments?${params}`);
+    inboundData = ok ? data.data : [];
+  } catch {
+    inboundData = [];
+  }
+  renderInbound();
+}
+
+// ── Stats ──────────────────────────────────────────────────────────────────
+function updateStats() {
+  // outbound this week
+  const weekVal  = document.getElementById('outbound-week-input').value;
+  const mon      = weekVal ? weekInputToMonday(weekVal) : null;
+  let weekCount  = 0;
+  if (mon) {
+    const monD = new Date(mon);
+    const sunD = new Date(mon); sunD.setDate(monD.getDate() + 6);
+    weekCount  = outboundData.filter(s => {
+      const d = new Date(s.ship_date);
+      return d >= monD && d <= sunD;
+    }).length;
+  } else {
+    weekCount = outboundData.length;
+  }
+
+  const inboundPending = inboundData.filter(s =>
+    s.status !== 'delivered' && s.status !== 'cancelled'
+  ).length;
+  const inTransit = [...outboundData, ...inboundData].filter(s => s.status === 'in_transit').length;
+  const delivered = [...outboundData, ...inboundData].filter(s => s.status === 'delivered').length;
+
+  document.getElementById('stat-outbound-week').textContent   = weekCount;
+  document.getElementById('stat-inbound-pending').textContent = inboundPending;
+  document.getElementById('stat-in-transit').textContent      = inTransit;
+  document.getElementById('stat-delivered').textContent       = delivered;
+}
+
+// ── Tab Switching ──────────────────────────────────────────────────────────
+function switchTab(tab, btn) {
+  activeTab = tab;
+  document.querySelectorAll('.logistics-main-tab').forEach(b => b.classList.remove('active'));
+  btn.classList.add('active');
+  document.querySelectorAll('.logistics-tab-pane').forEach(p => p.classList.remove('active'));
+  document.getElementById(`tab-${tab}`).classList.add('active');
+}
+
+function clearOutboundWeek() {
+  document.getElementById('outbound-week-input').value = '';
+  loadOutbound();
+}
+
+// Set the outbound week input to this week (weeks=0) or a relative week, then reload the list.
+function setOutboundWeekOffset(weeks) {
+  const input = document.getElementById('outbound-week-input');
+  if (!input) return;
+  const base = new Date();
+  const day  = base.getDay();            // 0 = Sun
+  const diff = day === 0 ? -6 : 1 - day; // back to Monday
+  const mon  = new Date(base);
+  mon.setDate(base.getDate() + diff + (weeks * 7));
+  input.value = `${mon.getFullYear()}-W${String(getISOWeek(mon)).padStart(2, '0')}`;
+  loadOutbound();
+}
+
+// ── Render Outbound ────────────────────────────────────────────────────────
+function DAYS() {
+  return ['daySun','dayMon','dayTue','dayWed','dayThu','dayFri','daySat'].map(k => t('logistics.' + k));
+}
+
+function renderOutbound() {
+  const container = document.getElementById('outbound-content');
+  if (!outboundData.length) {
+    container.innerHTML = `<div style="color:#94a3b8;font-size:14px;padding:20px 0;">${esc(t('logistics.noOutbound'))}</div>`;
+    updateStats();
+    return;
+  }
+
+  // Group by ship_date. Orders whose loads carry differing per-load ship dates
+  // are split into one entry per day (P326), each carrying that day's load numbers.
+  const groups = {};
+  const pushEntry = (key, s, dayLoads) => {
+    if (!groups[key]) groups[key] = [];
+    groups[key].push(dayLoads ? Object.assign({}, s, { _dayLoads: dayLoads }) : s);
+  };
+  for (const s of outboundData) {
+    const loads = (s.job_id && loadsByJobId[s.job_id]) ? loadsByJobId[s.job_id] : [];
+    const distinctDays = new Set(loads.filter(l => l && l.load_ship_date).map(l => l.load_ship_date));
+    if (distinctDays.size > 1) {
+      const byDay = {};
+      loads.forEach(l => {
+        const key = l.load_ship_date || s.ship_date || 'No Date';
+        (byDay[key] = byDay[key] || []).push(l.load_number);
+      });
+      Object.keys(byDay).forEach(key => pushEntry(key, s, byDay[key].slice().sort((a, b) => a - b)));
+    } else {
+      pushEntry(s.ship_date || 'No Date', s, null);
+    }
+  }
+
+  const sortedDates = Object.keys(groups).sort((a, b) => {
+    if (a === 'No Date') return 1;
+    if (b === 'No Date') return -1;
+    return a < b ? -1 : 1;
+  });
+
+  container.innerHTML = sortedDates.map(dateKey => {
+    const rows    = groups[dateKey];
+    const noDateLabel = t('logistics.noDate');
+    const dayName = dateKey !== 'No Date' ? DAYS()[new Date(dateKey + 'T12:00:00').getDay()] : noDateLabel;
+    const label   = dateKey !== 'No Date'
+      ? `${dayName} — ${formatDate(dateKey)}`
+      : noDateLabel;
+
+    const rowsHtml = rows.map(s => buildOutboundRow(s)).join('');
+    return `
+      <div class="logistics-day-group">
+        <p class="logistics-day-label">${esc(label)}</p>
+        <div class="logistics-table-wrap">
+          <table class="logistics-table logistics-table--ship">
+            <thead>
+              <tr>
+                <th>${esc(t('logistics.colCustomer'))}</th>
+                <th>${esc(t('logistics.colMethodCarrier'))}</th>
+                <th>${esc(t('logistics.colTrailer'))}</th>
+                <th>${esc(t('logistics.colLoads'))}</th>
+                <th>${esc(t('logistics.colBdft'))}</th>
+                <th>${esc(t('logistics.colBol'))}</th>
+                <th>${esc(t('logistics.colStatus'))}</th>
+                <th>${esc(t('logistics.colBay'))}</th>
+                <th style="text-align:right;">${esc(t('logistics.colActions'))}</th>
+              </tr>
+            </thead>
+            <tbody>${rowsHtml}</tbody>
+          </table>
+        </div>
+      </div>`;
+  }).join('');
+
+  updateStats();
+  if (outboundCalView === 'calendar') renderShipmentCalendar('outbound');
+}
+
+function buildOutboundRow(s) {
+  const linkedJob = allOpenJobs.find(j => j.id === s.job_id);
+  const jobLink   = linkedJob
+    ? `<a class="logistics-job-link" href="/v2/board?job=${linkedJob.id}" onclick="event.stopPropagation()">${esc(t('logistics.jobPrefix'))}${esc(linkedJob.customer)}${linkedJob.invoice_number ? ' · ' + esc(linkedJob.invoice_number) : ''}</a>`
+    : (s.job_id ? `<a class="logistics-job-link" href="/v2/board?job=${s.job_id}" onclick="event.stopPropagation()">${esc(t('logistics.jobLinked'))}</a>` : '');
+
+  const methodCarrier = [s.method, s.carrier].filter(Boolean).join(' · ');
+  const bdft = s.total_bdft ? fmtNum(s.total_bdft) : '—';
+
+  const la = s.job_id ? loadingAssignmentsByJobId[s.job_id] : null;
+  const bayHtml     = buildBayCell(s, la);
+  const actionsHtml = buildActionButtons(s);
+
+  return `<tr onclick="openEdit('${s.id}')">
+    <td class="logistics-customer-cell">
+      ${linkedJob?.invoice_number
+        ? `<span style="font-weight:700;color:var(--text);">INV# ${esc(linkedJob.invoice_number)}</span>`
+        : '<span style="color:#94a3b8;">—</span>'}
+      ${(s.load_count || 1) > 1
+        ? `<span style="font-size:11px;font-weight:700;color:#6366f1;margin-left:6px;">${esc(t('logistics.loadCountLabel', { n: s.load_count }))}</span>`
+        : ''}
+      <br><span style="color:var(--text-muted);font-size:12px;" title="${esc(s.customer || '')}">${esc(utils.truncate(s.customer || 'Unknown', 20))}</span>
+      ${jobLink ? `<br>${jobLink}` : ''}
+    </td>
+    <td>${esc(methodCarrier) || '—'}</td>
+    <td>${esc(s.trailer_number) || '—'}</td>
+    <td>${s._dayLoads
+      ? s._dayLoads.map(n => (linkedJob?.invoice_number ? esc(linkedJob.invoice_number) + '-' : '') + String(n).padStart(2, '0')).join(', ')
+      : (s.load_count || 1)}</td>
+    <td>${bdft}</td>
+    <td>${esc(s.bol_number) || '—'}</td>
+    <td>${statusBadge(s.status)}</td>
+    <td>${bayHtml}</td>
+    <td><div class="logistics-actions-cell">${actionsHtml}</div></td>
+  </tr>`;
+}
+
+function buildBayCell(shipment, loadingAssignment) {
+  if (!shipment.job_id) return '—';
+
+  if (loadingAssignment && loadingAssignment.bay_number) {
+    return `<span style="font-size:12px;font-weight:600;">${esc(t('logistics.bayLabel', { n: loadingAssignment.bay_number }))}</span>`;
+  }
+
+  if (['ready_to_ship'].includes(shipment.status) && allLoadingBays.length > 0) {
+    const laId = loadingAssignment?.id || '';
+    if (!laId) return '—';
+    const opts = allLoadingBays.map(b =>
+      `<option value="${b.id}">${esc(t('logistics.bayLabel', { n: b.bay_number }))}${b.label ? ' — ' + esc(b.label) : ''}</option>`
+    ).join('');
+    return `<select class="logistics-bay-select" onchange="assignBayFromDashboard('${laId}', this.value)" onclick="event.stopPropagation()">
+      <option value="">${esc(t('logistics.assignEllipsis'))}</option>
+      ${opts}
+    </select>`;
+  }
+
+  return '—';
+}
+
+async function deleteAllBolsForJob(jobId, count) {
+  if (!confirm(t('logistics.deleteAllBolsConfirm', { count }))) return;
+  try {
+    const { ok, data } = await api.del('/api/bols?job_id=' + encodeURIComponent(jobId));
+    if (!ok) { alert((data && data.error) || t('logistics.failedDeleteBols')); return; }
+    loadBolDocuments({ job_id: jobId });
+    if (typeof loadOutbound === 'function') loadOutbound();
+    if (typeof loadInbound === 'function') loadInbound();
+  } catch (e) {
+    console.error('deleteAllBolsForJob failed:', e);
+    alert(t('logistics.failedDeleteBols'));
+  }
+}
+
+async function loadBolDocuments(s) {
+  const host = document.getElementById('modal-documents');
+  if (!host) return;
+  host.innerHTML = '';
+  if (!s || !s.job_id) return;
+  try {
+    const { ok, data } = await api.get('/api/bols?job_id=' + encodeURIComponent(s.job_id));
+    const all = (ok && data && Array.isArray(data.bols)) ? data.bols : [];
+    if (!all.length) return;
+
+    // Dedupe to the latest BOL per load_number (regenerations can leave stale rows), then
+    // order by load. Mirrors the rule viewBolForJob already uses. No load_number => key 0.
+    const byLoad = {};
+    for (const b of all) {
+      const ln = (b.load_number != null) ? Number(b.load_number) : 0;
+      const prev = byLoad[ln];
+      if (!prev || String(b.created_at || '') > String(prev.created_at || '')) byLoad[ln] = b;
+    }
+    const bols = Object.keys(byLoad).sort((a, c) => Number(a) - Number(c)).map(k => byLoad[k]);
+
+    const labelFor = (t) => t === 'original_signed' ? t('logistics.bolOriginalSigned')
+                          : t === 'driver_signed'   ? t('logistics.bolDriverSigned')
+                          : t === 'customer_signed' ? t('logistics.bolCustomerSigned') : t;
+    // Show a single signed copy of record: prefer original_signed, else the most recent (docs are
+    // returned newest-first), so legacy shipments with driver/customer copies still show one.
+    const pickSignedDoc = (docs) => docs.find(d => d.doc_type === 'original_signed') || docs[0] || null;
+
+    // Fetch every BOL's stored copies in parallel. Tolerate either response envelope
+    // ({ data: { data: [] } } or { data: [] }); mark real failures instead of swallowing them.
+    const results = await Promise.all(bols.map(async (bol) => {
+      try {
+        const dRes = await api.get('/api/bols/' + encodeURIComponent(bol.id) + '/documents');
+        const body = dRes && dRes.data;
+        const arr = Array.isArray(body) ? body
+                  : (body && Array.isArray(body.data)) ? body.data
+                  : null;
+        if (!arr) return { bol, docs: [], failed: true };
+        return { bol, docs: arr, failed: false };
+      } catch (e) {
+        console.error('loadBolDocuments: documents fetch failed for BOL', bol.id, e);
+        return { bol, docs: [], failed: true };
+      }
+    }));
+
+    const blocks = results.map(({ bol, docs, failed }) => {
+      const loadLabel = (bol.load_number != null && bol.load_count != null && Number(bol.load_count) > 1)
+        ? esc(t('logistics.loadOfLabel', { n: bol.load_number, count: bol.load_count }))
+        : '';
+      const chosen = pickSignedDoc(docs);
+      const signedLinks = chosen
+        ? `<a href="/api/bols/documents/${esc(chosen.id)}" target="_blank" rel="noopener" style="font-size:13px;">📄 ${esc(labelFor(chosen.doc_type))}</a>`
+        : '';
+      const fallback = failed
+        ? `<span style="font-size:12px;color:var(--danger,#ef4444);">${esc(t('logistics.couldNotLoadSignedCopies'))}</span>`
+        : `<span style="font-size:12px;color:var(--muted,#4b5563);">${esc(t('logistics.noSignedCopiesYet'))}</span>`;
+      return `<div style="margin-bottom:8px;padding:8px;border:1px solid var(--input-border);border-radius:8px;">
+          <div style="font-size:12px;color:var(--muted,#4b5563);margin-bottom:4px;">${loadLabel}BOL ${esc(bol.bol_number || bol.id)}</div>
+          <div style="display:flex;flex-wrap:wrap;gap:10px;">
+            <a href="#" onclick="event.preventDefault();viewBolForJob('${esc(s.job_id)}')" style="font-size:13px;">📄 ${esc(t('logistics.viewBol'))}</a>
+            ${signedLinks || fallback}
+          </div>
+        </div>`;
+    });
+
+    const _u = window.__xpandaUser;
+    const _isMgr = _u && (_u.isAdministrator || (_u.permissions && _u.permissions['logistics.loading.manage'] && _u.permissions['logistics.loading.manage'].edit));
+    const delBtn = _isMgr
+      ? `<button onclick="deleteAllBolsForJob('${esc(s.job_id)}', ${all.length})" style="margin-left:auto;font-size:12px;color:var(--danger,#ef4444);background:none;border:1px solid var(--danger,#ef4444);border-radius:6px;padding:2px 8px;cursor:pointer;">${esc(t('logistics.deleteAllBols'))}</button>`
+      : '';
+    host.innerHTML = `<div style="display:flex;align-items:center;font-weight:600;font-size:13px;margin:4px 0 6px;">${esc(t('logistics.documentsLabel'))}${delBtn}</div>${blocks.join('')}`;
+  } catch (e) {
+    console.error('loadBolDocuments failed:', e);
+    host.innerHTML = '';
+  }
+}
+
+let currentBolBlobUrl = null;
+let currentBolFilename = 'BOL.pdf';
+let bolViewState = { jobId: null, bols: [], editableBols: [], activeIndex: 0, locked: false };
+
+// bol-lock-01: per-load BOL edit lock. Mirrors isBolLocked in
+// cutting-pilot/src/lib/logistics/bolLock.ts and the PUT in _worker.js/routes/bols.js — keep in
+// lockstep (the server is authoritative). Whole-job archived/cancelled locks everything; a BOL with
+// a matching non-archived load uses that load's status (in_transit/delivered lock, loaded stays
+// editable); no load_number / no matching load → the old job-level shipment rule.
+function isBolLocked(loadNumber, assignmentStatus, shipmentStatus) {
+  const ship = String(shipmentStatus ?? '');
+  if (['archived', 'cancelled'].includes(ship)) return true;
+  if (loadNumber != null && loadNumber !== '' && assignmentStatus != null) {
+    return ['in_transit', 'delivered'].includes(String(assignmentStatus));
+  }
+  return ['in_transit', 'delivered', 'archived', 'cancelled'].includes(ship);
+}
+
+async function viewBolForJob(jobId) {
+  if (!jobId) return;
+  try {
+    const { ok, data } = await api.get('/api/bols?job_id=' + encodeURIComponent(jobId));
+    if (!ok || !data?.bols?.length) { alert(t('logistics.noBolFound')); return; }
+    if (!window.BolShared || !window.PDFLib) { alert(t('logistics.bolViewerNotReady')); return; }
+    // Dedupe to the latest BOL per load_number (regenerations may leave stale rows), then
+    // render every load in order — the same combined packet Generate produces. BOLs with no
+    // load_number (legacy/manual) are keyed under 0 and still included.
+    const byLoad = {};
+    for (const b of data.bols) {
+      const ln = (b.load_number != null) ? Number(b.load_number) : 0;
+      const prev = byLoad[ln];
+      if (!prev || String(b.created_at || '') > String(prev.created_at || '')) byLoad[ln] = b;
+    }
+    const bolsToRender = Object.keys(byLoad)
+      .sort((a, c) => Number(a) - Number(c))
+      .map(k => byLoad[k]);
+
+    const _ship = (outboundData || []).find(s => String(s.job_id) === String(jobId));
+    // bol-lock-01: per-load lock from the job's loading assignments (endpoint excludes archived rows).
+    const _statusByLoad = {};
+    try {
+      const la = await api.get('/api/loading-assignments?job_id=' + encodeURIComponent(jobId));
+      for (const a of ((la.ok && la.data && la.data.assignments) || [])) {
+        if (a.load_number == null || a.loading_status === 'archived') continue;
+        _statusByLoad[Number(a.load_number)] = a.loading_status ?? null;
+      }
+    } catch (e) { /* no assignments → fallback rule */ }
+    const _editableBols = bolsToRender.filter(b => {
+      const ln = (b.load_number != null && b.load_number !== '') ? Number(b.load_number) : null;
+      const st = (ln != null && Object.prototype.hasOwnProperty.call(_statusByLoad, ln)) ? _statusByLoad[ln] : null;
+      return !isBolLocked(ln, st, _ship ? _ship.status : null);
+    });
+    bolViewState = {
+      jobId,
+      bols: bolsToRender,
+      editableBols: _editableBols,
+      activeIndex: 0,
+      locked: _editableBols.length === 0
+    };
+    const _editBtn = document.getElementById('log-bol-edit-btn');
+    if (_editBtn) _editBtn.style.display = bolViewState.editableBols.length > 0 ? '' : 'none';
+    // Ensure viewer is showing (not the editor) on every (re)open:
+    document.getElementById('log-bol-edit-host').style.display = 'none';
+    document.getElementById('log-bol-edit-mount').innerHTML = '';
+    document.getElementById('log-bol-view-iframe').style.display = '';
+
+    // Render the same combined output as Generate: driver → customer → original.
+    const { PDFDocument } = PDFLib;
+    const out = await PDFDocument.create();
+    for (const copyType of BolShared.COPY_ORDER) {
+      const r = await BolShared.generatePdf(bolsToRender, { previewOnly: true, copyType });
+      try { URL.revokeObjectURL(r.blobUrl); } catch (e) {}
+      const src = await PDFDocument.load(r.pdfBytes);
+      const pages = await out.copyPages(src, src.getPageIndices());
+      pages.forEach(p => out.addPage(p));
+    }
+    const bytes = await out.save();
+
+    if (currentBolBlobUrl) { try { URL.revokeObjectURL(currentBolBlobUrl); } catch (e) {} }
+    currentBolBlobUrl = URL.createObjectURL(new Blob([bytes], { type: 'application/pdf' }));
+    currentBolFilename = `BOL_${bolsToRender[0].bol_number || bolsToRender[0].id}.pdf`;
+    document.getElementById('log-bol-view-iframe').src = currentBolBlobUrl;
+    document.getElementById('log-bol-view-modal').style.display = 'flex';
+  } catch (e) {
+    console.error('viewBolForJob failed:', e);
+    alert(t('logistics.failedLoadBol'));
+  }
+}
+
+function openBolEditor() {
+  if (bolViewState.locked) { alert(t('logistics.loadShippedReadOnly')); return; }
+  if (typeof BolEditor === 'undefined' || !BolEditor.open) { alert(t('logistics.editorFailedToLoad')); return; }
+  const bols = bolViewState.editableBols || [];
+  if (!bols.length) return;
+
+  const picker = document.getElementById('log-bol-edit-picker');
+  if (bols.length > 1) {
+    let sel = document.getElementById('log-bol-edit-select');
+    sel.innerHTML = '';
+    bols.forEach((b, i) => {
+      const o = document.createElement('option');
+      o.value = String(i);
+      const load = (b.load_number != null && b.load_number !== '') ? b.load_number : (i + 1);
+      o.textContent = t('logistics.loadEditorOption', { n: load, bol: b.bol_number || b.id });
+      sel.appendChild(o);
+    });
+    // Rebind change handler cleanly (avoid stacking listeners across opens):
+    const fresh = sel.cloneNode(true);
+    sel.parentNode.replaceChild(fresh, sel);
+    fresh.value = String(bolViewState.activeIndex || 0);
+    fresh.addEventListener('change', (e) => {
+      bolViewState.activeIndex = Number(e.target.value) || 0;
+      mountBolEditor();
+    });
+    picker.style.display = '';
+  } else {
+    picker.style.display = 'none';
+    bolViewState.activeIndex = 0;
+  }
+
+  document.getElementById('log-bol-view-iframe').style.display = 'none';
+  document.getElementById('log-bol-edit-host').style.display = 'flex';
+  document.getElementById('log-bol-edit-btn').style.display = 'none';
+  mountBolEditor();
+}
+
+function mountBolEditor() {
+  const bol = (bolViewState.editableBols || [])[bolViewState.activeIndex];
+  if (!bol) return;
+  // Hydrate _overrides from the stored render_overrides string so the editor derives current values.
+  if (!bol._overrides && bol.render_overrides) {
+    try {
+      bol._overrides = (typeof bol.render_overrides === 'string')
+        ? JSON.parse(bol.render_overrides)
+        : bol.render_overrides;
+    } catch (e) { /* leave unset — editor falls back to base fields */ }
+  }
+  const mount = document.getElementById('log-bol-edit-mount');
+  mount.innerHTML = '';
+  requestAnimationFrame(() => {
+    BolEditor.open(bol, mount, { onApply: bolEditorApply, onCancel: closeBolEditor });
+  });
+}
+
+async function bolEditorApply(updatedBol) {
+  try {
+    // FULL-ROW replace: send the entire existing row, swapping in the new overrides only.
+    const payload = Object.assign({}, updatedBol, {
+      render_overrides: updatedBol._overrides || null
+    });
+    delete payload._overrides; // client-only key; harmless but tidy
+    const res = await api.put('/api/bols/' + encodeURIComponent(updatedBol.id), payload);
+    if (!res.ok) {
+      if (res.status === 409 || (res.data && res.data.locked)) {
+        alert(t('logistics.loadShippedNoEdit'));
+      } else {
+        alert(t('logistics.failedSaveBolChanges'));
+      }
+      closeBolEditor();
+      return;
+    }
+    closeBolEditor();
+    // Reload from the API so the viewer reflects the persisted overrides.
+    await viewBolForJob(bolViewState.jobId);
+  } catch (e) {
+    console.error('BOL edit save failed:', e);
+    alert(t('logistics.failedSaveBolChanges'));
+    closeBolEditor();
+  }
+}
+
+function closeBolEditor() {
+  document.getElementById('log-bol-edit-host').style.display = 'none';
+  document.getElementById('log-bol-edit-mount').innerHTML = '';
+  document.getElementById('log-bol-view-iframe').style.display = '';
+  if ((bolViewState.editableBols || []).length > 0) {
+    const btn = document.getElementById('log-bol-edit-btn');
+    if (btn) btn.style.display = '';
+  }
+}
+
+function closeBolViewModal() {
+  document.getElementById('log-bol-view-modal').style.display = 'none';
+  document.getElementById('log-bol-view-iframe').src = '';
+  document.getElementById('log-bol-edit-host').style.display = 'none';
+  document.getElementById('log-bol-edit-mount').innerHTML = '';
+  document.getElementById('log-bol-view-iframe').style.display = '';
+  if (currentBolBlobUrl) { try { URL.revokeObjectURL(currentBolBlobUrl); } catch (e) {} currentBolBlobUrl = null; }
+  bolViewState = { jobId: null, bols: [], editableBols: [], activeIndex: 0, locked: false };
+}
+
+function downloadBolFromViewer() {
+  if (!currentBolBlobUrl) return;
+  const a = document.createElement('a');
+  a.href = currentBolBlobUrl; a.download = currentBolFilename;
+  document.body.appendChild(a); a.click(); a.remove();
+}
+
+function buildActionButtons(shipment) {
+  if (!shipment.job_id) return '';
+  if (['delivered', 'cancelled'].includes(shipment.status)) return '';
+
+  const hasBol = Number(shipment.bol_count || 0) > 0;
+  const bolBtn = hasBol
+    ? `<a class="logistics-action-btn action-bol" href="#" onclick="event.stopPropagation();event.preventDefault();viewBolForJob('${shipment.job_id}')">${esc(t('logistics.viewBol'))}</a>`
+    : `<a class="logistics-action-btn action-bol" href="#" onclick="event.stopPropagation();event.preventDefault();openBolModalForJob('${shipment.job_id}')">${esc(t('logistics.generateBol'))}</a>`;
+  return `<a class="logistics-action-btn action-load" href="/logistics/load-builder.html?job_id=${shipment.job_id}" onclick="event.stopPropagation()">${esc(t('logistics.buildLoad'))}</a> ${bolBtn}`;
+}
+
+async function openBolModalForJob(jobId) {
+  if (typeof BolCompose === 'undefined') { alert(t('logistics.bolToolFailedToLoad')); return; }
+  try {
+    const res = await api.get('/api/jobs/' + encodeURIComponent(jobId));
+    if (!res.ok || !res.data || !res.data.job) { alert(t('logistics.couldNotLoadJobForBol')); return; }
+    const job = res.data.job;
+    const today = new Date().toISOString().slice(0, 10);
+
+    let commodityFull = '';
+    if (Array.isArray(job.line_items) && job.line_items.length) {
+      commodityFull = job.line_items.map(li =>
+        [li.quantity ? li.quantity + ' ×' : '', li.part_number || '', li.description || '']
+          .filter(Boolean).join(' ')
+      ).join('\n');
+    }
+    const piecesGuess = Array.isArray(job.line_items)
+      ? job.line_items.reduce((sum, li) => sum + (Number(li.quantity) || 0), 0)
+      : '';
+
+    const loadCount = Math.max(1, Number(job.load_count) || 1);
+    const base = {
+      commodityDescription: commodityFull,
+      commodityDescriptionFull: commodityFull,
+      commodityDescriptionNoDims: commodityFull,
+      totalStacks: '', totalPieces: piecesGuess || '', totalWeight: '',
+      customerSource: 'job', customerId: null, jobId: job.id,
+      shipToCompany: job.ship_to_company || job.customer || '',
+      shipToAttention: job.ship_to_attention || '',
+      shipToStreet: job.ship_to_street || '',
+      shipToStreet2: job.ship_to_street2 || '',
+      shipToCity: job.ship_to_city || (job.location || '').split(',')[0]?.trim() || '',
+      shipToState: job.ship_to_state || (job.location || '').split(',')[1]?.trim() || '',
+      shipToZip: job.ship_to_zip || '',
+      contactName: job.contact_name || '', contactPhone: job.contact_phone || '',
+      carrierName: job.carrier || '',
+      poNumber: job.po_number || '', deliveryTime: job.delivery_time || '', scrapPickup: job.scrap_pickup || '',
+      date: job.ship_date || today,
+      freightTerms: 'prepaid', specialInstructions: '', carryOver: true,
+    };
+
+    // mlc-03: per-load carrier overrides from v2, fetched alongside the loading assignments.
+    // Best-effort: {} on any failure, so every trailer falls back to job.carrier.
+    const loadCarriersPromise = fetch('/v2/api/orders/' + encodeURIComponent(job.id) + '/load-carriers', { credentials: 'same-origin' })
+      .then(r => (r.ok ? r.json() : null))
+      .then(d => {
+        const map = {};
+        if (d && d.ok && Array.isArray(d.carriers)) {
+          for (const c of d.carriers) if (c && c.carrier && String(c.carrier).trim()) map[Number(c.load_number)] = String(c.carrier);
+        }
+        return map;
+      })
+      .catch(() => ({}));
+
+    // Fetch loading assignments to pre-populate trailer numbers on each load.
+    let assignmentsByLoad = {};
+    try {
+      const laRes = await api.get('/api/loading-assignments?job_id=' + encodeURIComponent(job.id));
+      if (laRes.ok && Array.isArray(laRes.data?.assignments)) {
+        for (const a of laRes.data.assignments) {
+          if (a.load_number) assignmentsByLoad[a.load_number] = a;
+        }
+      }
+    } catch (_) {}
+
+    const loadCarriers = await loadCarriersPromise;
+
+    const trailerData = [];
+    for (let i = 0; i < loadCount; i++) {
+      const assignment = assignmentsByLoad[i + 1] || {};
+      trailerData.push(Object.assign({}, base, {
+        carrierName: loadCarriers[i + 1] || base.carrierName,
+        trailerIndex: i,
+        trailerLabel: loadCount > 1 ? t('logistics.trailerLabelMulti', { n: i + 1, count: loadCount }) : t('logistics.trailerLabelSingle'),
+        invNumber: i === 0 ? (job.invoice_number || '') : '',
+        trailerNo: assignment.trailer_number || '',
+        date: assignment.load_ship_date || base.date,
+      }));
+    }
+
+    BolCompose.open({
+      trailerData,
+      trailerCount: loadCount,
+      trailers: [],
+      prefillJobData: job,
+      trailerInvNumbers: trailerData.map(t => t.invNumber || ''),
+      buildAppendBytes: null,
+    });
+  } catch (e) {
+    console.error('openBolModalForJob failed:', e);
+    alert(t('logistics.couldNotOpenBolGenerator'));
+  }
+}
+
+// ── Render Inbound ─────────────────────────────────────────────────────────
+function renderInbound() {
+  const container = document.getElementById('inbound-content');
+  if (!inboundData.length) {
+    container.innerHTML = `<div style="color:#94a3b8;font-size:14px;padding:20px 0;">${esc(t('logistics.noInbound'))}</div>`;
+    updateStats();
+    return;
+  }
+
+  // Scheduled/in-transit at top, then delivered
+  const active   = inboundData.filter(s => s.status !== 'delivered' && s.status !== 'cancelled');
+  const done     = inboundData.filter(s => s.status === 'delivered' || s.status === 'cancelled');
+
+  const allRows = [...active, ...done];
+
+  container.innerHTML = `
+    <div class="logistics-table-wrap">
+      <table class="logistics-table">
+        <thead>
+          <tr>
+            <th>${esc(t('logistics.colSupplier'))}</th>
+            <th>${esc(t('logistics.colBeadType'))}</th>
+            <th>${esc(t('logistics.colWeight'))}</th>
+            <th>${esc(t('logistics.colShipDate'))}</th>
+            <th>${esc(t('logistics.colCarrier'))}</th>
+            <th>${esc(t('logistics.colBol'))}</th>
+            <th>${esc(t('logistics.colStatus'))}</th>
+          </tr>
+        </thead>
+        <tbody>${allRows.map(s => buildInboundRow(s)).join('')}</tbody>
+      </table>
+    </div>`;
+
+  updateStats();
+  if (inboundCalView === 'calendar') renderShipmentCalendar('inbound');
+}
+
+function buildInboundRow(s) {
+  const beadType = s.bead_type ||
+    allBeadTypes.find(t => t.id === s.bead_type_id)?.name || '—';
+  const weightStr = s.weight_lbs ? fmtNum(s.weight_lbs) + ' lbs' : '—';
+
+  return `<tr onclick="openEdit('${s.id}')">
+    <td class="logistics-customer-cell">${esc(s.customer) || '—'}</td>
+    <td>${esc(beadType)}</td>
+    <td>${weightStr}</td>
+    <td>${s.ship_date ? formatDate(s.ship_date) : '—'}</td>
+    <td>${esc(s.carrier) || '—'}</td>
+    <td>${esc(s.bol_number) || '—'}</td>
+    <td>${statusBadge(s.status)}</td>
+  </tr>`;
+}
+
+// ── Modal ──────────────────────────────────────────────────────────────────
+let currentDirection = 'outbound';
+
+function openModal(direction, prefill) {
+  editingId        = null;
+  currentDirection = direction || 'outbound';
+
+  clearForm();
+  setDirection(currentDirection);
+  showError('');
+
+  document.getElementById('modal-title').textContent =
+    currentDirection === 'outbound' ? t('logistics.modalTitleNewOutbound') : t('logistics.modalTitleNewInbound');
+  document.getElementById('dir-toggle-wrap').style.display = '';
+  document.getElementById('modal-delete-btn').style.display = 'none';
+  document.getElementById('modal-save-btn').textContent = t('logistics.save');
+
+  if (prefill) applyPrefill(prefill);
+
+  document.getElementById('shipment-modal').classList.remove('hidden');
+}
+
+async function openEdit(id) {
+  const s = [...outboundData, ...inboundData].find(x => x.id === id);
+  if (!s) return;
+
+  editingId        = id;
+  currentDirection = s.direction;
+  const _mab = document.getElementById('modal-actions');
+  if (_mab) _mab.innerHTML = buildActionButtons(s);
+  loadBolDocuments(s);
+
+  clearForm();
+  setDirection(currentDirection, true); // locked
+
+  document.getElementById('modal-title').textContent =
+    currentDirection === 'outbound' ? t('logistics.modalTitleEditOutbound') : t('logistics.modalTitleEditInbound');
+  document.getElementById('dir-toggle-wrap').style.display = 'none';
+  document.getElementById('modal-delete-btn').style.display = '';
+  document.getElementById('modal-save-btn').textContent = t('logistics.saveChanges');
+  showError('');
+
+  // Populate
+  document.getElementById('f-id').value           = s.id;
+  document.getElementById('f-direction').value    = s.direction;
+  document.getElementById('f-ship-date').value    = s.ship_date || '';
+  document.getElementById('f-status').value       = s.status;
+  document.getElementById('f-method').value       = s.method || '';
+  document.getElementById('f-carrier').value      = s.carrier || '';
+  document.getElementById('f-bol-number').value   = s.bol_number || '';
+  document.getElementById('f-notes').value        = s.notes || '';
+  document.getElementById('f-delivery-incident').checked = !!s.delivery_incident;
+  document.getElementById('f-delivery-incident-notes').value = s.delivery_incident_notes || '';
+  toggleDeliveryIncident();
+
+  if (currentDirection === 'outbound') {
+    document.getElementById('f-customer').value       = s.customer || '';
+    document.getElementById('f-destination').value    = s.destination || '';
+    document.getElementById('f-load-count').value     = s.load_count || 1;
+    document.getElementById('f-total-bdft').value     = s.total_bdft || '';
+    document.getElementById('f-job-id').value         = s.job_id || '';
+    document.getElementById('f-trailer-number').value = s.trailer_number || '';
+
+    // Clear new fields first
+    ['f-po-number','f-invoice-number','f-ship-to-company','f-ship-to-attention',
+     'f-ship-to-street','f-ship-to-city','f-ship-to-state','f-ship-to-zip',
+     'f-delivery-time','f-contact-name','f-contact-phone'].forEach(id => {
+      const el = document.getElementById(id);
+      if (el) el.value = '';
+    });
+    const sp = document.getElementById('f-scrap-pickup');
+    if (sp) sp.value = '';
+
+    // If job-linked, fetch full job data and populate address/details from job
+    if (s.job_id) {
+      fetchJobForModal(s.job_id);
+    }
+  } else {
+    document.getElementById('f-supplier').value   = s.customer || '';
+    document.getElementById('f-origin').value     = s.origin || '';
+    document.getElementById('f-weight-lbs').value = s.weight_lbs || '';
+    document.getElementById('f-bead-type-id').value = '';
+    // match bead type by name
+    const bt = allBeadTypes.find(t => t.name === s.bead_type);
+    if (bt) document.getElementById('f-bead-type-id').value = bt.id;
+    document.getElementById('f-silo-id').value    = '';
+  }
+
+  // Hide job-linked note — edits here sync back to the job automatically
+  const jobNote = document.getElementById('job-linked-note');
+  if (jobNote) jobNote.style.display = 'none';
+
+  const photoSection = document.getElementById('logistics-photo-section');
+  const pgMount = document.getElementById('logistics-photo-gallery-mount');
+  if (photoSection && pgMount && s.job_id) {
+    photoSection.style.display = '';
+    photoGallery.mount(pgMount, { jobId: s.job_id });
+  } else if (photoSection) {
+    photoSection.style.display = 'none';
+    if (pgMount) pgMount.innerHTML = '';
+  }
+
+  // Signed BOL (P83) — show if the latest BOL for this shipment has an uploaded signed photo.
+  const signedSection = document.getElementById('signed-bol-section');
+  const signedThumb = document.getElementById('signed-bol-thumb');
+  const signedMeta = document.getElementById('signed-bol-meta');
+  if (signedSection) signedSection.style.display = 'none';
+  if (signedThumb) signedThumb.src = '';
+  if (signedMeta) signedMeta.textContent = '';
+  if (signedSection && signedThumb && s.job_id) {
+    try {
+      const { ok, data } = await api.get('/api/bols?job_id=' + encodeURIComponent(s.job_id));
+      if (ok && data?.bols) {
+        const signed = data.bols.find(b => b.signed_bol_photo_key);
+        if (signed) {
+          signedSection.style.display = '';
+          signedThumb.src = '/api/bols/' + encodeURIComponent(signed.id) + '/signed-photo';
+          if (signedMeta) signedMeta.textContent = signed.signed_bol_uploaded_at ? ('Uploaded ' + signed.signed_bol_uploaded_at) : '';
+          signedThumb.onclick = () => window.open(signedThumb.src, '_blank');
+        }
+      }
+    } catch {}
+  }
+
+  document.getElementById('shipment-modal').classList.remove('hidden');
+}
+
+function closeModal() {
+  document.getElementById('shipment-modal').classList.add('hidden');
+  editingId = null;
+}
+
+async function fetchJobForModal(jobId) {
+  try {
+    const { ok, data } = await api.get('/api/jobs/' + encodeURIComponent(jobId));
+    if (!ok || !data?.job) return;
+    const j = data.job;
+    if (j.po_number)         document.getElementById('f-po-number').value = j.po_number;
+    if (j.invoice_number)    document.getElementById('f-invoice-number').value = j.invoice_number;
+    if (j.ship_to_company)   document.getElementById('f-ship-to-company').value = j.ship_to_company;
+    if (j.ship_to_attention) document.getElementById('f-ship-to-attention').value = j.ship_to_attention;
+    if (j.ship_to_street)    document.getElementById('f-ship-to-street').value = j.ship_to_street;
+    if (j.ship_to_city)      document.getElementById('f-ship-to-city').value = j.ship_to_city;
+    if (j.ship_to_state)     document.getElementById('f-ship-to-state').value = j.ship_to_state;
+    if (j.ship_to_zip)       document.getElementById('f-ship-to-zip').value = j.ship_to_zip;
+    if (j.delivery_time)     document.getElementById('f-delivery-time').value = j.delivery_time;
+    if (j.contact_name)      document.getElementById('f-contact-name').value = j.contact_name;
+    if (j.contact_phone)     document.getElementById('f-contact-phone').value = j.contact_phone;
+    if (j.scrap_pickup)      document.getElementById('f-scrap-pickup').value = j.scrap_pickup;
+    if (j.customer)          document.getElementById('f-customer').value = j.customer;
+    if (j.carrier)           document.getElementById('f-carrier').value = j.carrier;
+    if (j.method)            document.getElementById('f-method').value = j.method;
+    if (j.ship_date)         document.getElementById('f-ship-date').value = j.ship_date;
+    if (j.location)          document.getElementById('f-destination').value = j.location;
+    if (j.load_count)        document.getElementById('f-load-count').value = j.load_count;
+    if (j.total_bdft)        document.getElementById('f-total-bdft').value = j.total_bdft;
+
+    // Render read-only line items
+    const liContainer = document.getElementById('shipment-line-items');
+    const liBody = document.getElementById('shipment-line-items-body');
+    if (liContainer && liBody) {
+      if (Array.isArray(j.line_items) && j.line_items.length > 0) {
+        liBody.innerHTML = j.line_items.map(li => `<tr style="border-bottom:1px solid var(--line);">
+          <td style="padding:6px 8px;font-weight:600;color:var(--text);">${esc(li.part_number || '—')}</td>
+          <td style="padding:6px 8px;color:var(--muted);">${esc(li.description || '—')}</td>
+          <td style="padding:6px 8px;text-align:right;color:var(--text);">${li.quantity || '—'}</td>
+          <td style="padding:6px 8px;color:var(--text-muted);">${esc(li.dimensions || '—')}</td>
+        </tr>`).join('');
+        liContainer.style.display = '';
+      } else {
+        liBody.innerHTML = '';
+        liContainer.style.display = 'none';
+      }
+    }
+  } catch (e) {
+    console.error('Failed to fetch job for modal:', e);
+  }
+}
+
+async function syncJobFromModal(jobId) {
+  try {
+    await api.put('/api/jobs/' + encodeURIComponent(jobId), {
+      id: jobId,
+      customer:          document.getElementById('f-customer').value.trim(),
+      carrier:           document.getElementById('f-carrier').value.trim(),
+      method:            document.getElementById('f-method').value,
+      ship_date:         document.getElementById('f-ship-date').value,
+      location:          document.getElementById('f-destination').value.trim(),
+      load_count:        parseInt(document.getElementById('f-load-count').value || 1, 10),
+      total_bdft:        parseFloat(document.getElementById('f-total-bdft').value) || 0,
+      ship_to_company:   document.getElementById('f-ship-to-company')?.value?.trim() || '',
+      ship_to_attention: document.getElementById('f-ship-to-attention')?.value?.trim() || '',
+      ship_to_street:    document.getElementById('f-ship-to-street')?.value?.trim() || '',
+      ship_to_city:      document.getElementById('f-ship-to-city')?.value?.trim() || '',
+      ship_to_state:     document.getElementById('f-ship-to-state')?.value?.trim() || '',
+      ship_to_zip:       document.getElementById('f-ship-to-zip')?.value?.trim() || '',
+      delivery_time:     document.getElementById('f-delivery-time')?.value?.trim() || '',
+      contact_name:      document.getElementById('f-contact-name')?.value?.trim() || '',
+      contact_phone:     document.getElementById('f-contact-phone')?.value?.trim() || '',
+      scrap_pickup:      document.getElementById('f-scrap-pickup')?.value || '',
+      po_number:         document.getElementById('f-po-number')?.value?.trim() || '',
+      invoice_number:    document.getElementById('f-invoice-number')?.value?.trim() || '',
+    });
+  } catch (e) {
+    console.error('Job sync from logistics failed:', e);
+  }
+}
+
+function toggleDeliveryIncident() {
+  const checked = document.getElementById('f-delivery-incident').checked;
+  document.getElementById('delivery-incident-notes-wrap').style.display = checked ? '' : 'none';
+}
+
+function clearForm() {
+  const _mab = document.getElementById('modal-actions'); if (_mab) _mab.innerHTML = '';
+  const _mdoc = document.getElementById('modal-documents'); if (_mdoc) _mdoc.innerHTML = '';
+  ['f-ship-date','f-carrier','f-bol-number','f-notes',
+   'f-customer','f-destination','f-supplier','f-origin','f-trailer-number',
+   'f-po-number','f-invoice-number','f-ship-to-company','f-ship-to-attention',
+   'f-ship-to-street','f-ship-to-city','f-ship-to-state','f-ship-to-zip',
+   'f-delivery-time','f-contact-name','f-contact-phone'].forEach(id => {
+    const el = document.getElementById(id);
+    if (el) el.value = '';
+  });
+  const lc = document.getElementById('f-load-count'); if (lc) lc.value = 1;
+  const bd = document.getElementById('f-total-bdft'); if (bd) bd.value = '';
+  const wl = document.getElementById('f-weight-lbs'); if (wl) wl.value = '';
+  const sp = document.getElementById('f-scrap-pickup'); if (sp) sp.value = '';
+  document.getElementById('f-status').value = 'not_started';
+  document.getElementById('f-method').value = '';
+  document.getElementById('f-job-id').value = '';
+  document.getElementById('f-bead-type-id').value = '';
+  document.getElementById('f-silo-id').value = '';
+  document.getElementById('f-id').value = '';
+  const _di = document.getElementById('f-delivery-incident'); if (_di) _di.checked = false;
+  const _din = document.getElementById('f-delivery-incident-notes'); if (_din) _din.value = '';
+  const _diw = document.getElementById('delivery-incident-notes-wrap'); if (_diw) _diw.style.display = 'none';
+  const liContainer = document.getElementById('shipment-line-items');
+  const liBody = document.getElementById('shipment-line-items-body');
+  if (liContainer) liContainer.style.display = 'none';
+  if (liBody) liBody.innerHTML = '';
+  const photoSection = document.getElementById('logistics-photo-section');
+  const pgMount = document.getElementById('logistics-photo-gallery-mount');
+  if (photoSection) photoSection.style.display = 'none';
+  if (pgMount) pgMount.innerHTML = '';
+  const signedSection = document.getElementById('signed-bol-section');
+  const signedThumb = document.getElementById('signed-bol-thumb');
+  if (signedSection) signedSection.style.display = 'none';
+  if (signedThumb) signedThumb.src = '';
+}
+
+function setDirection(dir, locked) {
+  currentDirection = dir;
+  document.getElementById('f-direction').value = dir;
+
+  document.getElementById('outbound-fields').style.display = dir === 'outbound' ? '' : 'none';
+  document.getElementById('inbound-fields').style.display  = dir === 'inbound'  ? '' : 'none';
+
+  const btnOut = document.getElementById('dir-btn-outbound');
+  const btnIn  = document.getElementById('dir-btn-inbound');
+  btnOut.className = `logistics-dir-btn${dir === 'outbound' ? ' active-outbound' : ''}`;
+  btnIn.className  = `logistics-dir-btn${dir === 'inbound'  ? ' active-inbound'  : ''}`;
+
+  if (locked) {
+    btnOut.disabled = true;
+    btnIn.disabled  = true;
+  } else {
+    btnOut.disabled = false;
+    btnIn.disabled  = false;
+  }
+}
+
+function onSiloChange() {
+  const siloId = document.getElementById('f-silo-id').value;
+  document.getElementById('auto-log-wrap').style.display = siloId ? '' : 'none';
+}
+
+// ── Save ───────────────────────────────────────────────────────────────────
+async function saveShipment() {
+  showError('');
+
+  const dir        = document.getElementById('f-direction').value || currentDirection;
+  const shipDate   = document.getElementById('f-ship-date').value;
+  const status     = document.getElementById('f-status').value;
+  const method     = document.getElementById('f-method').value;
+  const carrier    = document.getElementById('f-carrier').value.trim();
+  const bolNumber  = document.getElementById('f-bol-number').value.trim();
+  const notes      = document.getElementById('f-notes').value.trim();
+  const deliveryIncident      = document.getElementById('f-delivery-incident').checked ? 1 : 0;
+  const deliveryIncidentNotes = document.getElementById('f-delivery-incident-notes').value.trim();
+
+  const payload = { direction: dir, ship_date: shipDate,
+    status, method, carrier, bol_number: bolNumber, notes,
+    delivery_incident: deliveryIncident, delivery_incident_notes: deliveryIncidentNotes };
+
+  if (dir === 'outbound') {
+    const customer = document.getElementById('f-customer').value.trim();
+    if (!customer) { showError(t('logistics.customerRequiredOutbound')); return; }
+    payload.customer       = customer;
+    payload.destination    = document.getElementById('f-destination').value.trim();
+    payload.load_count     = parseInt(document.getElementById('f-load-count').value || 1, 10);
+    payload.total_bdft     = parseFloat(document.getElementById('f-total-bdft').value) || 0;
+    payload.job_id         = document.getElementById('f-job-id').value || null;
+    payload.origin         = 'XPanda Foam';
+    payload.trailer_number = document.getElementById('f-trailer-number').value.trim();
+  } else {
+    const supplier = document.getElementById('f-supplier').value.trim();
+    if (!supplier) { showError(t('logistics.supplierRequiredInbound')); return; }
+    payload.customer   = supplier;
+    payload.origin     = document.getElementById('f-origin').value.trim();
+    payload.weight_lbs = parseFloat(document.getElementById('f-weight-lbs').value) || 0;
+    payload.destination = 'XPanda Foam';
+
+    // Resolve bead type name from selected id
+    const beadTypeId = document.getElementById('f-bead-type-id').value;
+    if (beadTypeId) {
+      const bt = allBeadTypes.find(t => t.id === beadTypeId);
+      payload.bead_type    = bt ? bt.name : '';
+      payload.bead_type_id = beadTypeId;
+    }
+
+    const siloId  = document.getElementById('f-silo-id').value;
+    const autoLog = document.getElementById('f-auto-log')?.checked;
+    if (siloId && autoLog && !editingId) {
+      payload.silo_id = siloId;
+    }
+  }
+
+  if (editingId) payload.id = editingId;
+
+  const btn = document.getElementById('modal-save-btn');
+  btn.disabled = true;
+  btn.textContent = t('logistics.saving');
+
+  try {
+    const { ok, data } = editingId
+      ? await api.put('/api/shipments', payload)
+      : await api.post('/api/shipments', payload);
+
+    if (!ok) {
+      showError(data?.error || t('logistics.errorSavingShipment'));
+      return;
+    }
+
+    // Check if delivered + has linked job → prompt to update job status
+    const saved = data.data;
+    const syncJobId = document.getElementById('f-job-id').value;
+    if (syncJobId && dir === 'outbound') await syncJobFromModal(syncJobId);
+    if (saved.status === 'delivered' && saved.job_id && !editingId) {
+      promptUpdateJob(saved.job_id, saved.customer);
+    }
+
+    closeModal();
+    await Promise.all([loadOutbound(), loadInbound()]);
+    updateStats();
+  } catch {
+    showError(t('logistics.networkError'));
+  } finally {
+    btn.disabled = false;
+    btn.textContent = editingId ? t('logistics.saveChanges') : t('logistics.save');
+  }
+}
+
+async function confirmDelete() {
+  if (!editingId) return;
+  if (!confirm(t('logistics.confirmDeleteShipment'))) return;
+
+  const { ok, data } = await api.raw('/api/shipments', { method: 'DELETE', body: { id: editingId } });
+  if (!ok) { alert(data?.error || t('logistics.errorDeletingShipment')); return; }
+
+  closeModal();
+  await Promise.all([loadOutbound(), loadInbound()]);
+  updateStats();
+}
+
+// ── Ship from Job Picker ───────────────────────────────────────────────────
+async function openShipJobPicker() {
+  document.getElementById('job-picker-search').value = '';
+  document.getElementById('job-picker-list').innerHTML =
+    `<div style="color:#94a3b8;font-size:13px;padding:12px;">${esc(t('logistics.loadingJobs'))}</div>`;
+  document.getElementById('job-picker-modal').classList.remove('hidden');
+
+  try {
+    const { ok, data } = await api.get('/api/jobs?status=not_started,in_production,done');
+    if (ok) {
+      jobPickerFull = data.jobs;
+      allOpenJobs   = data.jobs;
+      const opts = allOpenJobs.map(j => {
+        const label = `${esc(j.customer)}${j.invoice_number ? ' · ' + esc(j.invoice_number) : ''}`;
+        return `<option value="${j.id}">${label}</option>`;
+      }).join('');
+      document.getElementById('f-job-id').innerHTML =
+        `<option value="">— no linked job —</option>${opts}`;
+    } else {
+      jobPickerFull = [];
+    }
+  } catch {
+    jobPickerFull = [];
+  }
+
+  filterJobPickerList();
+}
+
+function closeJobPicker() {
+  document.getElementById('job-picker-modal').classList.add('hidden');
+}
+
+function filterJobPickerList() {
+  const q    = document.getElementById('job-picker-search').value.toLowerCase();
+  const list = document.getElementById('job-picker-list');
+  const jobs = jobPickerFull.filter(j =>
+    (j.customer || '').toLowerCase().includes(q) ||
+    (j.invoice_number || '').toLowerCase().includes(q)
+  );
+
+  if (!jobs.length) {
+    list.innerHTML = `<div style="color:#94a3b8;font-size:13px;padding:12px;">${esc(t('logistics.noOpenJobsFound'))}</div>`;
+    return;
+  }
+
+  const statusLabels = {
+    not_started: t('logistics.statusNotStarted'),
+    in_production: t('logistics.statusInProduction'),
+    done: t('logistics.statusDone'),
+    shipped: t('logistics.statusShipped'),
+  };
+  list.innerHTML = jobs.map(j => {
+    const label      = `${esc(j.customer)}${j.invoice_number ? ' · ' + esc(j.invoice_number) : ''}`;
+    const statusText = statusLabels[j.status] || esc(j.status || '');
+    const sub        = [j.ship_date ? formatDate(j.ship_date) : null, statusText].filter(Boolean).join(' · ');
+    return `
+      <div style="background:var(--surface-2);border:1px solid var(--card-border);border-radius:8px;padding:10px 13px;cursor:pointer;"
+           onclick="selectJobForShipment('${j.id}')">
+        <div style="font-weight:700;font-size:14px;">${label}</div>
+        <div style="font-size:12px;color:var(--text-muted);margin-top:2px;">${sub}</div>
+      </div>`;
+  }).join('');
+}
+
+function selectJobForShipment(jobId) {
+  const job = allOpenJobs.find(j => j.id === jobId);
+  if (!job) return;
+  closeJobPicker();
+  openModal('outbound');
+  prefillFromJob(job);
+}
+
+function prefillFromJob(job) {
+  document.getElementById('f-customer').value    = job.customer || '';
+  document.getElementById('f-destination').value = job.location || '';
+  document.getElementById('f-method').value      = job.method   || '';
+  document.getElementById('f-carrier').value     = job.carrier  || '';
+  document.getElementById('f-ship-date').value   = job.ship_date || '';
+  document.getElementById('f-load-count').value  = job.load_count || 1;
+  document.getElementById('f-total-bdft').value  = job.total_bdft || '';
+  document.getElementById('f-bol-number').value  = job.bol_info  || '';
+  document.getElementById('f-job-id').value      = job.id;
+}
+
+function applyPrefill(prefill) {
+  for (const [key, val] of Object.entries(prefill)) {
+    const el = document.getElementById(`f-${key}`);
+    if (el && val !== undefined) el.value = val;
+  }
+}
+
+// ── Prompt (Logistics → Job Board) ────────────────────────────────────────
+function promptUpdateJob(jobId, customer) {
+  promptJobId = jobId;
+  document.getElementById('prompt-msg').textContent =
+    t('logistics.updateJobPrompt', { customer });
+  document.getElementById('prompt-banner').classList.add('visible');
+}
+
+async function promptYes() {
+  if (!promptJobId) return;
+  dismissPrompt();
+
+  try {
+    await api.put('/api/jobs', { id: promptJobId, status: 'shipped' });
+  } catch { /* silent */ }
+}
+
+function dismissPrompt() {
+  promptJobId = null;
+  document.getElementById('prompt-banner').classList.remove('visible');
+}
+
+// ── Helpers ────────────────────────────────────────────────────────────────
+function showError(msg) {
+  const el = document.getElementById('modal-error');
+  el.textContent = msg;
+  el.classList.toggle('visible', !!msg);
+}
+
+// ── Calendar view toggle ───────────────────────────────────────────────────
+function setOutboundView(view) {
+  outboundCalView = view;
+  document.getElementById('outbound-view-list').classList.toggle('active', view === 'list');
+  document.getElementById('outbound-view-calendar').classList.toggle('active', view === 'calendar');
+  document.getElementById('outbound-content').style.display = view === 'list' ? '' : 'none';
+  document.getElementById('outbound-calendar').style.display = view === 'calendar' ? '' : 'none';
+  const filterRow = document.querySelector('#tab-outbound .logistics-toolbar-right');
+  if (filterRow) filterRow.style.display = view === 'list' ? '' : 'none';
+  loadOutbound();
+}
+
+function setInboundView(view) {
+  inboundCalView = view;
+  document.getElementById('inbound-view-list').classList.toggle('active', view === 'list');
+  document.getElementById('inbound-view-calendar').classList.toggle('active', view === 'calendar');
+  document.getElementById('inbound-content').style.display = view === 'list' ? '' : 'none';
+  document.getElementById('inbound-calendar').style.display = view === 'calendar' ? '' : 'none';
+  const filterRow = document.querySelector('#tab-inbound .logistics-toolbar-right');
+  if (filterRow) filterRow.style.display = view === 'list' ? '' : 'none';
+  loadInbound();
+}
+
+function changeShipCalMonth(direction, delta) {
+  if (direction === 'outbound') {
+    outboundCalMonth = new Date(outboundCalMonth.getFullYear(), outboundCalMonth.getMonth() + delta, 1);
+    renderShipmentCalendar('outbound');
+  } else {
+    inboundCalMonth = new Date(inboundCalMonth.getFullYear(), inboundCalMonth.getMonth() + delta, 1);
+    renderShipmentCalendar('inbound');
+  }
+}
+
+function goToShipCalToday(direction) {
+  if (direction === 'outbound') {
+    outboundCalMonth = new Date();
+    renderShipmentCalendar('outbound');
+  } else {
+    inboundCalMonth = new Date();
+    renderShipmentCalendar('inbound');
+  }
+}
+
+function renderShipmentCalendar(direction) {
+  const isOutbound = direction === 'outbound';
+  const data       = isOutbound ? outboundData : inboundData;
+  const calMonth   = isOutbound ? outboundCalMonth : inboundCalMonth;
+  const gridEl     = document.getElementById(isOutbound ? 'outbound-cal-grid' : 'inbound-cal-grid');
+  const labelEl    = document.getElementById(isOutbound ? 'outbound-cal-label' : 'inbound-cal-label');
+  if (!gridEl || !labelEl) return;
+
+  const year  = calMonth.getFullYear();
+  const month = calMonth.getMonth();
+  const monthNames = ['monthJan','monthFeb','monthMar','monthApr','monthMay','monthJun','monthJul','monthAug','monthSep','monthOct','monthNov','monthDec'].map(k => t('logistics.' + k));
+  labelEl.textContent = `${monthNames[month]} ${year}`;
+
+  const firstDay  = new Date(year, month, 1);
+  const lastDay   = new Date(year, month + 1, 0);
+  const startDow  = firstDay.getDay();
+  const totalDays = lastDay.getDate();
+
+  const shipByDate = {};
+  data.forEach(s => {
+    if (!s.ship_date) return;
+    if (!shipByDate[s.ship_date]) shipByDate[s.ship_date] = [];
+    shipByDate[s.ship_date].push(s);
+  });
+
+  const today = new Date();
+  const todayStr = `${today.getFullYear()}-${String(today.getMonth()+1).padStart(2,'0')}-${String(today.getDate()).padStart(2,'0')}`;
+
+  let html = '<div class="cal-header-row">';
+  ['dayAbbrSun','dayAbbrMon','dayAbbrTue','dayAbbrWed','dayAbbrThu','dayAbbrFri','dayAbbrSat'].forEach(k => { html += `<div class="cal-header-cell">${esc(t('logistics.' + k))}</div>`; });
+  html += '</div><div class="cal-body">';
+
+  const totalCells = Math.ceil((startDow + totalDays) / 7) * 7;
+  let dayNum = 1;
+
+  for (let i = 0; i < totalCells; i++) {
+    if (i % 7 === 0) html += '<div class="cal-row">';
+    if (i < startDow || dayNum > totalDays) {
+      html += '<div class="cal-cell cal-cell-empty"></div>';
+    } else {
+      const dateStr      = `${year}-${String(month+1).padStart(2,'0')}-${String(dayNum).padStart(2,'0')}`;
+      const isToday      = dateStr === todayStr;
+      const isWeekend    = (i % 7 === 0 || i % 7 === 6);
+      const dayShipments = shipByDate[dateStr] || [];
+      const maxVisible   = 4;
+
+      html += `<div class="cal-cell${isToday ? ' cal-today' : ''}${isWeekend ? ' cal-weekend' : ''}">`;
+      html += `<div class="cal-day-num${isToday ? ' cal-day-today' : ''}">${dayNum}</div>`;
+
+      dayShipments.slice(0, maxVisible).forEach(s => {
+        const sc = SHIPMENT_STATUS_COLORS[s.status] || SHIPMENT_STATUS_COLORS.awaiting;
+        const displayName = esc(s.customer || 'Unknown');
+        const titleText   = `${displayName} — ${(s.status || '').replace(/_/g, ' ')}`;
+        html += `<div class="cal-pill" style="background:${sc.bg};color:${sc.text};border-left:3px solid ${sc.border};" onclick="openEdit('${s.id}')" title="${esc(titleText)}">${displayName}</div>`;
+      });
+
+      if (dayShipments.length > maxVisible) {
+        html += `<div class="cal-more" onclick="showCalDay('${direction}','${dateStr}')">${esc(t('logistics.moreCount', { n: dayShipments.length - maxVisible }))}</div>`;
+      }
+
+      html += '</div>';
+      dayNum++;
+    }
+    if (i % 7 === 6) html += '</div>';
+  }
+  html += '</div>';
+  gridEl.innerHTML = html;
+  const todayCell = gridEl.querySelector('.cal-today');
+  if (todayCell) {
+    const row = todayCell.closest('.cal-row');
+    if (row) row.scrollIntoView({ block: 'start', behavior: 'smooth' });
+  }
+}
+
+function showCalDay(direction, dateStr) {
+  if (direction === 'outbound') {
+    const d = new Date(dateStr + 'T12:00:00');
+    const dayOfWeek = d.getDay();
+    const monday = new Date(d);
+    monday.setDate(d.getDate() - ((dayOfWeek + 6) % 7));
+    const weekInput = document.getElementById('outbound-week-input');
+    if (weekInput) {
+      const year  = monday.getFullYear();
+      const jan1  = new Date(year, 0, 1);
+      const days  = Math.floor((monday - jan1) / 86400000);
+      const weekNum = Math.ceil((days + jan1.getDay() + 1) / 7);
+      weekInput.value = `${year}-W${String(weekNum).padStart(2, '0')}`;
+    }
+    setOutboundView('list');
+    loadOutbound();
+  } else {
+    setInboundView('list');
+  }
+}
+
+function statusBadge(status) {
+  const labels = {
+    not_started:    t('logistics.statusNotStarted'),
+    in_production:  t('logistics.statusInProduction'),
+    ready_to_ship:  t('logistics.statusReadyToShip'),
+    loading:        t('logistics.statusLoading'),
+    loaded:         t('logistics.statusLoaded'),
+    in_transit:     t('logistics.statusInTransit'),
+    delivered:      t('logistics.statusDelivered'),
+    cancelled:      t('logistics.statusCancelled'),
+    scheduled:      t('logistics.statusScheduled'),
+    awaiting:       t('logistics.statusAwaiting'),  // legacy — keep for old records
+  };
+  return `<span class="logistics-status-badge status-${status}">${esc(labels[status] || status)}</span>`;
+}
+
+function formatDate(dateStr) {
+  if (!dateStr) return '';
+  const [y, m, d] = dateStr.split('-');
+  const dt = new Date(parseInt(y), parseInt(m) - 1, parseInt(d));
+  return dt.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+}
+
+function fmtNum(n) {
+  return (parseFloat(n) || 0).toLocaleString('en-US', { minimumFractionDigits: 0, maximumFractionDigits: 1 });
+}
+
+function t(key, vars) {
+  return window.I18n ? window.I18n.t(key, vars) : key;
+}
+
+function esc(str) {
+  return String(str ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
+
+function getUser() {
+  return new Promise(resolve => {
+    if (window.__xpandaUser !== undefined) return resolve(window.__xpandaUser);
+    let attempts = 0;
+    const check = setInterval(() => {
+      if (window.__xpandaUser !== undefined || ++attempts > 20) {
+        clearInterval(check);
+        resolve(window.__xpandaUser || null);
+      }
+    }, 50);
+  });
+}
+
+async function gateLogisticsNav() {
+  try {
+    const user = await getUser();
+    if (!user || user.isAdministrator) return;
+
+    const perms = user.permissions || {};
+
+    if (!perms['logistics.load-builder']?.view) {
+      document.querySelectorAll('a[href*="load-builder"]').forEach(el => el.style.display = 'none');
+    }
+  } catch {}
+}
+gateLogisticsNav();
+</script>
+
+</body>
+</html>
