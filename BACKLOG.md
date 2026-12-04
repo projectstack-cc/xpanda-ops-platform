@@ -381,13 +381,13 @@
 > fallback. Both boards are in **active testing**; legacy retirement (jb-09) has no date. Reuses `jobs` +
 > `job_line_items`; no new schema.
 
-- [ ] **Orders desk:** ord-dash-04 cutover — HELD for Steve's test of single + batch upload. ord-dash-01 (`GET /v2/api/orders/desk`), ord-dash-02 (`/v2/orders/desk` UI), ord-dash-03 (batch upload), ord-dash-05 (ship date/time changed + Seen, ship-date view + calendar, USPS auto-accept) and ord-dash-06 (To enter queue) shipped, all dark.
+- [ ] **Delete the `/v2/orders/desk` redirect** (`cutting-pilot/src/app/orders/desk/page.tsx`) after ~30 days of no hits. The desk has been `/v2/orders` since ord-dash-04 (2026-12-04).
+- [ ] **OrderEntryForm standalone mode** (PlatformHeader / min-h-screen / no Done) is unused since ord-dash-04; remove it in a cleanup prompt once the desk has been live a couple of weeks.
 - [ ] **To enter queue reads only this + next week's tabs** (sync scope, unchanged by Steve's choice 2026-12-01). Revisit if orders start landing on later tabs.
-- [ ] **`ViewModeToggle` buttons are under 44 px** (shared with the Shipment Dashboard and Job Board; reused as-is on the desk's ship-date view in ord-dash-05). Raise to 44 px in one shared change.
 - [ ] **Desk calendar on phones is cramped** — the board's `CalendarView` 7-column grid truncates chips to "#D…" at 390 px (same on `/v2/board`). Consider a day-list fallback below `md` for both.
 - [ ] **Prod stale "Time changed" backlog.** 24 jobs / 40 load rows had unacked `job_load_times` changes on 2026-12-01; only the 7 in-scope ones show on the desk. The rest (past-dated, shipped, loading, archived) stay unacked — the logistics badge still clears them one by one; bulk-ack them only if Steve asks.
 - [ ] **Batch: per-load times/carriers are left to the schedule sync and the board.** ord-dash-03 batch rows never PUT `job_load_times` / per-load carriers (load count is always 1 and no delivery-time pattern is entered); the schedule sync sets times for invoiced orders, and anything else is set from the Job Board. Add per-row load count / delivery time only if Steve asks.
-- [ ] **Orders desk i18n (en/es/ht).** `/v2/orders/desk` is English-only (like Reports); move its strings and `deskLabels.ts` labels to the lang dictionaries.
+- [ ] **Orders desk i18n (en/es/ht).** `/v2/orders` is English-only (like Reports); move its strings and `deskLabels.ts` labels to the lang dictionaries.
 - [ ] **Desk Edit omits `boardJobs`**, so trailer-group link candidates are empty in the desk's Edit modal; pass a candidate list if Steve links trailers from the desk.
 - [ ] **Orders desk — density conflicts aren't persisted.** If the desk should flag them, store a per-line flag at create (schema change).
 - [ ] **jb-11 follow-up — add the Priority control to `/v2/orders` (order entry)** so priority can be set at
@@ -419,9 +419,6 @@
   currently discovers manager status by attempting the legacy assign/unassign call and reading a
   403, same as the P333 job-board UI. A dedicated header (mirroring
   `X-User-Can-Manage-Cutting`) would let the UI hide the add-picker/remove buttons up front.
-- [ ] Order entry: load-existing-order-for-edit deep link — `/v2/orders` only creates new orders
-  (P339 scope). The board's "Open in order entry" link (P343) goes to the module, not a specific
-  order; once order entry supports loading an existing job for edit, deep-link to it directly.
 - [ ] Packing-slip zones: a zone marker found only in a product row's continuation lines makes a no-thickness
   row that zone group's BDFT-total row (dropped). That holds for Holey Board (INV 4404), but a zoned
   non-HB row (e.g. Block Foam, which has no thickness token) would be dropped as a BDFT total. No real slip

@@ -17,7 +17,7 @@ export default function ViewModeToggle({ value, onChange }: ViewModeToggleProps)
       <button
         type="button"
         onClick={() => onChange("list")}
-        className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-semibold transition-all cursor-pointer ${
+        className={`inline-flex items-center justify-center gap-1.5 min-h-[44px] px-3 py-1.5 rounded-md text-xs font-semibold transition-all cursor-pointer ${
           value === "list"
             ? "bg-surface text-text shadow-xs"
             : "text-muted hover:text-text"
@@ -29,7 +29,7 @@ export default function ViewModeToggle({ value, onChange }: ViewModeToggleProps)
       <button
         type="button"
         onClick={() => onChange("calendar")}
-        className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-semibold transition-all cursor-pointer ${
+        className={`inline-flex items-center justify-center gap-1.5 min-h-[44px] px-3 py-1.5 rounded-md text-xs font-semibold transition-all cursor-pointer ${
           value === "calendar"
             ? "bg-surface text-text shadow-xs"
             : "text-muted hover:text-text"

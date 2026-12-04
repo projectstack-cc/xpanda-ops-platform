@@ -1,5 +1,5 @@
 "use client";
-// src/app/orders/desk/useBatchSlips.ts — ord-dash-03
+// src/components/orders/desk/useBatchSlips.ts — ord-dash-03
 // Batch packing-slip state for the Orders desk. Lives in OrderDesk (not in the panel) so it survives
 // the panel unmounting — SlideOver unmounts its children while closed, and Fix swaps the batch panel
 // for the single-order form and back. Pure row rules are in src/lib/orders/batch.ts.

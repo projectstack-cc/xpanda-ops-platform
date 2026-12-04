@@ -1,11 +1,11 @@
 "use client";
 // src/components/orders/desk/BatchSlipPanel.tsx — ord-dash-03
-// "Batch packing slips" panel body (inside SlideOver size="xl" on /v2/orders/desk). Drop zone →
+// "Batch packing slips" panel body (inside SlideOver size="xl" on /v2/orders). Drop zone →
 // bulk bar → review table (BatchSlipRow). All state comes from useBatchSlips, owned by OrderDesk,
 // so it survives Fix (the single-order form) and back. The close confirm is in-panel, not confirm().
 import { useRef, useState } from "react";
 import { FileUp, Loader2, X } from "lucide-react";
-import type { BatchSlips } from "@/app/orders/desk/useBatchSlips";
+import type { BatchSlips } from "@/components/orders/desk/useBatchSlips";
 import { isIncludable, issueContext, rowIssues, rowStatus, rowsToCreate, bulkLineState, MAX_BATCH_FILES, type BatchRow } from "@/lib/orders/batch";
 import BatchSlipRow, { ROW_GRID } from "./BatchSlipRow";
 

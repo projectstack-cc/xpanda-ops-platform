@@ -1,6 +1,6 @@
 "use client";
 // src/components/orders/desk/AttentionPanel.tsx — ord-dash-02
-// "Needs attention" for /v2/orders/desk: the desk API's attention[] grouped by rule (RULE_ORDER,
+// "Needs attention" for /v2/orders: the desk API's attention[] grouped by rule (RULE_ORDER,
 // empty groups hidden). A job item opens the read-only OrderDetailModal (onOpenJob). All clear → a
 // designed empty state. Labels live in lib/orders/deskLabels.ts (shared with ord-dash-03).
 // ord-dash-06: schedule gaps moved to the desk's ToEnterQueue panel — no gap group, no onNewOrder.

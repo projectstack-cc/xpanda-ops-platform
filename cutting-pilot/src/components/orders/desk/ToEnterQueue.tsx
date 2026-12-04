@@ -1,6 +1,6 @@
 "use client";
 // src/components/orders/desk/ToEnterQueue.tsx — ord-dash-06
-// "To enter" queue for /v2/orders/desk: invoices on the schedule sheet (this + next week's tabs, via
+// "To enter" queue for /v2/orders: invoices on the schedule sheet (this + next week's tabs, via
 // the 10-minute schedule poll) with no job on the platform yet — the desk API's `to_enter`, one row
 // per invoice. Full width under the KPI row. Header shows the sheet's freshness from
 // `sheet_synced_at` (relative, absolute ET in the title); older than 30 min → a warn line, because the

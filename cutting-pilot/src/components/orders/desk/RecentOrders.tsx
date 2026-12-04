@@ -1,6 +1,6 @@
 "use client";
 // src/components/orders/desk/RecentOrders.tsx — ord-dash-02
-// Recent intake for /v2/orders/desk: DashboardToolbar (RangeSelector · SearchInput · source
+// Recent intake for /v2/orders: DashboardToolbar (RangeSelector · SearchInput · source
 // FilterSelect), rows grouped by created_et_date under DayGroupHeader, newest first. The range is
 // owned by OrderDesk (it drives the fetch); search + source filter are client-side, here.
 // Row tap → onOpenJob (read-only detail). Edit (only when canEdit) is a SIBLING button, never nested.

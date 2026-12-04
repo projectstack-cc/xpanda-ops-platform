@@ -1,6 +1,6 @@
 "use client";
-// src/app/orders/desk/OrderDesk.tsx — ord-dash-02
-// Orders intake desk (/v2/orders/desk, dark). KPI row (MetricTile ×5; ord-dash-06 adds "To enter") →
+// src/components/orders/desk/OrderDesk.tsx — ord-dash-02
+// Orders intake desk (/v2/orders, live since ord-dash-04). KPI row (MetricTile ×5; ord-dash-06 adds "To enter") →
 // ord-dash-06 ToEnterQueue (full width: schedule-sheet invoices not on the platform) → Needs attention (≈⅓, sticky
 // on lg) beside Recent orders (≈⅔); single column on phones, attention above recent.
 // Data: GET /v2/api/orders/desk?from&to (contract src/types/ordersDesk.ts). Refetched after every
@@ -33,7 +33,7 @@ import AttentionPanel from "@/components/orders/desk/AttentionPanel";
 import ToEnterQueue from "@/components/orders/desk/ToEnterQueue";
 import RecentOrders, { SHIP_PRESETS, SkeletonRows } from "@/components/orders/desk/RecentOrders";
 import BatchSlipPanel from "@/components/orders/desk/BatchSlipPanel";
-import { useBatchSlips } from "./useBatchSlips";
+import { useBatchSlips } from "@/components/orders/desk/useBatchSlips";
 import { etNowWallClock } from "@/lib/etDateTime";
 import { presetRange } from "@/lib/reports/range";
 import type { DeskBasis, DeskResponse } from "@/types/ordersDesk";

@@ -7,7 +7,7 @@ import { AlertCircle, AlertTriangle, Check, ExternalLink, FileWarning, Loader2, 
 import ProcessPicker from "@/components/board/ProcessPicker";
 import CarrierSelect from "@/components/orders/CarrierSelect";
 import { STATUS_LABEL, slipFacts, type RowIssues, type StatusKey } from "@/lib/orders/batch";
-import type { SlipRow } from "@/app/orders/desk/useBatchSlips";
+import type { SlipRow } from "@/components/orders/desk/useBatchSlips";
 
 export const ROW_GRID = "md:grid md:grid-cols-[44px_minmax(0,1.15fr)_minmax(0,1.35fr)_minmax(0,1fr)] md:gap-3";
 

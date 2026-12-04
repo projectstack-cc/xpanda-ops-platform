@@ -1,6 +1,6 @@
 // src/lib/orders/batch.ts — ord-dash-03
-// Pure row-state logic for the desk's batch packing-slip upload (/v2/orders/desk → "Upload slips").
-// No React, no fetch: the hook (app/orders/desk/useBatchSlips.ts) owns I/O and calls these.
+// Pure row-state logic for the desk's batch packing-slip upload (/v2/orders → "Upload slips").
+// No React, no fetch: the hook (components/orders/desk/useBatchSlips.ts) owns I/O and calls these.
 // Row model:
 //   - BLOCKING issues (parse failed, no customer, blank dims, density conflict, duplicate invoice)
 //     make a row "Needs fix" / "Duplicate" and it can't be included.

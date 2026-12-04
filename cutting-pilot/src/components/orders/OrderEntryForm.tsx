@@ -105,7 +105,7 @@ interface OrderEntryFormProps {
   userName: string;
   isAdmin: boolean;
   permissions: Record<string, { view?: boolean; edit?: boolean }>;
-  /** ord-dash-02: rendered inside the /v2/orders/desk slide-over — no PlatformHeader, no min-h-screen. */
+  /** ord-dash-02: rendered inside the /v2/orders slide-over — no PlatformHeader, no min-h-screen. */
   embedded?: boolean;
   /** ord-dash-02: invoice # prefill on first mount only (New order still resets to ""). */
   initialInvoice?: string;

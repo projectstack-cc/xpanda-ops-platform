@@ -1,11 +1,13 @@
 // src/app/orders/page.tsx  →  /v2/orders
-// Server shell for the order-entry module. Middleware gates this path on the `orders`
-// permission (see PERMISSION_MAP). Renders the manual order form (P339); packing-slip
-// prefill lands in P340.
+// ord-dash-04: server shell for the Order desk (To enter queue, KPIs, Needs attention, Recent orders,
+// batch slip upload). Single-order entry is the desk's "New order" slide-over (OrderEntryForm embedded).
+// Middleware gates this path on the `orders` permission (see PERMISSION_MAP). Data: GET /v2/api/orders/desk.
 import { headers } from "next/headers";
 import { validateSession } from "@/lib/session";
 import { getEnv } from "@/lib/db";
-import OrderEntryForm from "@/components/orders/OrderEntryForm";
+import OrderDesk from "@/components/orders/desk/OrderDesk";
+
+export const dynamic = "force-dynamic";
 
 export const metadata = {
   title: "xPanda Orders — v2",
@@ -21,5 +23,5 @@ export default async function OrdersPage() {
   const isAdmin = session?.isAdministrator ?? false;
   const permissions = session?.permissions ?? {};
 
-  return <OrderEntryForm userName={userName} isAdmin={isAdmin} permissions={permissions} />;
+  return <OrderDesk userName={userName} isAdmin={isAdmin} permissions={permissions} />;
 }
