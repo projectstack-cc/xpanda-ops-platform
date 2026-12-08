@@ -38,6 +38,7 @@ import LoadTimesEditor, {
 import type { BoardJob } from "./ProductionBoard";
 import { LINE_REQUIRED_MESSAGE, hasProductionLine, mergeProcesses, parseProcesses, type JobProcess } from "@/lib/processes";
 import { linesMissingDims, missingDimsMessage } from "@/lib/orderLineDims";
+import { boardPermissions } from "@/lib/board/permissions";
 
 interface EditJob {
   id: string;
@@ -216,15 +217,18 @@ export default function OrderEditModal({ jobId, onClose, onSaved, boardJobs = []
   const [savedShipDate, setSavedShipDate] = useState<string | null>(null);
 
   const statusLocked = job?.status === "loading" || job?.status === "shipped";
-  const canManageAssignees = isAdmin || !!permissions["jobs.manage"]?.edit;
+  // jbr-02: the rules live in lib/board/permissions.ts (shared with the order panel), unchanged:
   // jb-02 / admin-07: delete needs `jobs.archive` edit (or admin), matching legacy DELETE /api/jobs; no
   // status restriction. Status changes need `jobs.status` edit. The server enforces both.
-  const canDeleteOrder = isAdmin || !!permissions["jobs.archive"]?.edit;
-  const canChangeStatus = isAdmin || !!permissions["jobs.status"]?.edit;
   // board-prints-02: prints follow the server gate (`jobs` edit on /v2/api/board), not jobs.archive.
-  const canEditPrints = isAdmin || !!permissions["jobs"]?.edit;
-  // jb-05: HB floor stock writes go through the same `jobs`-edit rule.
-  const canEditJob = canDeleteOrder;
+  // jb-05: HB floor stock writes go through the same rule as delete.
+  const {
+    canManageCrew: canManageAssignees,
+    canDeleteOrder,
+    canChangeStatus,
+    canEditPrints,
+    canEditJob,
+  } = boardPermissions(isAdmin, permissions);
 
   useEffect(() => {
     if (cutListBlobUrlRef.current) {

@@ -141,9 +141,11 @@ export default function ProductionBoard({ userName, isAdmin, permissions }: Prod
     window.addEventListener("resize", measure);
     return () => window.removeEventListener("resize", measure);
   }, []);
-  // jb-10: same manager rule as the shifts routes (server enforces 403 too).
-  const canManageShifts = isAdmin || !!permissions["jobs.manage"]?.edit;
-  const canChangeStatus = isAdmin || !!permissions["jobs.status"]?.edit;
+  // jbr-02: the panel derives every edit flag from isAdmin + permissions (lib/board/permissions.ts).
+  // While one of its sections has unsaved changes, leaving it (another row, a calendar order, ✕ / Back,
+  // this order's row Edit) waits for its "Discard unsaved changes?" answer.
+  const [panelDirty, setPanelDirty] = useState(false);
+  const [leaveAction, setLeaveAction] = useState<(() => void) | null>(null);
 
   // Week offset: 0 = This Week (default), 1 = Next Week, null = Show All — logistics parity.
   const [weekOffset, setWeekOffset] = useState<number | null>(0);
@@ -238,10 +240,22 @@ export default function ProductionBoard({ userName, isAdmin, permissions }: Prod
     }
   }
 
+  function requestLeave(next: () => void) {
+    if (panelDirty) setLeaveAction(() => next);
+    else next();
+  }
+
   function openPanel(jobId: string) {
     if (jobId === panelId) return;
-    setPanelRefresh(0);
-    setPanelId(jobId);
+    requestLeave(() => {
+      setPanelRefresh(0);
+      setPanelId(jobId);
+    });
+  }
+
+  function openEdit(jobId: string) {
+    if (jobId === panelId) requestLeave(() => setEditId(jobId));
+    else setEditId(jobId);
   }
 
   function closeEdit() {
@@ -568,7 +582,7 @@ export default function ProductionBoard({ userName, isAdmin, permissions }: Prod
                               <td className="px-3 py-[8.8px] align-top text-right" onClick={(e) => e.stopPropagation()}>
                                 <div className="inline-flex items-center gap-2 justify-end">
                                   {!isReadOnlyJob(job) && (
-                                    <button type="button" onClick={() => setEditId(job.id)} className={actionBtnClass}>
+                                    <button type="button" onClick={() => openEdit(job.id)} className={actionBtnClass}>
                                       Edit
                                     </button>
                                   )}
@@ -590,17 +604,27 @@ export default function ProductionBoard({ userName, isAdmin, permissions }: Prod
 
       <OrderPanel
         jobId={panelId}
-        onClose={() => setPanelId(null)}
+        onClose={() => requestLeave(() => setPanelId(null))}
         readOnly={panelJob ? isReadOnlyJob(panelJob) : true}
+        isAdmin={isAdmin}
+        permissions={permissions}
         assignableUsers={assignableUsers}
-        canManage={canManageShifts}
-        canChangeStatus={canChangeStatus}
+        boardJobs={data?.jobs ?? []}
         onChanged={load}
         onViewBol={setBolJobId}
         onEditOrder={setEditId}
         liveLoads={panelJob?.live_load ? partialLiveLoads(panelJob) ?? [] : null}
         loadDays={panelJob?.load_days}
         refreshKey={panelRefresh}
+        onDirtyChange={setPanelDirty}
+        leavePending={!!leaveAction}
+        onLeaveConfirm={() => {
+          const next = leaveAction;
+          setLeaveAction(null);
+          setPanelDirty(false);
+          next?.();
+        }}
+        onLeaveCancel={() => setLeaveAction(null)}
       />
       </div>
 
