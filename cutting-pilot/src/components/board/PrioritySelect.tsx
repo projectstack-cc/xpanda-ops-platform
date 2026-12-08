@@ -1,7 +1,7 @@
 "use client";
 // src/components/board/PrioritySelect.tsx
 // jb-11 — the single "Priority" control (Normal / Elevated / High / Critical / Rush) used by the
-// edit modal and the board row dropdown. Callers map the choice onto priority + priority_level via
+// edit modal (the board's row drop-down was removed in jbr-01). Callers map the choice onto priority + priority_level via
 // lib/priority.ts. Styled by the caller's input class.
 import { PRIORITY_CHOICES, type PriorityChoice } from "@/lib/priority";
 

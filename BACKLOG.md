@@ -41,6 +41,23 @@
   prompt (e.g. force such rows to a sane default like `'done'` on unarchive, with a toast explaining
   why).
 
+### Job Board redesign (jbr)
+
+Series from the approved canvas ("v2 Home + Nav redesign" → Job Board page, 2026-12-04). The scope doc
+(`claude/job-board-redesign-scope.md`) lives in the Claude project, not this repo; this list follows the
+series in the jbr-01 prompt.
+
+- [x] **jbr-01** — order panel, read view (replaces the row drop-down and the View modal).
+- [ ] **jbr-02** — section edits in the panel (Schedule & crew, shipping, instructions; priority chip editable).
+- [ ] **jbr-03** — line items edit in the panel.
+- [ ] **jbr-04** — rows + phone cards (row redesign; row "Print cut list" button reuses `lib/board/printCutList.ts`).
+  Rows are mouse/touch-only since jbr-01 removed the View button: give the new row a keyboard way to open the panel.
+- [ ] **jbr-05** — calendar, the Orders `?edit=` link ("Edit order" → "Full edit in Orders →"), cleanup
+  (`JobQuickEdit` is then only reachable through `OrderDetailModal`'s unused `quickEdit` prop).
+- [ ] **jbr-01 follow-up — Steve: real print check.** Headless tests stub `print()`. On the floor PC and an iPad,
+  tap **Print cut list** in the panel: the dialog must show the cut list, and printing must still work if the
+  dialog stays open past ~1 s (the hidden frame is removed 1 s after `afterprint`, or 60 s at the latest).
+
 ### Logistics dashboard — legacy `logistics/index.html` (Classic) → `/v2/logistics` · LEGACY RETIRED (lbr-11)
 
 - [ ] **v2-wide `--danger-text` foreground sweep (found in lgx-boldel-01).** `--danger-text` is #fff (text ON red), but ~30 v2 lines use `text-[var(--danger-text)]` as a red foreground on light surfaces (EditorGuards, PartsLibraryPanel, ShipmentEditModal, LoadPickerModal, ProductionBoard, CarrierChargeModal, TrailerDiagram, NoteRow, CustomizeEditor, …), so those errors/icons render invisible. Classify each use (on-red-bg = keep; foreground = swap to `--danger-bg`), or add a dedicated `--danger-fg` token and sweep.
@@ -216,7 +233,7 @@
   but no browser check was run.
 
 - [ ] **link-01 follow-up — Steve eyeball linked borders on `/v2/board` + `/v2/logistics`.** Check the group
-  border, the "Linked · same trailer" header row, that expanded edit (`BoardRowEdit`) / drill-down rows sit inside
+  border, the "Linked · same trailer" header row, that `/v2/logistics` drill-down rows sit inside
   the border, and both light and dark themes. No browser check was run.
 
 - [ ] **carrier-04 follow-up — carrier charges: logistics approve/dispute workflow.** Currently
@@ -378,9 +395,9 @@
   jobs; legacy's `allJobs` also offered same-day shipped (non-archived) jobs. Confirm with Steve whether
   linking to an already-shipped order matters; if so, widen the candidate source.
 - [ ] Density no-keyword default is blanket RC (Holey Board/Insulperm, Laminate). Physically Holey Board/Insulperm is usually virgin — revisit if a product proves virgin (one-line flip in deriveDensity).
-- [ ] Board: manager-flag header for assign gating (avoid the 403 round-trip) — `BoardRowEdit.tsx`
-  currently discovers manager status by attempting the legacy assign/unassign call and reading a
-  403, same as the P333 job-board UI. A dedicated header (mirroring
+- [ ] Board: manager-flag header for assign gating (avoid the 403 round-trip) — `JobAssigneeChips.tsx`
+  (the order panel's crew chips) gates on the session's `jobs.manage` but still falls back to reading a
+  403 from the legacy assign/unassign call, same as the P333 job-board UI. A dedicated header (mirroring
   `X-User-Can-Manage-Cutting`) would let the UI hide the add-picker/remove buttons up front.
 - [ ] Packing-slip zones: a zone marker found only in a product row's continuation lines makes a no-thickness
   row that zone group's BDFT-total row (dropped). That holds for Holey Board (INV 4404), but a zoned

@@ -5,8 +5,8 @@
 // status, priority, notes, cutting/packing instructions, line items), adds the assignment chip
 // section (manager-only writes via the legacy /api/jobs/:id/assignments endpoints), and reuses
 // the cut-list + packing-slip dropdown viewers from OrderDetailModal. Save posts to
-// PUT /v2/api/orders/:id. jb-10: Job Shifts moved out of this modal into the board row
-// dropdown (BoardRowEdit → JobShiftChips).
+// PUT /v2/api/orders/:id. jb-10: Job Shifts moved out of this modal; they live in the
+// order panel (OrderPanel → JobShiftChips) since jbr-01 removed the row drop-down.
 import { useEffect, useRef, useState } from "react";
 import { ChevronDown, ChevronRight, Plus, Trash2 } from "lucide-react";
 import Modal from "@/components/Modal";
@@ -128,7 +128,7 @@ const labelClass = "block text-xs font-semibold text-muted mb-1";
 const EMPTY_LINE: OrderLineItem = { part_number: "", description: "", quantity: "", dimensions: "", density: "" };
 
 // Module-level cache for /api/assignable-users (lazy, once per session — same trick
-// ProductionBoard.tsx:100 uses for BoardRowEdit).
+// ProductionBoard.tsx uses for the order panel; the row drop-down was removed in jbr-01).
 let assignableUsersCache: AssignableUser[] | null = null;
 
 // Maps the GET /v2/api/board/:id line items to the editor's local shape. Shared by the initial load

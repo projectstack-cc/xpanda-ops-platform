@@ -2,7 +2,7 @@
 // GET (P439-broadened): returns the full editable subset the in-place edit modal needs — every
 // text field the legacy "Edit Job" modal covers plus the derived bits (has_packing_slip, shifts,
 // processes JSON). PUT stays deliberately narrow (ship_date / priority(+level) / notes / status)
-// for the inline BoardRowEdit panel — the full edit lives at PUT /v2/api/orders/:id.
+// for the board's order panel (the row drop-down was removed in jbr-01) — the full edit lives at PUT /v2/api/orders/:id.
 // Gated on `jobs` (view/edit) by middleware.
 import { NextResponse, type NextRequest } from "next/server";
 import { getEnv } from "@/lib/db";

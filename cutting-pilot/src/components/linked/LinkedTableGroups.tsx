@@ -6,7 +6,7 @@
 // adjacent exactly as on the schedule board and Carrier View.
 //   - Each grouped block is its own <tbody> with a full 2px brand border. Tailwind preflight sets
 //     border-collapse: collapse, where a row group honors its own border, and any expansion <tr>s
-//     a row renders (BoardRowEdit, ShipmentRow's drill-down) fall inside it automatically.
+//     a row renders (ShipmentRow's drill-down; the board's row drop-down was removed in jbr-01) fall inside it.
 //   - Contiguous ungrouped rows are merged into ONE plain <tbody>, never one per row: the rows use
 //     `last:border-0`, so one-row tbodies would strip every row divider.
 //   - No orphan chip, deliberately. Linked orders share a ship date (one trailer), so a lone member

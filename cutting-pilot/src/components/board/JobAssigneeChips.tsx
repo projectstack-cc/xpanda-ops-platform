@@ -1,7 +1,7 @@
 "use client";
 // src/components/board/JobAssigneeChips.tsx
-// jb-14 — people-assignment chip block, moved out of BoardRowEdit (same move jb-10 made for
-// JobShiftChips) so the row panel and the order popup share one definition. Self-contained: loads
+// jb-14 — people-assignment chip block shared by the order panel (OrderPanel) and JobQuickEdit (its
+// first home, the board's row drop-down, was removed in jbr-01). Self-contained: loads
 // GET /api/jobs/:id/assignments on mount; add (POST) and remove (DELETE …/:userId) write
 // immediately. Manager-gated client-side via `canManage` (isAdmin || jobs.manage edit); the routes
 // enforce it server-side (403). The board shows assignees, so `onChanged` lets the caller refetch.
@@ -24,10 +24,12 @@ interface JobAssigneeChipsProps {
   jobId: string;
   assignableUsers: AssignableUser[];
   canManage: boolean;
+  /** false on view-only (archived/shipped) orders, where the role isn't why it's locked. */
+  showManagerHint?: boolean;
   onChanged?: () => void;
 }
 
-export default function JobAssigneeChips({ jobId, assignableUsers, canManage, onChanged }: JobAssigneeChipsProps) {
+export default function JobAssigneeChips({ jobId, assignableUsers, canManage, showManagerHint = true, onChanged }: JobAssigneeChipsProps) {
   const [assignees, setAssignees] = useState<Assignee[]>([]);
   const [assigneesLoading, setAssigneesLoading] = useState(true);
   const [assignError, setAssignError] = useState<string | null>(null);
@@ -156,7 +158,7 @@ export default function JobAssigneeChips({ jobId, assignableUsers, canManage, on
           </span>
         )}
       </div>
-      {!canManage && <p className="text-xs text-muted mt-1">Only managers can assign people.</p>}
+      {!canManage && showManagerHint && <p className="text-xs text-muted mt-1">Only managers can assign people.</p>}
     </div>
   );
 }

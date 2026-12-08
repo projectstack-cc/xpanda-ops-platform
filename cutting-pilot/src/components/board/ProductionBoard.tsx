@@ -1,22 +1,16 @@
 "use client";
 // src/components/board/ProductionBoard.tsx
-// P439 — Job Board (/v2/board) consuming GET /v2/api/board. Three affordances per row, matching
-// the legacy job-board UX:
-//   1. Clicking a row (or the row's Edit button) — expands the inline BoardRowEdit panel
-//      (P343) for the locked editable subset (ship_date / priority(+level) / notes / status
-//      + assignment chips). The same panel that shipped pre-P439, with the "Open in order
-//      entry →" link removed (the OrderEditModal now covers that surface inline).
-//   2. Edit button — opens OrderEditModal, the new full in-place edit modal (P439). Mirrors
-//      what the legacy /jobs/ "Edit Job" modal edits (customer, PO, INV, ship-to,
-//      cutting/packing instructions, line items, shifts, etc.) — POSTs to PUT
-//      /v2/api/orders/:id.
-//   3. View button — opens OrderDetailModal, the viewer (shipping + line items + cut-list +
-//      packing-slip dropdowns). jb-14: active jobs also get its editable Status & crew block.
+// P439 — Job Board (/v2/board) consuming GET /v2/api/board. Two affordances per row:
+//   1. Clicking a row — opens OrderPanel (jbr-01): docked beside the list on lg+, full screen below.
+//      Read view plus the instant status, crew and shift edits. It replaced the row drop-down and the
+//      View modal; archived/shipped orders open view-only.
+//   2. Edit button (also the panel's Edit order) — opens OrderEditModal, the full in-place edit modal
+//      (P439). Mirrors the legacy /jobs/ "Edit Job" modal and saves to PUT /v2/api/orders/:id.
 // board-ui-01: renamed "Job Board" (legacy parity) and rebuilt on the shared dashboard kit to
 // mirror /v2/logistics — title block, StatTile status cards, toolbar (List/Calendar, week
 // selector, search, status filter), and day-grouped tables. Filtering is client-side, list only.
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ChevronDown, ChevronRight, RefreshCw } from "lucide-react";
+import { RefreshCw } from "lucide-react";
 import PlatformHeader from "@/components/PlatformHeader";
 import DashboardToolbar from "@/components/dashboard/DashboardToolbar";
 import ViewModeToggle from "@/components/dashboard/ViewModeToggle";
@@ -27,17 +21,18 @@ import DayGroupHeader from "@/components/dashboard/DayGroupHeader";
 import { fmtShortDate, getMondayForOffset, toIsoDate, weekRange } from "@/lib/week";
 import StatusCards, { type StatusBucket } from "./StatusCards";
 import StatusModal from "./StatusModal";
-import OrderDetailModal from "./OrderDetailModal";
+import OrderPanel from "./OrderPanel";
 import OrderEditModal from "./OrderEditModal";
 import BolViewerModal from "@/components/logistics/BolViewerModal";
 import CalendarView from "./CalendarView";
-import BoardRowEdit from "./BoardRowEdit";
 import type { AssignableUser } from "./JobAssigneeChips";
 import LinkedTableGroups from "@/components/linked/LinkedTableGroups";
 import StopChip from "@/components/StopChip";
 import { JobStatusBadge, PriorityBadge, STATUS_VARIANTS } from "./badges";
 import LinePills from "./LinePills";
 import { PROCESSES, type JobProcess } from "@/lib/processes";
+import { splitDaysLabel } from "@/lib/board/splitDays";
+import { BOARD_ACTIVE_STATUSES } from "@/lib/board/statusOptions";
 import { LiveLoadChip, liveTimeLabel } from "@/components/LiveLoadMarker";
 
 export interface BoardJob {
@@ -77,26 +72,6 @@ export interface BoardJob {
   load_days?: { load_number: number; day: string }[];
 }
 
-// ship-days-01: Classic's split badge (buildSplitBadgeHtml) carried over — "Thu 11/5: 01, 02 · Fri 11/6: 03".
-// Null unless the loads land on more than one distinct day.
-function splitDaysLabel(job: BoardJob): string | null {
-  const byDay = new Map<string, number[]>();
-  for (const ld of job.load_days ?? []) {
-    if (!ld.day) continue;
-    byDay.set(ld.day, [...(byDay.get(ld.day) ?? []), ld.load_number]);
-  }
-  if (byDay.size < 2) return null;
-  return Array.from(byDay.keys())
-    .sort()
-    .map((day) => {
-      const [y, m, d] = day.split("-").map(Number);
-      const dow = new Date(y, m - 1, d).toLocaleDateString("en-US", { weekday: "short" });
-      const nums = byDay.get(day)!.sort((a, b) => a - b).map((n) => String(n).padStart(2, "0"));
-      return `${dow} ${m}/${d}: ${nums.join(", ")}`;
-    })
-    .join(" · ");
-}
-
 // live-02: "partial" = some but not all of the order's loads are live → the chip names them.
 function partialLiveLoads(job: Pick<BoardJob, "live_loads" | "load_count">): number[] | undefined {
   const loads = job.live_loads ?? [];
@@ -133,10 +108,9 @@ function isOpenStatus(status: string) {
   return status === "not_started" || status === "in_production";
 }
 
-// board-search-01: archived/shipped search results are view-only (no Edit, no row-edit expand).
-const ACTIVE_STATUSES = new Set(BOARD_STATUS_OPTIONS.map((o) => o.value));
+// board-search-01: archived/shipped search results are view-only (no Edit; the panel opens read-only).
 function isReadOnlyJob(job: BoardJob) {
-  return !!job.is_archived || !ACTIVE_STATUSES.has(job.status);
+  return !!job.is_archived || !BOARD_ACTIVE_STATUSES.has(job.status);
 }
 
 export default function ProductionBoard({ userName, isAdmin, permissions }: ProductionBoardProps) {
@@ -145,13 +119,28 @@ export default function ProductionBoard({ userName, isAdmin, permissions }: Prod
   const [loading, setLoading] = useState(true);
   const [activeBucket, setActiveBucket] = useState<StatusBucket | null>(null);
   const [highlightedId, setHighlightedId] = useState<string | null>(null);
-  const [expandedId, setExpandedId] = useState<string | null>(null);
-  const [viewId, setViewId] = useState<string | null>(null);
+  const [panelId, setPanelId] = useState<string | null>(null);
+  // Bumped when the edit modal closes on the open order, so the panel reloads what was just saved.
+  const [panelRefresh, setPanelRefresh] = useState(0);
   const [editId, setEditId] = useState<string | null>(null);
   const [bolJobId, setBolJobId] = useState<string | null>(null);
   const [view, setView] = useState<"list" | "calendar">("list");
   const [assignableUsers, setAssignableUsers] = useState<AssignableUser[]>([]);
   const rowRefs = useRef<Record<string, HTMLTableRowElement | null>>({});
+  // jbr-01: on lg+ the board is an app shell (list + docked panel scroll on their own). Anything the
+  // layout renders above it in flow (the "Testing as …" strip) is subtracted, so the panel footer stays on screen.
+  const rootRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const el = rootRef.current;
+    if (!el) return;
+    const measure = () => {
+      const top = Math.max(0, Math.round(el.getBoundingClientRect().top + window.scrollY));
+      el.style.setProperty("--board-top", `${top}px`);
+    };
+    measure();
+    window.addEventListener("resize", measure);
+    return () => window.removeEventListener("resize", measure);
+  }, []);
   // jb-10: same manager rule as the shifts routes (server enforces 403 too).
   const canManageShifts = isAdmin || !!permissions["jobs.manage"]?.edit;
   const canChangeStatus = isAdmin || !!permissions["jobs.status"]?.edit;
@@ -225,14 +214,14 @@ export default function ProductionBoard({ userName, isAdmin, permissions }: Prod
     };
   }, [searchQuery]);
 
-  // jb-01: deep link — /v2/board?job=<id> opens that job's read-only detail modal. Uses
-  // OrderDetailModal's own GET /v2/api/board/:id fetch, so it works even when the job is outside
-  // the current week, filtered out, or archived. The param is stripped so a refresh/back doesn't reopen.
+  // jb-01: deep link — /v2/board?job=<id> opens that job's order panel. Uses the panel's own
+  // GET /v2/api/board/:id fetch, so it works even when the job is outside the current week,
+  // filtered out, or archived. The param is stripped so a refresh/back doesn't reopen.
   useEffect(() => {
     const url = new URL(window.location.href);
     const jobParam = url.searchParams.get("job");
     if (!jobParam) return;
-    setViewId(jobParam);
+    setPanelId(jobParam);
     url.searchParams.delete("job");
     window.history.replaceState(null, "", url.pathname + (url.search ? url.search : "") + url.hash);
   }, []);
@@ -249,20 +238,22 @@ export default function ProductionBoard({ userName, isAdmin, permissions }: Prod
     }
   }
 
-  async function toggleExpand(jobId: string) {
-    if (expandedId === jobId) {
-      setExpandedId(null);
-      return;
-    }
-    setExpandedId(jobId);
-    await ensureAssignableUsers();
+  function openPanel(jobId: string) {
+    if (jobId === panelId) return;
+    setPanelRefresh(0);
+    setPanelId(jobId);
   }
 
-  // jb-14: the popup's Status & crew block needs the same list.
+  function closeEdit() {
+    if (editId && editId === panelId) setPanelRefresh((n) => n + 1);
+    setEditId(null);
+  }
+
+  // The panel's crew chips need the list however it was opened (row, calendar, deep link).
   useEffect(() => {
-    if (viewId) ensureAssignableUsers();
+    if (panelId) ensureAssignableUsers();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [viewId]);
+  }, [panelId]);
 
   function bucketJobs(bucket: StatusBucket): BoardJob[] {
     if (!data) return [];
@@ -366,14 +357,22 @@ export default function ProductionBoard({ userName, isAdmin, permissions }: Prod
     return sortedKeys.map((dateKey) => ({ dateKey, jobs: map.get(dateKey) ?? [] }));
   }, [filteredJobs]);
 
-  // jb-14: same read-only rule that hides BoardRowEdit also hides the popup's Status & crew block.
-  const viewJob = (data?.jobs ?? []).concat(archivedResults).find((x) => x.id === viewId);
+  // jbr-01: GET /v2/api/board returns every non-archived job in an active status, so an order that is in
+  // neither list (deep link) is archived or shipped — or the board hasn't loaded yet. View-only either way.
+  // (GET /v2/api/board/:id has no archived flag to ask instead.)
+  const panelJob = (data?.jobs ?? []).concat(archivedResults).find((x) => x.id === panelId);
 
   return (
-    <div className="min-h-screen flex flex-col bg-bg text-text">
+    <div
+      ref={rootRef}
+      className="min-h-screen lg:min-h-0 lg:h-[calc(100dvh-var(--board-top,0px))] flex flex-col bg-bg text-text"
+    >
       <PlatformHeader userName={userName} isAdmin={isAdmin} permissions={permissions} title="Job board · v2" currentPath="/v2/board" />
 
-      <div className="flex-1 w-full max-w-screen-2xl mx-auto px-4 py-6 space-y-5">
+      {/* jbr-01: on lg+ the list and the docked order panel scroll independently under the header. */}
+      <div className="flex-1 lg:flex lg:min-h-0">
+      <div className="min-w-0 lg:flex-1 lg:overflow-y-auto">
+      <div className="w-full max-w-screen-2xl mx-auto px-4 py-6 space-y-5">
         {/* Title */}
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
@@ -457,7 +456,7 @@ export default function ProductionBoard({ userName, isAdmin, permissions }: Prod
             Loading jobs…
           </div>
         ) : view === "calendar" ? (
-          <CalendarView jobs={data?.jobs ?? []} onSelectJob={setViewId} />
+          <CalendarView jobs={data?.jobs ?? []} onSelectJob={openPanel} />
         ) : (
           /* Daily Breakdown List View */
           <div className="space-y-6">
@@ -503,7 +502,7 @@ export default function ProductionBoard({ userName, isAdmin, permissions }: Prod
                           <th className="px-3.5 py-2.5 w-[13%]">Assigned</th>
                           <th className="px-3.5 py-2.5 w-[12%]">Lines</th>
                           <th className="px-3.5 py-2.5 w-[10%]">Status</th>
-                          {/* Fixed width = two buttons + gap + cell padding, never wraps. */}
+                          {/* Fixed width so the Edit button never wraps. */}
                           <th className="px-3.5 py-2.5 w-[160px] text-right">Actions</th>
                         </tr>
                       </thead>
@@ -518,15 +517,15 @@ export default function ProductionBoard({ userName, isAdmin, permissions }: Prod
                                 rowRefs.current[job.id] = el;
                               }}
                               className={`border-b border-[var(--line)] last:border-0 transition-colors cursor-pointer hover:bg-[var(--ghost-bg)] ${
-                                highlightedId === job.id ? "bg-[var(--info-bg)]" : ""
+                                highlightedId === job.id || panelId === job.id ? "bg-[var(--info-bg)]" : ""
+                              } ${
+                                panelId === job.id ? "[&>td:first-child]:shadow-[inset_3px_0_0_var(--info-text)]" : ""
                               }`}
-                              onClick={() => (isReadOnlyJob(job) ? setViewId(job.id) : toggleExpand(job.id))}
+                              onClick={() => openPanel(job.id)}
                             >
                               <td className="px-3 py-[8.8px] align-top">
                                 <div className="font-medium text-text truncate">{job.customer || "—"}</div>
                                 <div className="flex items-center gap-1 text-xs text-muted">
-                                  {!isReadOnlyJob(job) &&
-                                    (expandedId === job.id ? <ChevronDown size={12} /> : <ChevronRight size={12} />)}
                                   {job.invoice_number ? `INV# ${job.invoice_number}` : "No INV#"}
                                   <StopChip stop={job.trailer_stop} className="ml-1" />
                                   {job.live_load && <LiveLoadChip loads={partialLiveLoads(job)} time={liveTimeLabel(job.live_times, job.live_loads)} className="ml-1" />}
@@ -568,9 +567,6 @@ export default function ProductionBoard({ userName, isAdmin, permissions }: Prod
                               </td>
                               <td className="px-3 py-[8.8px] align-top text-right" onClick={(e) => e.stopPropagation()}>
                                 <div className="inline-flex items-center gap-2 justify-end">
-                                  <button type="button" onClick={() => setViewId(job.id)} className={actionBtnClass}>
-                                    View
-                                  </button>
                                   {!isReadOnlyJob(job) && (
                                     <button type="button" onClick={() => setEditId(job.id)} className={actionBtnClass}>
                                       Edit
@@ -579,23 +575,6 @@ export default function ProductionBoard({ userName, isAdmin, permissions }: Prod
                                 </div>
                               </td>
                             </tr>
-                            {expandedId === job.id && !isReadOnlyJob(job) && (
-                              <tr>
-                                <td colSpan={8} className="p-0">
-                                  <BoardRowEdit
-                                    job={job}
-                                    assignableUsers={assignableUsers}
-                                    canManageShifts={canManageShifts}
-                                    canChangeStatus={canChangeStatus}
-                                    onCancel={() => setExpandedId(null)}
-                                    onSaved={() => {
-                                      setExpandedId(null);
-                                      load();
-                                    }}
-                                  />
-                                </td>
-                              </tr>
-                            )}
                           </>
                         )}
                       />
@@ -606,6 +585,23 @@ export default function ProductionBoard({ userName, isAdmin, permissions }: Prod
             )}
           </div>
         )}
+      </div>
+      </div>
+
+      <OrderPanel
+        jobId={panelId}
+        onClose={() => setPanelId(null)}
+        readOnly={panelJob ? isReadOnlyJob(panelJob) : true}
+        assignableUsers={assignableUsers}
+        canManage={canManageShifts}
+        canChangeStatus={canChangeStatus}
+        onChanged={load}
+        onViewBol={setBolJobId}
+        onEditOrder={setEditId}
+        liveLoads={panelJob?.live_load ? partialLiveLoads(panelJob) ?? [] : null}
+        loadDays={panelJob?.load_days}
+        refreshKey={panelRefresh}
+      />
       </div>
 
       {activeBucket && (
@@ -618,23 +614,12 @@ export default function ProductionBoard({ userName, isAdmin, permissions }: Prod
         />
       )}
 
-      <OrderDetailModal
-        jobId={viewId}
-        onClose={() => setViewId(null)}
-        onViewBol={setBolJobId}
-        quickEdit={
-          viewJob && !isReadOnlyJob(viewJob)
-            ? { assignableUsers, canManage: canManageShifts, canChangeStatus, onChanged: load }
-            : undefined
-        }
-        liveLoads={viewJob?.live_load ? partialLiveLoads(viewJob) ?? [] : null}
-      />
-      {/* jb-02: mounted after OrderDetailModal so it stacks above it (same z-50, later DOM wins). */}
+      {/* Both modals are z-50, above the panel's phone overlay (z-[45]). */}
       <BolViewerModal jobId={bolJobId} onClose={() => setBolJobId(null)} viewOnly onEdit={() => {}} />
 
       <OrderEditModal
         jobId={editId}
-        onClose={() => setEditId(null)}
+        onClose={closeEdit}
         onSaved={load}
         boardJobs={data?.jobs ?? []}
         isAdmin={isAdmin}

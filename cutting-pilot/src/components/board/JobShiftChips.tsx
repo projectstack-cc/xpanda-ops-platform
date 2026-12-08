@@ -1,7 +1,7 @@
 "use client";
 // src/components/board/JobShiftChips.tsx
-// jb-10 — Job Shifts chip block for the board row dropdown (BoardRowEdit) and the order popup
-// (JobQuickEdit, jb-14), moved out of OrderEditModal. Self-contained: loads GET /v2/api/orders/:id/shifts on mount; add (POST) and
+// jb-10 — Job Shifts chip block for the order panel (OrderPanel) and JobQuickEdit, moved out of
+// OrderEditModal (the board's row drop-down was removed in jbr-01). Self-contained: loads GET /v2/api/orders/:id/shifts on mount; add (POST) and
 // remove (DELETE /v2/api/orders/:id/shifts/:shift) write immediately. Manager-gated client-side
 // via `canManage` (isAdmin || jobs.manage edit); the routes enforce it server-side (403). Shift
 // changes don't touch the board — the board doesn't display shifts, so no onSaved/refetch.
@@ -14,9 +14,11 @@ const labelClass = "block text-xs font-semibold text-muted mb-1";
 interface JobShiftChipsProps {
   jobId: string;
   canManage: boolean;
+  /** false on view-only (archived/shipped) orders, where the role isn't why it's locked. */
+  showManagerHint?: boolean;
 }
 
-export default function JobShiftChips({ jobId, canManage }: JobShiftChipsProps) {
+export default function JobShiftChips({ jobId, canManage, showManagerHint = true }: JobShiftChipsProps) {
   const [shifts, setShifts] = useState<string[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -33,7 +35,7 @@ export default function JobShiftChips({ jobId, canManage }: JobShiftChipsProps) 
           setShifts(Array.isArray(data.shifts) ? data.shifts : []);
         }
       } catch {
-        // Non-fatal — the row panel still works without shifts.
+        // Non-fatal — the order panel still works without shifts.
       } finally {
         if (!cancelled) setLoading(false);
       }
@@ -136,7 +138,7 @@ export default function JobShiftChips({ jobId, canManage }: JobShiftChipsProps) 
           </select>
         )}
       </div>
-      {!canManage && <p className="text-xs text-muted mt-1">Only managers can assign shifts.</p>}
+      {!canManage && showManagerHint && <p className="text-xs text-muted mt-1">Only managers can assign shifts.</p>}
     </div>
   );
 }
