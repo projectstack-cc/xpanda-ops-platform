@@ -49,7 +49,8 @@ series in the jbr-01 prompt.
 
 - [x] **jbr-01** — order panel, read view (replaces the row drop-down and the View modal).
 - [x] **jbr-02** — section edits in the panel (Schedule & crew, shipping, instructions; priority chip editable; "More" tools).
-- [ ] **jbr-03** — line items edit in the panel.
+- [x] **jbr-03** — line items edit in the panel (shared `LineItemsEditor`).
+- [ ] **jbr-03 follow-up** — move `OrderEntryForm`'s line editor onto `components/orders/LineItemsEditor.tsx` (jbr-03 left `OrderEntryForm` untouched; it still has its own copy and its own `PartsPicker` mount).
 - [ ] **jbr-04** — rows + phone cards (row redesign; row "Print cut list" button reuses `lib/board/printCutList.ts`).
   Rows are mouse/touch-only since jbr-01 removed the View button: give the new row a keyboard way to open the panel.
 - [ ] **jbr-05** — calendar, the Orders `?edit=` link ("Edit order" → "Full edit in Orders →"), cleanup

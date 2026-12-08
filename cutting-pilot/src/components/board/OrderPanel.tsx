@@ -8,6 +8,9 @@
 // jbr-02 — in-place section edits (one section at a time, only the changed keys are sent):
 //   Schedule & crew → PUT /v2/api/board/:id (ship date, notes) then PUT /v2/api/orders/:id (lines);
 //   Shipping, Instructions → PUT /v2/api/orders/:id. Priority saves from its chip.
+// jbr-03 — Line items edit through the shared LineItemsEditor: PUT /v2/api/orders/:id { line_items }
+//   (+ total_bdft when changed). Every existing line keeps its id, part_id and zone fields, so the
+//   route's id-preserving diff keeps cutting progress; the panel re-reads after saving (new rows get ids).
 //   The self-saving tools OrderEditModal mounts (trailer group, zones, floor stock, chunk plan) sit in
 //   "More". Every flag comes from lib/board/permissions.ts and is off on view-only orders. While a
 //   section is dirty, leaving (✕ / Back, another row, a calendar order, Edit order) asks first.
@@ -17,6 +20,7 @@ import { ChevronDown, ChevronLeft, ChevronRight, FileText, Printer, Tag, X } fro
 import PackingSlipViewer from "@/components/PackingSlipViewer";
 import { LiveLoadChip } from "@/components/LiveLoadMarker";
 import CarrierSelect from "@/components/orders/CarrierSelect";
+import LineItemsEditor from "@/components/orders/LineItemsEditor";
 import type { OrderLineItem } from "@/components/orders/OrderEntryForm";
 import CoreCoverLabelsModal from "./CoreCoverLabelsModal";
 import CutListViewer from "./CutListViewer";
@@ -40,6 +44,7 @@ import { isCoreCoversCustomer } from "@/lib/coreCoverLabels";
 import type { CutListLineItem } from "@/lib/cutList";
 import { isDiversiTechCustomer } from "@/lib/diversitechLabels";
 import { LINE_REQUIRED_MESSAGE, PROCESSES, hasProductionLine, mergeProcesses, parseProcesses } from "@/lib/processes";
+import { linesMissingDims, missingDimsMessage } from "@/lib/orderLineDims";
 import { fmtShortDate } from "@/lib/week";
 
 // What GET /v2/api/board/:id returns, as far as the panel (and its jbr-03 edits) needs it.
@@ -75,10 +80,12 @@ interface PanelJob {
   hb_chunk_breakdown: string | null;
   hb_chunk_plan: string | null;
   hb_on_hand: string | null;
+  total_bdft: number | null;
 }
 
 type PanelLineItem = CutListLineItem & {
   id?: string;
+  part_id?: string | null;
   offload_seq?: number | null;
   zone_label?: string | null;
   zone_bdft?: number | null;
@@ -119,14 +126,16 @@ interface OrderPanelProps {
   onLeaveCancel?: () => void;
 }
 
-type SectionKey = "schedule" | "shipping" | "instructions";
+type SectionKey = "schedule" | "lines" | "shipping" | "instructions";
 const SECTION_LABEL: Record<SectionKey, string> = {
   schedule: "Schedule & crew",
+  lines: "Line items",
   shipping: "Shipping",
   instructions: "Instructions",
 };
 const SECTION_KEYS: Record<SectionKey, string[]> = {
   schedule: ["ship_date", "notes"],
+  lines: ["total_bdft"],
   shipping: [
     "ship_to_company",
     "ship_to_attention",
@@ -160,11 +169,48 @@ const FIELD_LABEL: Record<string, string> = {
   delivery_time: "Delivery time",
   cutting_instructions: "Cutting instructions",
   packing_instructions: "Packing instructions",
+  total_bdft: "Total bdft",
 };
 
 interface Draft {
   values: Record<string, string>;
   lines: string[];
+  /** Lines section: a deep copy of the order's line items (id, part_id and zone fields included). */
+  items: OrderLineItem[];
+}
+
+function toEditLines(items: PanelLineItem[]): OrderLineItem[] {
+  return items.map((li) => ({
+    id: li.id ?? undefined,
+    part_id: li.part_id ?? undefined,
+    part_number: li.part_number ?? "",
+    description: li.description ?? "",
+    quantity: li.quantity == null ? "" : String(li.quantity),
+    dimensions: li.dimensions ?? "",
+    density: li.density ?? "",
+    offload_seq: li.offload_seq ?? null,
+    zone_label: li.zone_label ?? null,
+    zone_bdft: li.zone_bdft ?? null,
+  }));
+}
+
+// Dirty check for the Lines section: trimmed strings, quantity as a number.
+function normLines(items: OrderLineItem[]): string {
+  const t = (v: unknown) => String(v ?? "").trim();
+  return JSON.stringify(
+    items.map((li) => [
+      li.id ?? null,
+      li.part_id ?? null,
+      t(li.part_number),
+      t(li.description),
+      Number.isFinite(Number(li.quantity)) ? Number(li.quantity) : t(li.quantity),
+      t(li.dimensions),
+      t(li.density),
+      li.offload_seq ?? null,
+      li.zone_label ?? null,
+      li.zone_bdft ?? null,
+    ]),
+  );
 }
 
 function lineNames(job: PanelJob): string[] {
@@ -172,13 +218,14 @@ function lineNames(job: PanelJob): string[] {
   return PROCESSES.filter((p) => picked.some((x) => x.name === p.name)).map((p) => p.name);
 }
 
-function draftFor(section: SectionKey, job: PanelJob): Draft {
+function draftFor(section: SectionKey, job: PanelJob, items: PanelLineItem[]): Draft {
   const values: Record<string, string> = {};
   for (const k of SECTION_KEYS[section]) {
     const v = (job as unknown as Record<string, unknown>)[k];
-    values[k] = k === "load_count" ? String(Number(v) || 1) : v == null ? "" : String(v);
+    values[k] =
+      k === "load_count" ? String(Number(v) || 1) : k === "total_bdft" ? String(Number(v) || 0) : v == null ? "" : String(v);
   }
-  return { values, lines: lineNames(job) };
+  return { values, lines: lineNames(job), items: section === "lines" ? toEditLines(items) : [] };
 }
 
 const LINE_PREVIEW = 6;
@@ -245,6 +292,8 @@ function PanelBody({
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
   const [lineError, setLineError] = useState(false);
+  // jbr-03: once a Lines save is blocked for blank dims, mark the rows still missing them.
+  const [dimsChecked, setDimsChecked] = useState(false);
   const [leaveNext, setLeaveNext] = useState<(() => void) | null>(null);
   const [moreOpen, setMoreOpen] = useState(
     () => typeof window !== "undefined" && window.matchMedia("(min-width: 1024px)").matches,
@@ -274,15 +323,24 @@ function PanelBody({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [jobId, attempt]);
 
-  // After a self-saving tool in "More" wrote: re-read without the skeleton, then refresh the board.
-  async function reloadAfterTool() {
+  // Re-read without the skeleton. Non-fatal: on failure the panel keeps what it showed.
+  async function refetch(): Promise<PanelResponse | null> {
     try {
       const res = await fetch(`/v2/api/board/${jobId}`);
       const json: PanelResponse = await res.json();
-      if (res.ok && json.ok) setData(json);
+      if (res.ok && json.ok) {
+        setData(json);
+        return json;
+      }
     } catch {
-      // Non-fatal: the panel keeps what it showed; the board refetch below still runs.
+      // fall through
     }
+    return null;
+  }
+
+  // After a self-saving tool in "More" wrote: re-read, then refresh the board.
+  async function reloadAfterTool() {
+    await refetch();
     onChanged();
   }
 
@@ -299,11 +357,13 @@ function PanelBody({
   const canDeleteOrder = perms.canDeleteOrder && !readOnly;
   const liveChip = liveLoads && <LiveLoadChip loads={liveLoads.length ? liveLoads : undefined} />;
 
-  const original = editing && job ? draftFor(editing, job) : null;
+  const original = editing && job ? draftFor(editing, job, lineItems) : null;
   const changedKeys = draft && original && editing ? SECTION_KEYS[editing].filter((k) => draft.values[k] !== original.values[k]) : [];
   const linesChanged =
     editing === "schedule" && canEditOrder && !!draft && !!original && draft.lines.join("|") !== original.lines.join("|");
-  const dirty = changedKeys.length > 0 || linesChanged;
+  const itemsChanged = editing === "lines" && !!draft && !!original && normLines(draft.items) !== normLines(original.items);
+  const dirty = changedKeys.length > 0 || linesChanged || itemsChanged;
+  const missingDimRows = new Set(dimsChecked && editing === "lines" && draft ? linesMissingDims(draft.items) : []);
 
   useEffect(() => {
     onDirtyChange?.(dirty);
@@ -314,12 +374,13 @@ function PanelBody({
     [],
   );
 
-  function openSection(section: SectionKey, from: PanelJob) {
+  function openSection(section: SectionKey, from: PanelJob, items: PanelLineItem[] = lineItems) {
     setEditing(section);
-    setDraft(draftFor(section, from));
+    setDraft(draftFor(section, from, items));
     setBlockedBy(null);
     setSaveError(null);
     setLineError(false);
+    setDimsChecked(false);
   }
 
   function startEdit(section: SectionKey) {
@@ -337,6 +398,71 @@ function PanelBody({
     setBlockedBy(null);
     setSaveError(null);
     setLineError(false);
+    setDimsChecked(false);
+  }
+
+  function showDims(msg: string) {
+    setSaveError(msg);
+    setDimsChecked(true);
+    const first = draft ? linesMissingDims(draft.items)[0] : undefined;
+    if (first) requestAnimationFrame(() => document.querySelector<HTMLInputElement>(`[data-line-dims="${first}"]`)?.focus());
+  }
+
+  // Lines section save: client dims check, then the orders PUT mapped exactly like OrderEditModal's
+  // save; then re-read (new rows get server ids).
+  async function saveLines(): Promise<PanelJob | null> {
+    if (!job || !draft) return null;
+    const dimsMsg = missingDimsMessage(draft.items);
+    if (dimsMsg) {
+      showDims(dimsMsg);
+      return null;
+    }
+    const payload: Record<string, unknown> = {
+      line_items: draft.items.map((li) => ({
+        id: li.id || undefined,
+        part_id: li.part_id || undefined,
+        part_number: (li.part_number || "").trim(),
+        description: (li.description || "").trim(),
+        quantity: Number.isFinite(Number(li.quantity)) ? Number(li.quantity) : 0,
+        dimensions: (li.dimensions || "").trim(),
+        density: li.density || "",
+        offload_seq: li.offload_seq ?? null,
+        zone_label: li.zone_label ?? null,
+        zone_bdft: li.zone_bdft ?? null,
+      })),
+    };
+    if (changedKeys.includes("total_bdft")) {
+      const n = Number(draft.values.total_bdft.trim());
+      if (!Number.isFinite(n) || n < 0) {
+        setSaveError("Total bdft must be a number, 0 or more.");
+        focusFirst(["total_bdft"], "total_bdft");
+        return null;
+      }
+      payload.total_bdft = n;
+    }
+    setSaving(true);
+    try {
+      const res = await fetch(`/v2/api/orders/${job.id}`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      const json = await res.json().catch(() => null);
+      if (!res.ok || !json?.ok) {
+        if (json?.code === "line_missing_dims") showDims(json.error);
+        else setSaveError(json?.error || `Couldn't save (HTTP ${res.status}).`);
+        return null;
+      }
+    } catch {
+      setSaveError("Network error — couldn't reach the server.");
+      return null;
+    } finally {
+      setSaving(false);
+    }
+    const fresh = await refetch();
+    cancelEdit();
+    onChanged();
+    return fresh?.job ?? job;
   }
 
   function setValue(key: string, value: string) {
@@ -377,6 +503,7 @@ function PanelBody({
       cancelEdit();
       return job;
     }
+    if (editing === "lines") return saveLines();
     setSaveError(null);
     setLineError(false);
 
@@ -553,17 +680,7 @@ function PanelBody({
     <p className="text-xs text-muted">Per-load times &amp; carriers: edit in Full edit or on the Logistics dashboard.</p>
   );
   const hasInstructions = !!(job?.cutting_instructions || job?.packing_instructions);
-  const zoneItems: OrderLineItem[] = lineItems.map((li) => ({
-    id: li.id,
-    part_number: li.part_number ?? "",
-    description: li.description ?? "",
-    quantity: li.quantity == null ? "" : String(li.quantity),
-    dimensions: li.dimensions ?? "",
-    density: li.density ?? "",
-    offload_seq: li.offload_seq ?? null,
-    zone_label: li.zone_label ?? null,
-    zone_bdft: li.zone_bdft ?? null,
-  }));
+  const zoneItems: OrderLineItem[] = toEditLines(lineItems);
 
   return (
     <>
@@ -702,7 +819,26 @@ function PanelBody({
                 <JobShiftChips jobId={job.id} canManage={canManageCrew} showManagerHint={!readOnly} />
               </Section>
 
-              <Section title={`Line items · ${lineItems.length}`}>
+              <Section title={`Line items · ${lineItems.length}`} action={editAction("lines", canEditOrder)}>
+                {editing === "lines" && draft ? (
+                  <div className="space-y-3">
+                    {job.offload_zones_enabled && (
+                      <p className="rounded-md bg-[var(--info-bg)] px-3 py-2 text-xs text-[var(--info-text)]">
+                        Zones are on. New lines start without a zone; set them under More → Offload zones after saving.
+                      </p>
+                    )}
+                    <LineItemsEditor
+                      compact
+                      lines={draft.items}
+                      onChange={(items) => setDraft((d) => (d ? { ...d, items } : d))}
+                      missingDimRows={missingDimRows}
+                      disabled={saving}
+                    />
+                    <div className="max-w-[12rem]">{textField("total_bdft", { type: "number", min: 0, inputMode: "numeric" })}</div>
+                    {formFooter}
+                  </div>
+                ) : (
+                <>
                 {lineItems.length === 0 && <p className="text-sm text-muted">No line items.</p>}
                 <ul className="divide-y divide-[var(--line)] text-sm">
                   {(showAllLines ? lineItems : lineItems.slice(0, LINE_PREVIEW)).map((li, i) => (
@@ -723,6 +859,9 @@ function PanelBody({
                   >
                     Show all {lineItems.length}
                   </button>
+                )}
+                {Number(job.total_bdft) > 0 && <p className="text-xs text-muted">Total {job.total_bdft} bdft</p>}
+                </>
                 )}
               </Section>
 

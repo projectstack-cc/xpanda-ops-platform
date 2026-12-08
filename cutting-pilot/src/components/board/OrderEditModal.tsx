@@ -8,12 +8,12 @@
 // PUT /v2/api/orders/:id. jb-10: Job Shifts moved out of this modal; they live in the
 // order panel (OrderPanel → JobShiftChips) since jbr-01 removed the row drop-down.
 import { useEffect, useRef, useState } from "react";
-import { ChevronDown, ChevronRight, Plus, Trash2 } from "lucide-react";
+import { ChevronDown, ChevronRight } from "lucide-react";
 import Modal from "@/components/Modal";
 import PdfViewer from "@/components/PdfViewer";
 import CutListChunkToggle from "@/components/CutListChunkToggle";
 import { buildCutListPdf, type CutListJob, type CutListLineItem } from "@/lib/cutList";
-import PartsPicker from "@/components/orders/PartsPicker";
+import LineItemsEditor from "@/components/orders/LineItemsEditor";
 import CarrierSelect from "@/components/orders/CarrierSelect";
 import type { OrderLineItem } from "@/components/orders/OrderEntryForm";
 import ProcessPicker from "./ProcessPicker";
@@ -179,8 +179,6 @@ export default function OrderEditModal({ jobId, onClose, onSaved, boardJobs = []
   const [assignableUsers, setAssignableUsers] = useState<AssignableUser[]>([]);
   const [addingUserId, setAddingUserId] = useState("");
   const [assignError, setAssignError] = useState<string | null>(null);
-
-  const [partsPickerOpen, setPartsPickerOpen] = useState(false);
 
   // Packing-slip + cut-list dropdown viewers (lifted from OrderDetailModal.tsx).
   const [slipOpen, setSlipOpen] = useState(false);
@@ -364,22 +362,6 @@ export default function OrderEditModal({ jobId, onClose, onSaved, boardJobs = []
       }
     };
   }, [jobId]);
-
-  function updateLine(idx: number, patch: Partial<OrderLineItem>) {
-    setLineItems((prev) => prev.map((li, i) => (i === idx ? { ...li, ...patch } : li)));
-  }
-  function addLine() {
-    setLineItems((prev) => [...prev, { ...EMPTY_LINE }]);
-  }
-  function addPartLine(line: OrderLineItem) {
-    setLineItems((prev) => {
-      const onlyEmpty = prev.length === 1 && !prev[0].part_number && !prev[0].description && !prev[0].dimensions;
-      return onlyEmpty ? [line] : [...prev, line];
-    });
-  }
-  function removeLine(idx: number) {
-    setLineItems((prev) => (prev.length > 1 ? prev.filter((_, i) => i !== idx) : prev));
-  }
 
   function buildCurrentSnapshot(): string {
     if (!job) return "";
@@ -1064,94 +1046,10 @@ export default function OrderEditModal({ jobId, onClose, onSaved, boardJobs = []
             onChanged={handleZonesChanged}
           />
 
-          {/* Line items — full editor (reuse EMPTY_LINE / addLine / removeLine / updateLine from OrderEntryForm) */}
+          {/* Line items — full editor (jbr-03: the shared LineItemsEditor, also used by the board's order panel) */}
           <section className="space-y-2">
             <h2 className="text-sm font-semibold text-text">Line items</h2>
-            <div className="space-y-3">
-              {lineItems.map((li, idx) => (
-                <div key={idx} className="rounded-lg border border-[var(--card-border)] p-3 space-y-2">
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                    <label className="block">
-                      <span className={labelClass}>Part number</span>
-                      <input
-                        type="text"
-                        value={li.part_number}
-                        onChange={(e) => updateLine(idx, { part_number: e.target.value })}
-                        className={inputClass}
-                      />
-                    </label>
-                    <label className="block">
-                      <span className={labelClass}>Description</span>
-                      <input
-                        type="text"
-                        value={li.description}
-                        onChange={(e) => updateLine(idx, { description: e.target.value })}
-                        className={inputClass}
-                      />
-                    </label>
-                  </div>
-                  <div className="grid grid-cols-1 sm:grid-cols-[1fr_1fr_1fr_auto] gap-2 items-end">
-                    <label className="block">
-                      <span className={labelClass}>Quantity</span>
-                      <input
-                        type="number"
-                        min={0}
-                        value={li.quantity}
-                        onChange={(e) => updateLine(idx, { quantity: e.target.value })}
-                        className={inputClass}
-                      />
-                    </label>
-                    <label className="block">
-                      <span className={labelClass}>Dimensions</span>
-                      <input
-                        type="text"
-                        value={li.dimensions}
-                        onChange={(e) => updateLine(idx, { dimensions: e.target.value })}
-                        placeholder='e.g. 76 x 38 x 12'
-                        aria-invalid={missingDimRows.has(idx + 1) || undefined}
-                        className={missingDimRows.has(idx + 1) ? inputClass.replace("border-[var(--input-border)]", "border-2 border-[var(--danger-ink)]") : inputClass}
-                      />
-                    </label>
-                    <label className="block">
-                      <span className={labelClass}>Density</span>
-                      <input
-                        type="text"
-                        value={li.density}
-                        onChange={(e) => updateLine(idx, { density: e.target.value })}
-                        placeholder="1.0 RC"
-                        className={inputClass}
-                      />
-                    </label>
-                    <button
-                      type="button"
-                      onClick={() => removeLine(idx)}
-                      disabled={lineItems.length <= 1}
-                      aria-label="Remove line"
-                      className="min-h-[44px] min-w-[44px] inline-flex items-center justify-center rounded-md border border-[var(--input-border)] text-muted hover:text-text hover:bg-[var(--ghost-bg)] disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
-                    >
-                      <Trash2 size={16} aria-hidden="true" />
-                    </button>
-                  </div>
-                </div>
-              ))}
-            </div>
-            <div className="flex flex-wrap items-center gap-3">
-              <button
-                type="button"
-                onClick={addLine}
-                className="min-h-[44px] px-4 inline-flex items-center gap-2 rounded-md border border-[var(--input-border)] text-text text-sm font-semibold cursor-pointer hover:bg-[var(--ghost-bg)]"
-              >
-                <Plus size={16} aria-hidden="true" />
-                Add line
-              </button>
-              <button
-                type="button"
-                onClick={() => setPartsPickerOpen(true)}
-                className="min-h-[44px] px-4 inline-flex items-center gap-2 rounded-md border border-[var(--input-border)] text-text text-sm font-semibold cursor-pointer hover:bg-[var(--ghost-bg)]"
-              >
-                From parts library
-              </button>
-            </div>
+            <LineItemsEditor lines={lineItems} onChange={setLineItems} missingDimRows={missingDimRows} />
           </section>
 
           {/* Assignees */}
@@ -1321,12 +1219,6 @@ export default function OrderEditModal({ jobId, onClose, onSaved, boardJobs = []
           )}
         </div>
       )}
-
-      <PartsPicker
-        isOpen={partsPickerOpen}
-        onClose={() => setPartsPickerOpen(false)}
-        onPick={addPartLine}
-      />
     </Modal>
   );
 }
