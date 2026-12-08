@@ -5,6 +5,39 @@
 const badgeBase =
   "inline-flex items-center px-2 py-0.5 rounded text-xs font-medium whitespace-nowrap";
 
+export type PriorityToneKey = "normal" | "elevated" | "high" | "critical" | "rush";
+
+/** jbr-04: one place for a priority's name and colours — the badge and the Job Board row stripe. */
+export function priorityTone(
+  priority: string | null,
+  priorityLevel: number | null,
+): { key: PriorityToneKey; label: string; badgeCls: string; stripeCls: string } {
+  if (priority === "rush") {
+    return { key: "rush", label: "Rush", badgeCls: "bg-[var(--danger-bg)] text-[var(--danger-text)]", stripeCls: "bg-[var(--danger-bg)]" };
+  }
+  const level = priorityLevel ?? 0;
+  if (level >= 3) {
+    return { key: "critical", label: "Critical", badgeCls: "bg-[var(--danger-bg)] text-[var(--danger-text)]", stripeCls: "bg-[var(--danger-bg)]" };
+  }
+  if (level === 2) {
+    return {
+      key: "high",
+      label: "High",
+      badgeCls: "bg-[var(--warn-bg)] text-[var(--warn-text)] border border-[var(--warn-border)]",
+      stripeCls: "bg-[var(--warn-text)]",
+    };
+  }
+  if (level === 1) {
+    return {
+      key: "elevated",
+      label: "Elevated",
+      badgeCls: "bg-[var(--info-bg)] text-[var(--info-text)] border border-[var(--info-border)]",
+      stripeCls: "bg-[var(--info-text)]",
+    };
+  }
+  return { key: "normal", label: "Normal", badgeCls: "border border-[var(--border)] text-[var(--text-hint)]", stripeCls: "bg-transparent" };
+}
+
 export function PriorityBadge({
   priority,
   priorityLevel,
@@ -12,29 +45,8 @@ export function PriorityBadge({
   priority: string | null;
   priorityLevel: number | null;
 }) {
-  if (priority === "rush") {
-    return <span className={`${badgeBase} bg-[var(--danger-bg)] text-[var(--danger-text)]`}>Rush</span>;
-  }
-
-  const level = priorityLevel ?? 0;
-  if (level >= 3) {
-    return <span className={`${badgeBase} bg-[var(--danger-bg)] text-[var(--danger-text)]`}>Critical</span>;
-  }
-  if (level === 2) {
-    return (
-      <span className={`${badgeBase} bg-[var(--warn-bg)] text-[var(--warn-text)] border border-[var(--warn-border)]`}>
-        High
-      </span>
-    );
-  }
-  if (level === 1) {
-    return (
-      <span className={`${badgeBase} bg-[var(--info-bg)] text-[var(--info-text)] border border-[var(--info-border)]`}>
-        Elevated
-      </span>
-    );
-  }
-  return <span className={`${badgeBase} border border-[var(--border)] text-[var(--text-hint)]`}>Normal</span>;
+  const t = priorityTone(priority, priorityLevel);
+  return <span className={`${badgeBase} ${t.badgeCls}`}>{t.label}</span>;
 }
 
 export const STATUS_VARIANTS: Record<string, { label: string; cls: string }> = {

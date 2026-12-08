@@ -14,9 +14,11 @@ interface StatusChipMenuProps {
   canChangeStatus: boolean;
   readOnly: boolean;
   onSaved: (status: string) => void;
+  /** jbr-04: which edge the menu lines up with (board rows/cards sit at the right edge). */
+  align?: "left" | "right";
 }
 
-export default function StatusChipMenu({ jobId, status, canChangeStatus, readOnly, onSaved }: StatusChipMenuProps) {
+export default function StatusChipMenu({ jobId, status, canChangeStatus, readOnly, onSaved, align = "left" }: StatusChipMenuProps) {
   const { value, saving, error, disabled, lockedReason, changeStatus } = useJobStatus({ jobId, status, canChangeStatus, onSaved });
   const [open, setOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
@@ -67,7 +69,7 @@ export default function StatusChipMenu({ jobId, status, canChangeStatus, readOnl
       {open && !locked && (
         <ul
           aria-label="Change status"
-          className="absolute left-0 top-full z-10 w-48 rounded-lg border border-[var(--card-border)] bg-surface py-1"
+          className={`absolute ${align === "right" ? "right-0" : "left-0"} top-full z-10 w-48 rounded-lg border border-[var(--card-border)] bg-surface py-1`}
           style={{ boxShadow: "var(--shadow-md)" }}
         >
           {statusOptionsFor(status).map((o) => (

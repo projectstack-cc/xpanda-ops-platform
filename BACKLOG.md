@@ -51,8 +51,9 @@ series in the jbr-01 prompt.
 - [x] **jbr-02** — section edits in the panel (Schedule & crew, shipping, instructions; priority chip editable; "More" tools).
 - [x] **jbr-03** — line items edit in the panel (shared `LineItemsEditor`).
 - [ ] **jbr-03 follow-up** — move `OrderEntryForm`'s line editor onto `components/orders/LineItemsEditor.tsx` (jbr-03 left `OrderEntryForm` untouched; it still has its own copy and its own `PartsPicker` mount).
-- [ ] **jbr-04** — rows + phone cards (row redesign; row "Print cut list" button reuses `lib/board/printCutList.ts`).
-  Rows are mouse/touch-only since jbr-01 removed the View button: give the new row a keyboard way to open the panel.
+- [x] **jbr-04** — rows + phone cards (row redesign; row "Print cut list" button reuses `lib/board/printCutList.ts`).
+  Keyboard access closed: each row/card opens the panel from a real, Tab-reachable button.
+- [ ] **Board rows: show shift (1st/2nd) next to crew** — needs `shifts` in `GET /v2/api/board` (jbr-04 left it out; no API change in that prompt).
 - [ ] **jbr-05** — calendar, the Orders `?edit=` link ("Edit order" → "Full edit in Orders →"), cleanup
   (`JobQuickEdit` is then only reachable through `OrderDetailModal`'s unused `quickEdit` prop).
 - [ ] **jbr-01 follow-up — Steve: real print check.** Headless tests stub `print()`. On the floor PC and an iPad,

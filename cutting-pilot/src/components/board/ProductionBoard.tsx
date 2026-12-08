@@ -1,16 +1,19 @@
 "use client";
 // src/components/board/ProductionBoard.tsx
-// P439 — Job Board (/v2/board) consuming GET /v2/api/board. Two affordances per row:
-//   1. Clicking a row — opens OrderPanel (jbr-01): docked beside the list on lg+, full screen below.
-//      Read view plus the instant status, crew and shift edits. It replaced the row drop-down and the
-//      View modal; archived/shipped orders open view-only.
-//   2. Edit button (also the panel's Edit order) — opens OrderEditModal, the full in-place edit modal
-//      (P439). Mirrors the legacy /jobs/ "Edit Job" modal and saves to PUT /v2/api/orders/:id.
+// P439 — Job Board (/v2/board) consuming GET /v2/api/board.
+//   1. Clicking a row (anywhere but its status chip / print button) — opens OrderPanel (jbr-01): docked
+//      beside the list on lg+, full screen below. Archived/shipped orders open view-only.
+//   2. The panel's Edit order — opens OrderEditModal, the full in-place edit modal (P439), saving to
+//      PUT /v2/api/orders/:id. (jbr-04 removed the row's Edit button.)
+// jbr-04 — the day tables became lists (LinkedListGroups): a CSS-grid row on md+ (priority stripe,
+//   customer, ship-to, lines, crew, status chip + print), a card below md. The customer name is a real
+//   button stretched over the row (after:inset-0), so every row is keyboard-reachable; the chip and
+//   print button sit above it (z-10). No click handler on the <li>.
 // board-ui-01: renamed "Job Board" (legacy parity) and rebuilt on the shared dashboard kit to
 // mirror /v2/logistics — title block, StatTile status cards, toolbar (List/Calendar, week
 // selector, search, status filter), and day-grouped tables. Filtering is client-side, list only.
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { RefreshCw } from "lucide-react";
+import { Loader2, Printer, RefreshCw, X } from "lucide-react";
 import PlatformHeader from "@/components/PlatformHeader";
 import DashboardToolbar from "@/components/dashboard/DashboardToolbar";
 import ViewModeToggle from "@/components/dashboard/ViewModeToggle";
@@ -18,7 +21,7 @@ import WeekSelector from "@/components/dashboard/WeekSelector";
 import SearchInput from "@/components/dashboard/SearchInput";
 import FilterSelect from "@/components/dashboard/FilterSelect";
 import DayGroupHeader from "@/components/dashboard/DayGroupHeader";
-import { fmtShortDate, getMondayForOffset, toIsoDate, weekRange } from "@/lib/week";
+import { getMondayForOffset, toIsoDate, weekRange } from "@/lib/week";
 import StatusCards, { type StatusBucket } from "./StatusCards";
 import StatusModal from "./StatusModal";
 import OrderPanel from "./OrderPanel";
@@ -26,13 +29,16 @@ import OrderEditModal from "./OrderEditModal";
 import BolViewerModal from "@/components/logistics/BolViewerModal";
 import CalendarView from "./CalendarView";
 import type { AssignableUser } from "./JobAssigneeChips";
-import LinkedTableGroups from "@/components/linked/LinkedTableGroups";
+import LinkedListGroups from "@/components/linked/LinkedListGroups";
 import StopChip from "@/components/StopChip";
-import { JobStatusBadge, PriorityBadge, STATUS_VARIANTS } from "./badges";
+import { PriorityBadge, STATUS_VARIANTS, priorityTone } from "./badges";
+import StatusChipMenu from "./StatusChipMenu";
 import LinePills from "./LinePills";
 import { PROCESSES, type JobProcess } from "@/lib/processes";
 import { splitDaysLabel } from "@/lib/board/splitDays";
 import { BOARD_ACTIVE_STATUSES } from "@/lib/board/statusOptions";
+import { boardPermissions } from "@/lib/board/permissions";
+import { printCutList } from "@/lib/board/printCutList";
 import { LiveLoadChip, liveTimeLabel } from "@/components/LiveLoadMarker";
 
 export interface BoardJob {
@@ -101,8 +107,19 @@ const BOARD_LINE_OPTIONS = [
   ...PROCESSES.map((p) => ({ value: p.name, label: p.name })),
 ];
 
-const actionBtnClass =
-  "inline-flex items-center gap-1.5 h-9 px-3 rounded-lg border border-[var(--border)] bg-surface text-xs font-semibold text-text hover:bg-[var(--ghost-bg)] cursor-pointer";
+// jbr-04: row grid (md+). The actions cell has a fixed width so every row's columns — and its print
+// button — line up whatever the status chip's width.
+const ROW_GRID =
+  "grid-cols-[6px_minmax(0,2.2fr)_minmax(0,1.1fr)_minmax(0,1.2fr)_minmax(0,1fr)_auto] items-center gap-3";
+const ACTIONS_W = "w-[11.5rem]";
+
+function cityLine(job: BoardJob): string {
+  return job.ship_to_city ? `${job.ship_to_city}${job.ship_to_state ? `, ${job.ship_to_state}` : ""}` : "";
+}
+function loadsLabel(job: BoardJob): string {
+  const n = Math.max(Number(job.load_count) || 1, 1);
+  return `${n} ${n === 1 ? "load" : "loads"}`;
+}
 
 function isOpenStatus(status: string) {
   return status === "not_started" || status === "in_production";
@@ -126,7 +143,11 @@ export default function ProductionBoard({ userName, isAdmin, permissions }: Prod
   const [bolJobId, setBolJobId] = useState<string | null>(null);
   const [view, setView] = useState<"list" | "calendar">("list");
   const [assignableUsers, setAssignableUsers] = useState<AssignableUser[]>([]);
-  const rowRefs = useRef<Record<string, HTMLTableRowElement | null>>({});
+  const rowRefs = useRef<Record<string, HTMLLIElement | null>>({});
+  // jbr-04: row print buttons — busy per job id, one dismissible error line above the list.
+  const [printingIds, setPrintingIds] = useState<Set<string>>(() => new Set());
+  const [printError, setPrintError] = useState<string | null>(null);
+  const { canChangeStatus } = boardPermissions(isAdmin, permissions);
   // jbr-01: on lg+ the board is an app shell (list + docked panel scroll on their own). Anything the
   // layout renders above it in flow (the "Testing as …" strip) is subtracted, so the panel footer stays on screen.
   const rootRef = useRef<HTMLDivElement>(null);
@@ -142,8 +163,8 @@ export default function ProductionBoard({ userName, isAdmin, permissions }: Prod
     return () => window.removeEventListener("resize", measure);
   }, []);
   // jbr-02: the panel derives every edit flag from isAdmin + permissions (lib/board/permissions.ts).
-  // While one of its sections has unsaved changes, leaving it (another row, a calendar order, ✕ / Back,
-  // this order's row Edit) waits for its "Discard unsaved changes?" answer.
+  // While one of its sections has unsaved changes, leaving it (another row, a calendar order, ✕ / Back)
+  // waits for its "Discard unsaved changes?" answer.
   const [panelDirty, setPanelDirty] = useState(false);
   const [leaveAction, setLeaveAction] = useState<(() => void) | null>(null);
 
@@ -253,9 +274,154 @@ export default function ProductionBoard({ userName, isAdmin, permissions }: Prod
     });
   }
 
-  function openEdit(jobId: string) {
-    if (jobId === panelId) requestLeave(() => setEditId(jobId));
-    else setEditId(jobId);
+  async function handlePrint(job: BoardJob) {
+    if (printingIds.has(job.id)) return;
+    setPrintError(null);
+    setPrintingIds((prev) => new Set(prev).add(job.id));
+    try {
+      // Same default as the panel's checkbox: no chunk breakdown.
+      await printCutList(job.id);
+    } catch (e: any) {
+      console.error("Cut list print failed:", e);
+      setPrintError(`Couldn't print the cut list for ${job.customer || "this order"}: ${e?.message || "unknown error"}`);
+    } finally {
+      setPrintingIds((prev) => {
+        const next = new Set(prev);
+        next.delete(job.id);
+        return next;
+      });
+    }
+  }
+
+  // Row status chip saved: refresh the board, and the panel when it shows this order (unless the
+  // panel has unsaved edits — reloading it would drop them).
+  function handleRowStatusSaved(jobId: string) {
+    load();
+    if (jobId === panelId && !panelDirty) setPanelRefresh((n) => n + 1);
+  }
+
+  function renderRow(job: BoardJob) {
+    const tone = priorityTone(job.priority, job.priority_level);
+    const selected = panelId === job.id;
+    const split = splitDaysLabel(job);
+    const city = cityLine(job);
+    const crew = job.assignees.length ? job.assignees.join(", ") : null;
+    const readOnly = isReadOnlyJob(job);
+    const busy = printingIds.has(job.id);
+    const openLabel = `Open order ${job.customer || "Untitled order"}, INV ${job.invoice_number || "none"}`;
+    const openBtn = (cls: string) => (
+      <button
+        type="button"
+        onClick={() => openPanel(job.id)}
+        aria-label={openLabel}
+        className={`jbr-open block w-full min-w-0 truncate text-left text-text cursor-pointer focus-visible:outline-none after:absolute after:inset-0 after:content-[''] ${cls}`}
+      >
+        {job.customer || "—"}
+      </button>
+    );
+    const markers = (
+      <>
+        <StopChip stop={job.trailer_stop} />
+        {job.live_load && <LiveLoadChip loads={partialLiveLoads(job)} time={liveTimeLabel(job.live_times, job.live_loads)} />}
+        {/* board-search-01: archived marker (shipped already reads "Shipped" on the status chip). */}
+        {job.is_archived && (
+          <span className="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium whitespace-nowrap bg-[var(--ghost-bg)] text-[var(--text-muted)] border border-[var(--border)]">
+            Archived
+          </span>
+        )}
+      </>
+    );
+    const chip = (
+      <div className="relative z-10">
+        <StatusChipMenu
+          jobId={job.id}
+          status={job.status}
+          canChangeStatus={canChangeStatus}
+          readOnly={readOnly}
+          align="right"
+          onSaved={() => handleRowStatusSaved(job.id)}
+        />
+      </div>
+    );
+    const priorityText = tone.key !== "normal" && <span className="sr-only">Priority: {tone.label}</span>;
+    return (
+      <li
+        ref={(el) => {
+          rowRefs.current[job.id] = el;
+        }}
+        className={`relative border-b border-[var(--line)] last:border-0 transition-colors hover:bg-[var(--ghost-bg)] has-[.jbr-open:focus-visible]:ring-2 has-[.jbr-open:focus-visible]:ring-inset has-[.jbr-open:focus-visible]:ring-[var(--brand)] has-[[aria-expanded=true]]:z-20 ${
+          highlightedId === job.id || selected ? "bg-[var(--info-bg)]" : ""
+        } ${selected ? "shadow-[inset_3px_0_0_var(--info-text)]" : ""}`}
+      >
+        {/* md+: grid row */}
+        <div className={`hidden md:grid ${ROW_GRID} px-3 py-2`}>
+          <span aria-hidden="true" className={`self-stretch w-1.5 rounded-full ${tone.stripeCls}`} />
+          <div className="min-w-0">
+            {openBtn("text-sm font-semibold")}
+            {priorityText}
+            <div className="flex flex-wrap items-center gap-1 text-xs text-muted">
+              <span>
+                {job.invoice_number ? `INV ${job.invoice_number}` : "No INV"} · {loadsLabel(job)}
+              </span>
+              {markers}
+              {tone.key !== "normal" && <PriorityBadge priority={job.priority} priorityLevel={job.priority_level} />}
+            </div>
+            {split && (
+              <div className="text-xs text-muted truncate" title={split}>
+                {split}
+              </div>
+            )}
+          </div>
+          <div className="min-w-0 truncate text-sm text-muted">{city || "—"}</div>
+          <div className="min-w-0">
+            <LinePills processes={job.processes} />
+          </div>
+          <div className={`min-w-0 truncate text-sm ${crew ? "text-text" : "text-muted"}`} title={crew ?? undefined}>
+            {crew ?? "Unassigned"}
+          </div>
+          <div className={`${ACTIONS_W} flex items-center justify-end gap-2 whitespace-nowrap`}>
+            {chip}
+            <button
+              type="button"
+              onClick={() => void handlePrint(job)}
+              disabled={busy}
+              aria-label={`Print cut list for ${job.customer || "this order"}`}
+              title={`Print cut list for ${job.customer || "this order"}`}
+              className="relative z-10 inline-flex items-center justify-center w-9 h-8 rounded-md border border-[var(--border)] bg-surface text-muted hover:text-text hover:bg-[var(--ghost-bg)] cursor-pointer disabled:cursor-wait disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand)]"
+            >
+              {busy ? (
+                <Loader2 size={15} className="animate-spin motion-reduce:animate-none" aria-hidden="true" />
+              ) : (
+                <Printer size={15} aria-hidden="true" />
+              )}
+            </button>
+          </div>
+        </div>
+
+        {/* below md: card (no print button — phones print from the panel footer) */}
+        <div className="md:hidden pl-4 pr-3 py-2.5">
+          <span aria-hidden="true" className={`absolute left-0 inset-y-0 w-1 ${tone.stripeCls}`} />
+          <div className="flex items-start gap-2">
+            <div className="min-w-0 flex-1 pt-1.5">
+              {openBtn("text-[15px] font-semibold")}
+              {priorityText}
+              <div className="mt-0.5 flex flex-wrap items-center gap-1 text-xs text-muted">
+                <span>
+                  {[job.invoice_number ? `INV ${job.invoice_number}` : "No INV", loadsLabel(job), city].filter(Boolean).join(" · ")}
+                </span>
+                {markers}
+                {tone.key !== "normal" && <PriorityBadge priority={job.priority} priorityLevel={job.priority_level} />}
+              </div>
+            </div>
+            {chip}
+          </div>
+          <div className="mt-1 flex items-center justify-between gap-3">
+            <LinePills processes={job.processes} />
+            <span className={`min-w-0 truncate text-xs ${crew ? "text-text" : "text-muted"}`}>{crew ?? "Unassigned"}</span>
+          </div>
+        </div>
+      </li>
+    );
   }
 
   function closeEdit() {
@@ -474,6 +640,22 @@ export default function ProductionBoard({ userName, isAdmin, permissions }: Prod
         ) : (
           /* Daily Breakdown List View */
           <div className="space-y-6">
+            {printError && (
+              <div
+                role="alert"
+                className="flex items-start justify-between gap-3 rounded-xl border border-[var(--warn-border)] bg-[var(--warn-bg)] px-4 py-2.5 text-sm text-[var(--warn-text)]"
+              >
+                <span>{printError}</span>
+                <button
+                  type="button"
+                  onClick={() => setPrintError(null)}
+                  aria-label="Dismiss print error"
+                  className="-my-1 inline-flex items-center justify-center w-8 h-8 shrink-0 rounded-md cursor-pointer hover:bg-[var(--ghost-bg)]"
+                >
+                  <X size={14} aria-hidden="true" />
+                </button>
+              </div>
+            )}
             {dayGroups.length === 0 ? (
               <div className="rounded-xl border border-[var(--card-border)] bg-surface p-12 text-center">
                 <p className="text-sm font-medium text-text">No jobs found.</p>
@@ -504,95 +686,19 @@ export default function ProductionBoard({ userName, isAdmin, permissions }: Prod
                 <div key={dateKey} className="space-y-2">
                   <DayGroupHeader dateKey={dateKey} count={jobs.length} noun={["job", "jobs"]} />
 
-                  {/* Day Table */}
-                  <div className="overflow-x-auto rounded-xl border border-[var(--card-border)] bg-surface shadow-xs">
-                    <table className="w-full min-w-[900px] table-fixed text-sm">
-                      <thead>
-                        <tr className="border-b border-[var(--line)] bg-[var(--ghost-bg)] text-left text-xs font-semibold text-muted">
-                          <th className="px-3.5 py-2.5 w-[19%]">Customer</th>
-                          <th className="px-3.5 py-2.5 w-[13%]">Ship-to</th>
-                          <th className="px-3.5 py-2.5 w-[10%]">Ship date</th>
-                          <th className="px-3.5 py-2.5 w-[8%]">Priority</th>
-                          <th className="px-3.5 py-2.5 w-[13%]">Assigned</th>
-                          <th className="px-3.5 py-2.5 w-[12%]">Lines</th>
-                          <th className="px-3.5 py-2.5 w-[10%]">Status</th>
-                          {/* Fixed width so the Edit button never wraps. */}
-                          <th className="px-3.5 py-2.5 w-[160px] text-right">Actions</th>
-                        </tr>
-                      </thead>
-                      <LinkedTableGroups
-                        rows={jobs}
-                        colSpan={8}
-                        keyOf={(job) => job.id}
-                        renderRow={(job) => (
-                          <>
-                            <tr
-                              ref={(el) => {
-                                rowRefs.current[job.id] = el;
-                              }}
-                              className={`border-b border-[var(--line)] last:border-0 transition-colors cursor-pointer hover:bg-[var(--ghost-bg)] ${
-                                highlightedId === job.id || panelId === job.id ? "bg-[var(--info-bg)]" : ""
-                              } ${
-                                panelId === job.id ? "[&>td:first-child]:shadow-[inset_3px_0_0_var(--info-text)]" : ""
-                              }`}
-                              onClick={() => openPanel(job.id)}
-                            >
-                              <td className="px-3 py-[8.8px] align-top">
-                                <div className="font-medium text-text truncate">{job.customer || "—"}</div>
-                                <div className="flex items-center gap-1 text-xs text-muted">
-                                  {job.invoice_number ? `INV# ${job.invoice_number}` : "No INV#"}
-                                  <StopChip stop={job.trailer_stop} className="ml-1" />
-                                  {job.live_load && <LiveLoadChip loads={partialLiveLoads(job)} time={liveTimeLabel(job.live_times, job.live_loads)} className="ml-1" />}
-                                </div>
-                              </td>
-                              <td className="px-3 py-[8.8px] align-top text-muted">
-                                {job.ship_to_city ? `${job.ship_to_city}${job.ship_to_state ? `, ${job.ship_to_state}` : ""}` : "—"}
-                              </td>
-                              <td className="px-3 py-[8.8px] align-top text-muted tabular-nums">
-                                {fmtShortDate(job.ship_date)}
-                                {(() => {
-                                  const split = splitDaysLabel(job);
-                                  return split ? (
-                                    <div className="text-xs text-muted mt-0.5" title={split}>
-                                      {split}
-                                    </div>
-                                  ) : null;
-                                })()}
-                              </td>
-                              <td className="px-3 py-[8.8px] align-top">
-                                <PriorityBadge priority={job.priority} priorityLevel={job.priority_level} />
-                              </td>
-                              <td className="px-3 py-[8.8px] align-top text-muted">
-                                {job.assignees.length ? job.assignees.join(", ") : "Unassigned"}
-                              </td>
-                              <td className="px-3 py-[8.8px] align-top">
-                                <LinePills processes={job.processes} />
-                              </td>
-                              <td className="px-3 py-[8.8px] align-top">
-                                <div className="flex flex-wrap items-center gap-1">
-                                  <JobStatusBadge status={job.status} />
-                                  {/* board-search-01: archived marker (shipped already reads "Shipped" in the status badge). */}
-                                  {job.is_archived && (
-                                    <span className="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium whitespace-nowrap bg-[var(--ghost-bg)] text-[var(--text-muted)] border border-[var(--border)]">
-                                      Archived
-                                    </span>
-                                  )}
-                                </div>
-                              </td>
-                              <td className="px-3 py-[8.8px] align-top text-right" onClick={(e) => e.stopPropagation()}>
-                                <div className="inline-flex items-center gap-2 justify-end">
-                                  {!isReadOnlyJob(job) && (
-                                    <button type="button" onClick={() => openEdit(job.id)} className={actionBtnClass}>
-                                      Edit
-                                    </button>
-                                  )}
-                                </div>
-                              </td>
-                            </tr>
-                          </>
-                        )}
-                      />
-                    </table>
+                  {/* jbr-04: day list (no overflow clipping, so the status menu can open past the edge). */}
+                  <div className="rounded-xl border border-[var(--card-border)] bg-surface shadow-xs [&>*+*]:border-t [&>*+*]:border-t-[var(--line)]">
+                    <div
+                      className={`sr-only md:not-sr-only md:grid ${ROW_GRID} px-3 py-2 border-x-2 border-x-transparent bg-[var(--ghost-bg)] rounded-t-xl text-left text-xs font-semibold text-muted`}
+                    >
+                      <span />
+                      <span>Customer</span>
+                      <span>Ship-to</span>
+                      <span>Lines</span>
+                      <span>Crew</span>
+                      <span className={ACTIONS_W} />
+                    </div>
+                    <LinkedListGroups rows={jobs} keyOf={(job) => job.id} renderRow={renderRow} />
                   </div>
                 </div>
               ))
