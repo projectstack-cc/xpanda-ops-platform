@@ -3,7 +3,7 @@
 // Run with: npx tsx src/lib/nav.selfcheck.ts   (from cutting-pilot/). Exits 1 on any failure.
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { ADMIN_ITEM, NAV_GROUPS, activeGroup, activeHref, visibleGroups } from "./nav";
+import { ADMIN_ITEM, NAV_GROUPS, NAV_ICONS, activeGroup, activeHref, visibleGroups } from "./nav";
 
 const results: { name: string; pass: boolean; detail?: string }[] = [];
 function check(name: string, pass: boolean, detail?: string) {
@@ -106,6 +106,13 @@ for (const item of [...allItems, ADMIN_ITEM]) {
 // --- every href unique ---
 const hrefs = [...allItems, ADMIN_ITEM].map((i) => i.href);
 eq("hrefs unique", new Set(hrefs).size, hrefs.length);
+
+// --- home-01: every item (and the Admin gear) has an icon from NAV_ICONS (the home tiles render it) ---
+for (const item of [...allItems, ADMIN_ITEM]) {
+  check(`icon for ${item.href}`, typeof item.icon === "string" && (NAV_ICONS as readonly string[]).includes(item.icon), `icon ${JSON.stringify(item.icon)}`);
+}
+// The home itself (/v2) is not a nav item: no group lights up there.
+eq("activeHref(/v2)", activeHref("/v2"), null);
 
 const failed = results.filter((r) => !r.pass);
 for (const r of results) console.log(`${r.pass ? "PASS" : "FAIL"}  ${r.name}${r.pass ? "" : `  — ${r.detail}`}`);

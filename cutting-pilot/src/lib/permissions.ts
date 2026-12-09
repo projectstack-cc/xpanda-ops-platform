@@ -36,6 +36,8 @@ export const PERMISSION_LABELS: Record<string, { group: string; label: string }>
   "schedule":                       { group: "Schedule",      label: "Schedule Board (TV)" },
   "schedule.desk":                  { group: "Schedule",      label: "Schedule Board (Desk) + order details" },
   "tasks.manage":                   { group: "Schedule",      label: "Daily Tasks — Assign tasks, repeatable list, crews (manager)" },
+  // home-01: decides which /v2 home a user gets (view only; edit means nothing). No role holds it by default.
+  "home.manager":                   { group: "Home",          label: "Manager home: live shipments, cutting and needs-attention panels" },
   "admin":                          { group: "Admin",         label: "Administration" },
 };
 

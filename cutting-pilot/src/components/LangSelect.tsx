@@ -12,17 +12,21 @@ const LANG_NAMES: Record<Lang, string> = {
   ht: "Kreyòl",
 };
 
+/** Store + broadcast a language choice (home-01: shared with the home's EN/ES/HT switch — same store). */
+export function chooseLang(v: Lang) {
+  try {
+    localStorage.setItem(LANG_STORAGE_KEY, v);
+  } catch {
+    // best-effort; LangProvider still updates for this tab via the dispatched event below
+  }
+  document.dispatchEvent(new CustomEvent("xpanda:langchange", { detail: { lang: v } }));
+}
+
 export default function LangSelect() {
   const { lang } = useLang();
 
   function onChange(e: React.ChangeEvent<HTMLSelectElement>) {
-    const v = e.target.value as Lang;
-    try {
-      localStorage.setItem(LANG_STORAGE_KEY, v);
-    } catch {
-      // best-effort; LangProvider still updates for this tab via the dispatched event below
-    }
-    document.dispatchEvent(new CustomEvent("xpanda:langchange", { detail: { lang: v } }));
+    chooseLang(e.target.value as Lang);
   }
 
   return (

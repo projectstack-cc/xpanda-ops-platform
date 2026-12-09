@@ -2,75 +2,13 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<title>xPanda Manufacturing Dashboard</title>
+<title>xPanda Manufacturing</title>
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<link rel="manifest" href="/manifest.json">
-<meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-status-bar-style" content="default">
-<meta name="mobile-web-app-capable" content="yes">
-<link rel="icon" href="/assets/img/favicon.png" sizes="any">
-<link rel="apple-touch-icon" href="/assets/img/favicon.png">
-<link rel="stylesheet" href="/manufacturing/manufacturing-shared.css">
+<!-- home-01: the Manufacturing tile page is retired — its tools are on the /v2 home and the nav's Tools group (original in git history, f785546). -->
+<script>location.replace('/v2/' + location.search);</script>
+<meta http-equiv="refresh" content="0; url=/v2/">
 </head>
 <body>
-<script src="/manufacturing/manufacturing-header.js"></script>
-
-<div class="mfg-wrap">
-  <div class="mfg-section-intro">
-    <h1 class="mfg-section-title" data-i18n="manufacturing.sectionTitle">Manufacturing Tools</h1>
-    <p class="mfg-section-subtitle" data-i18n="manufacturing.sectionSubtitle">Select a tool to begin</p>
-  </div>
-
-  <a class="mfg-tile" href="/v2/blocks/calculator">
-    <h2 data-i18n="manufacturing.blockCalcTitle">Block Calculator</h2>
-    <p data-i18n="manufacturing.blockCalcDesc">Calculate parts per block, generate cut lists, and visualize cut layouts</p>
-  </a>
-
-  <a class="mfg-tile" href="/v2/blocks">
-    <h2 data-i18n="manufacturing.taperCalcTitle">Taper Block Calculator</h2>
-    <p data-i18n="manufacturing.taperCalcDesc">PO taper nesting + cut sheets</p>
-  </a>
-
-  <a class="mfg-tile mfg-cutting-link" href="/v2/cutting">
-    <h2 data-i18n="manufacturing.mainLineTitle">Main Line / Blue Line</h2>
-    <p data-i18n="manufacturing.mainLineDesc">Live cutting status for the Main Line and Blue Line — start, hand off, and complete lines</p>
-  </a>
-
-  <a class="mfg-tile mfg-cutting-link" href="/v2/cutting/crosscutter">
-    <h2 data-i18n="manufacturing.crossCutterTitle">Cross Cutter / Hole Cutter</h2>
-    <p data-i18n="manufacturing.crossCutterDesc">Chunk task assignments — Cross Cutter queue and Hole Cutter slots (8-hole / 10-hole)</p>
-  </a>
-</div>
-
-<script>
-function getUser() {
-  return new Promise(resolve => {
-    if (window.__xpandaUser !== undefined) return resolve(window.__xpandaUser);
-    let attempts = 0;
-    const check = setInterval(() => {
-      if (window.__xpandaUser !== undefined || ++attempts > 20) {
-        clearInterval(check);
-        resolve(window.__xpandaUser || null);
-      }
-    }, 50);
-  });
-}
-
-async function gateMfgNav() {
-  try {
-    const user = await getUser();
-    if (!user || user.isAdministrator) return;
-    const perms = user.permissions || {};
-    if (!perms['manufacturing.calculators']?.view) {
-      // blk-03: exact v2 path, so the Taper tile (/v2/blocks) is never caught.
-      document.querySelectorAll('a[href*="/v2/blocks/calculator"]').forEach(el => el.style.display = 'none');
-    }
-    if (!perms['manufacturing.cutting']?.view) {
-      document.querySelectorAll('.mfg-cutting-link').forEach(el => el.style.display = 'none');
-    }
-  } catch {}
-}
-gateMfgNav();
-</script>
+<p>Manufacturing tools have moved. <a href="/v2/">Open the platform home</a>.</p>
 </body>
 </html>

@@ -41,6 +41,12 @@ function DesktopNavGroup({
   const openTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const closeTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const focusFirstOnOpen = useRef<"first" | null>(null);
+  // home-01: a click "pins" the open menu — moving the mouse away no longer closes it; the next click does.
+  // Hover-opened menus start unpinned, so the first click on the button pins instead of closing.
+  const pinned = useRef(false);
+  useEffect(() => {
+    if (!open) pinned.current = false;
+  }, [open]);
 
   const clearTimers = () => {
     if (openTimer.current) clearTimeout(openTimer.current);
@@ -88,12 +94,13 @@ function DesktopNavGroup({
         if (e.pointerType !== "mouse") return;
         if (closeTimer.current) { clearTimeout(closeTimer.current); closeTimer.current = null; }
         if (!open && !openTimer.current) {
-          openTimer.current = setTimeout(() => { openTimer.current = null; onOpen(); }, MENU_HOVER_OPEN_MS);
+          openTimer.current = setTimeout(() => { openTimer.current = null; pinned.current = false; onOpen(); }, MENU_HOVER_OPEN_MS);
         }
       }}
       onPointerLeave={(e) => {
         if (e.pointerType !== "mouse") return;
         if (openTimer.current) { clearTimeout(openTimer.current); openTimer.current = null; }
+        if (pinned.current) return; // home-01: a clicked (pinned) menu stays open
         if (open && !closeTimer.current) {
           closeTimer.current = setTimeout(() => { closeTimer.current = null; onClose(); }, MENU_HOVER_CLOSE_MS);
         }
@@ -110,7 +117,13 @@ function DesktopNavGroup({
         aria-haspopup="menu"
         aria-expanded={open}
         aria-controls={menuId}
-        onClick={() => { clearTimers(); onToggle(); }}
+        onClick={() => {
+          clearTimers();
+          // home-01: open + not pinned (hover-opened) → pin it; otherwise toggle. A click that opens it pins it too.
+          if (open && !pinned.current) { pinned.current = true; return; }
+          if (!open) pinned.current = true;
+          onToggle();
+        }}
         onKeyDown={(e) => {
           if (e.key === "Enter" || e.key === " " || e.key === "ArrowDown") {
             e.preventDefault();
@@ -202,7 +215,8 @@ interface PlatformHeaderProps {
    * Schedule board ONLY — every other caller omits this and keeps the normal in-flow nav.
    */
   autoHide?: boolean;
-  /** Where the logo links. Defaults to "/" (platform home). Carrier view passes "/v2/carrier". */
+  /** Where the logo links. Defaults to "/v2/" (the platform home, home-01; trailing slash because the worker route
+   * is /v2/* — a bare /v2 is served by Pages). Carrier view passes "/v2/carrier". */
   homeHref?: string;
 }
 
@@ -213,7 +227,7 @@ export default function PlatformHeader({
   permissions,
   currentPath = "/v2/cutting",
   autoHide = false,
-  homeHref = "/",
+  homeHref = "/v2/",
 }: PlatformHeaderProps) {
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [revealed, setRevealed] = useState(!autoHide);

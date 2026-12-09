@@ -149,16 +149,32 @@ Scope doc: `claude/change-warnings-scope.md` (Claude project). Sticky banners, n
 - [ ] **Native-speaker review pass on the Safety i18n catalog** (es/ht) — the SDS/training strings are machine-translated; given liability exposure on a safety portal this should get verified by a native speaker before being treated as authoritative. Non-blocking.
 - [ ] **Dark mode Bucket A — remaining passes** — P184 audit identified Bucket A hits in Safety (0% token adoption — highest priority), `logistics/load-builder.html` (local token system, separate batch), and `track/index.html` (standalone, no tokens.css). P186 covered all other modules. These three remain for dedicated prompts.
 
-### Shell, auth & worker · LAST
+### Shell phase (home → account/legal/track → bell/push/PWA → API port → auth → stubs & hosting) · IN PROGRESS
 
-- [ ] Port home (`index.html`), `account/password.html`, public `track/index.html` (needs a public-route
-  exemption), `legal/`, `sw.js`/`manifest.json`.
-- [ ] Port login + cookie issuance into v2. This retires the auth bridge's "read, not handshake" constraint (§9a #3).
-- [ ] Port the remaining legacy `/api/*` routes v2 still calls (`/api/jobs*`, `/api/auth*`, `/api/parts`,
+Scope: Claude project `claude/home-nav-scope.md` + `claude/shell-phase-inventory.md`. home-01 is the first shell-phase prompt.
+
+- [x] **home-01 — the platform home at `/v2`** (floor home + manager shell, `home.manager` key, `GET /v2/api/home/me`,
+  `/` and `/manufacturing/` → `/v2` stubs, nav click-pin). Shipped items in CHANGELOG → Admin / Platform.
+- [ ] **home-02 — manager home live panels** (KPI row, today's shipments, needs attention, cutting) via
+  `GET /v2/api/home/manager`, rendered into `#home-manager-panels`. Then the Orchestrator grants `home.manager` to
+  Management (Steve's OK); until then managers get the floor home.
+- [ ] **Account, legal, track** — port `account/password.html`, `legal/`, and the public `track/index.html` (needs a
+  public-route exemption in `middleware.ts`).
+- [ ] **Bell / push / PWA** — `sw.js`, `manifest.json` (its `start_url` is still `/`, which now hops through the stub to
+  `/v2`), and `shared/notif-bell.js` (v2 loads it via `NotificationBell`) move to v2.
+- [ ] **API port** — the remaining legacy `/api/*` routes v2 still calls (`/api/jobs*`, `/api/auth*`, `/api/parts`,
   `/api/loading-assignments*`, `/api/load-builder-skus`, `/api/combos`, `/api/address`, `/api/assignable-users`,
-  `/api/public`), then retire `_worker.js` and the Pages project.
-- [ ] **`/manufacturing/` tile page** — its tiles move to the home page Tools tile in the shell phase (nav-01 took
-  the Manufacturing link out of the v2 nav; both calculators are under Tools).
+  `/api/public`).
+- [ ] **Auth** — port login + cookie issuance into v2. This retires the auth bridge's "read, not handshake" constraint (§9a #3).
+- [ ] **home-01 follow-up — "My day" with only the notes callout leaves a blank left half** (the usual manager case:
+  unread notes, no tasks). Let the callout fill the card when there are no tasks and no safety block.
+- [ ] **home-01 follow-up — INV links in "My day" need `jobs` view.** Without it they render as plain text (the board
+  would bounce to access-denied). Flip in `HomePage.tsx` (`canJobs`) if Steve wants links for everyone.
+- [ ] **home-01 follow-up — exact `www.xpandaops.com/v2` worker route.** The v2 route is `/v2/*`, so a bare `/v2`
+  is served by Pages (fallback → root stub → `/v2/`, one extra hop). Adding an exact `/v2` route in
+  `cutting-pilot/wrangler.toml` removes the hop; it's a prod routing change, so ship and check it on its own.
+- [ ] **Stubs & hosting** — retire the legacy redirect stubs (`/`, `/manufacturing/`, `/jobs/`, `/logistics/`, `/qc/`,
+  `/reports/`, `/production/`…), then `_worker.js` and the Pages project.
 
 ---
 
@@ -359,6 +375,8 @@ Scope doc: `claude/change-warnings-scope.md` (Claude project). Sticky banners, n
 > Classic board (`jobs/` is a redirect stub). Reuses `jobs` +
 > `job_line_items`; no new schema.
 
+- [ ] **Orders desk: `?new=1` opens the new-order slide-over** (home-01). The manager home's "+ New order" quick action
+  links `/v2/orders` today because the desk has no such param; point it at `/v2/orders?new=1` once it exists.
 - [ ] **Delete the `/v2/orders/desk` redirect** (`cutting-pilot/src/app/orders/desk/page.tsx`) after ~30 days of no hits. The desk has been `/v2/orders` since ord-dash-04 (2026-12-04).
 - [ ] **OrderEntryForm standalone mode** (PlatformHeader / min-h-screen / no Done) is unused since ord-dash-04; remove it in a cleanup prompt once the desk has been live a couple of weeks.
 - [ ] **To enter queue reads only this + next week's tabs** (sync scope, unchanged by Steve's choice 2026-12-01). Revisit if orders start landing on later tabs.
@@ -653,6 +671,8 @@ schedule badge):**
 
 - [x] **nav-01 — grouped top nav (dropdowns) in `PlatformHeader`.** Five groups (Orders · Logistics · Floor ·
   Tools · Quality) + an Admin gear; the `/manufacturing/` link left the nav. Shipped items in CHANGELOG → Admin / Platform.
+  home-01: a click on a hover-opened group menu now pins it (moving the mouse away no longer closes it; a second click
+  does). Keyboard and touch unchanged.
 - [ ] **Nav badges (e.g. BOL email queue count)** — needs a cheap count endpoint; not in nav-01.
 - [ ] **nav-01 follow-up — real-name check at 768.** The user name is hidden between `md` and `lg` so the row fits
   at 768 whatever the name's length; Steve to confirm on a floor tablet that nothing else needs it there.

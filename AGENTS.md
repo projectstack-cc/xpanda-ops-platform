@@ -31,7 +31,9 @@ The xPanda Operations Platform is an ERP-lite system for foam manufacturing oper
 
 **Migration status.** Strangler pattern: modules are ported one at a time, built unlinked, tested, then cut over (links repointed, legacy pages archived and replaced by redirect stubs). The end state is full retirement of the legacy worker and the Pages project.
 - **Cut over to v2:** Logistics dashboard and Load Builder (`/v2/logistics`, `/v2/logistics/load-builder`, lbr-11), Dock Loading (`/v2/logistics/loading`), BOL Email Queue (`/v2/logistics/bol-email`), Production Log (`/v2/production`), Admin (`/v2/admin`), Reports (`/v2/reports`, rpt-05), Job Board (`/v2/board`, Classic retired jb-09).
-- **Still legacy:** the Manufacturing calculators, Safety, and the shell (home `index.html`, `login.html`, `track/`, `legal/`, `account/`).
+- **Platform home is v2** at `/v2/` (home-01): floor home for everyone, manager home for `home.manager`. Legacy `/` (`index.html`) and `/manufacturing/` are redirect stubs to `/v2/`.
+- **Link the home as `/v2/` (trailing slash), never a bare `/v2`.** The worker route is `www.xpandaops.com/v2/*`, which does not match `/v2`: a bare `/v2` falls through to Pages, whose fallback serves the root `index.html` stub (one extra hop to `/v2/`). Next serves `/v2/` at 200 with no redirect.
+- **Still legacy:** the rest of the shell (`login.html`, `track/`, `legal/`, `account/`, `sw.js` / `manifest.json`).
 
 ---
 
@@ -89,6 +91,7 @@ The xPanda Operations Platform is an ERP-lite system for foam manufacturing oper
 - **Two gates:**
   - **Legacy:** `PATH_PERMISSION_MAP` / `API_PERMISSION_MAP` in `_worker.js/lib/core.js`. An unmapped legacy API **mutation** is denied by default (QC Cleanup-11; explicit allowlist in `core.js`); an unmapped GET is allowed after login.
   - **v2:** `PERMISSION_MAP` in `cutting-pilot/src/middleware.ts`. The first matching prefix wins, and a mapped prefix may list several keys (any one grants). **An unmapped v2 path is gated only by login**, so every new v2 route needs a `PERMISSION_MAP` row.
+- **`home.manager`** (home-01) decides which `/v2` home a user gets (view only; Administrators always get the manager home). `/v2` and `/v2/api/home/me` are deliberately unmapped (signed-in only): never add a `/v2` `PERMISSION_MAP` prefix, every v2 route starts with it. `/v2/api/home/me` checks `safety` / `notes` view itself.
 - **Fine-grained checks inside handlers** read headers set by the gate: `X-User-Is-Admin`, `X-User-Permissions` (JSON), `X-User-Is-Real-Admin` and `X-User-Simulating-Role` (v2), and the `X-User-Can-*` booleans. Examples: `jobs.manage`, and admin-07's `jobs.create` / `jobs.status` / `jobs.archive` (enforced only when the request actually changes the value).
 - Frontend hides inaccessible cards/links based on the permissions in `/api/auth/me` (legacy) or the session props (v2).
 
@@ -121,7 +124,7 @@ The xPanda Operations Platform is an ERP-lite system for foam manufacturing oper
 | **Safety** | `/safety/` | legacy | SDS browser, i18n safety content, training | `safety/` |
 | **Reports** | `/v2/reports` (Cutting · Incidents · Scrap; every legacy `/reports/` page is a redirect stub, originals in `reports/_archived/`) | v2 (cut over rpt-05) | Read-only analytics dashboards | `cutting-pilot/src/app/reports/`, `cutting-pilot/src/lib/reports/`, `cutting-pilot/src/app/api/reports/` |
 | **Admin** | `/v2/admin` (tabs Users · Roles · Parts · Activity) | v2 (legacy stubs deleted admin-11; originals in `admin/_archived/`, reference only) | Users, roles & permissions, test-as-role, parts library, audit trail | `cutting-pilot/src/app/admin/`, `cutting-pilot/src/components/admin/`, `cutting-pilot/src/components/parts/PartsLibrary.tsx` (shared with Load Builder), `cutting-pilot/src/lib/permissions.ts` |
-| **Shell** | `/` (home), `/login`, `/track/`, `/legal/`, `/account/` | legacy | Home cards, login, public tracking, legal pages, password change | `index.html`, `login.html`, `track/`, `legal/`, `account/` |
+| **Shell** | `/v2` (home); `/login`, `/track/`, `/legal/`, `/account/` | home v2 (home-01; `/` and `/manufacturing/` are stubs → `/v2`); rest legacy | Platform home (floor tiles from `lib/nav.ts` + "My day"; manager home on `home.manager`), login, public tracking, legal pages, password change | `cutting-pilot/src/app/page.tsx`, `cutting-pilot/src/app/HomePage.tsx`, `cutting-pilot/src/app/api/home/me/`, `login.html`, `track/`, `legal/`, `account/` |
 
 **Shared infrastructure:**
 - `logistics/bol-shared.js` — single source of truth for legacy BOL PDF coordinates and rendering. `track/` and v2 `bolShared.ts` (parity) depend on it. **NEVER duplicate COORDS.** While legacy and v2 coexist, BOL rendering changes are mirrored in `cutting-pilot/src/lib/bolShared.ts` (§6 bilateral BOL parity).
