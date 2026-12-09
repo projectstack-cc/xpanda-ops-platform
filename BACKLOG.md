@@ -80,6 +80,15 @@ Scope doc: `claude/change-warnings-scope.md` (Claude project). Sticky banners, n
 - [ ] **chg-01 follow-up — `logistics.bol`-only ack.** Middleware gates `/v2/api/change-alerts` on `jobs` / `logistics.dashboard`,
   so a role with `logistics.bol` edit but no `logistics.dashboard` edit can't "Reprinted & verified". Add `logistics.bol` to the
   pattern's keys if such a role exists (GET is re-checked in the handler, so widening is safe).
+- [ ] **chg-01 open question — BOL-content writers with no alert hook (rule 3 names only the orders / shipments /
+  legacy jobs PUTs + the two schedule syncs).** Not hooked, so "Reprinted & verified" (chg-03) doesn't cover them yet:
+  per-load carriers `PUT /v2/api/orders/:id/load-carriers`, manual delivery times `PUT /v2/api/orders/:id/load-times`,
+  per-load ship day on `PUT /v2/api/loading-assignments`, the board quick-edit `ship_date` (`PUT /v2/api/board/:id`), and
+  direct BOL edits (`PUT /v2/api/bols/:id`, which are the reprint itself). Ask Steve which should raise a `bol` alert.
+- [ ] **chg-01 note — Classic resave truncates fractional qty.** `jobs/index.html` `collectLineItems()` sends
+  `parseInt(qty)`, so a Classic save of an order with a stored qty like 12.5 really stores 12 and records a truthful
+  `Qty 12.5 → 12` alert (and drops lines with neither part # nor description, a real delete → `−1 line`). v2 clients pass
+  stored values through unchanged. Goes away with Classic's retirement.
 
 ### Logistics dashboard — legacy `logistics/index.html` (Classic) → `/v2/logistics` · LEGACY RETIRED (lbr-11)
 
