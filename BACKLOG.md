@@ -56,6 +56,18 @@ Series from the approved canvas ("v2 Home + Nav redesign" → Job Board page, 20
   tap **Print cut list** in the panel: the dialog must show the cut list, and printing must still work if the
   dialog stays open past ~1 s (the hidden frame is removed 1 s after `afterprint`, or 60 s at the latest).
 
+### Logistics cleanup (lgx-c)
+
+Decided 2026-12-08: the Logistics dashboard (`/v2/logistics`) gets the Job Board's jbr treatment as a cleanup,
+not a workflow change (Kevin likes the board as it is). `ShipmentEditModal` stays as the full edit; the
+shipment side panel matches the Job Board's panel and keeps the minimap. Scope doc
+(`claude/logistics-cleanup-scope.md`) lives in the Claude project, not this repo.
+
+- [x] **lgx-c-01** — extract the side-panel shell from `OrderPanel` into `components/panel/` (no visible change).
+- [ ] **lgx-c-02** — the shipment panel (read view) on `SidePanel`, replacing the row drop-down; keeps the minimap.
+- [ ] **lgx-c-03** — rows become a list, plus phone cards.
+- [ ] **lgx-c-04** — phone calendar and cleanup.
+
 ### Logistics dashboard — legacy `logistics/index.html` (Classic) → `/v2/logistics` · LEGACY RETIRED (lbr-11)
 
 - [ ] **v2-wide `--danger-text` foreground sweep (found in lgx-boldel-01).** `--danger-text` is #fff (text ON red), but ~30 v2 lines use `text-[var(--danger-text)]` as a red foreground on light surfaces (EditorGuards, PartsLibraryPanel, ShipmentEditModal, LoadPickerModal, ProductionBoard, CarrierChargeModal, TrailerDiagram, NoteRow, CustomizeEditor, …), so those errors/icons render invisible. Classify each use (on-red-bg = keep; foreground = swap to `--danger-bg`), or add a dedicated `--danger-fg` token and sweep.

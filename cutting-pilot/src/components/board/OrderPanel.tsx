@@ -16,11 +16,33 @@
 //   section is dirty, leaving (✕ / Back, another row, a calendar order, Full edit in Orders) asks first.
 // jbr-05 — the footer's "Full edit in Orders →" replaces the board's Edit order modal: it goes to
 //   /v2/orders?edit=<id>&from=board, and the desk returns to /v2/board?job=<id> when its edit closes.
+// lgx-c-01 — the container (aside, phone top bar, heading row with ✕, scroll body, sticky footer), the
+//   leave-guard bar, and the shared Section/Field/skeleton/class parts moved to components/panel/
+//   (SidePanel, LeaveGuardBar, parts) so the Logistics shipment panel reuses them. DOM unchanged.
 // OrderDetailModal stays for the schedule desk and the Orders desk.
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
-import { ArrowRight, ChevronDown, ChevronLeft, ChevronRight, FileText, Printer, Tag, X } from "lucide-react";
+import { ArrowRight, ChevronDown, ChevronRight, FileText, Printer, Tag } from "lucide-react";
 import PackingSlipViewer from "@/components/PackingSlipViewer";
+import SidePanel from "@/components/panel/SidePanel";
+import LeaveGuardBar from "@/components/panel/LeaveGuardBar";
+import {
+  AutoTextarea,
+  BodySkeleton,
+  Field,
+  FormField,
+  HeadingSkeleton,
+  Section,
+  docBtn,
+  docTile,
+  focusRing,
+  footerBtn,
+  ghostBtn,
+  inputClass,
+  labelClass,
+  linkBtn,
+  primaryBtn,
+} from "@/components/panel/parts";
 import { LiveLoadChip } from "@/components/LiveLoadMarker";
 import CarrierSelect from "@/components/orders/CarrierSelect";
 import LineItemsEditor from "@/components/orders/LineItemsEditor";
@@ -232,27 +254,6 @@ function draftFor(section: SectionKey, job: PanelJob, items: PanelLineItem[]): D
 
 const LINE_PREVIEW = 6;
 const fieldId = (key: string) => `jbr-f-${key}`;
-
-const focusRing = "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand)]";
-// Form classes copied from OrderEditModal (not imported across); 48px on phones.
-const inputClass =
-  "w-full min-h-[48px] lg:min-h-[44px] rounded-md border border-[var(--input-border)] bg-[var(--input-bg)] text-text text-sm px-3 py-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand)]";
-const labelClass = "block text-xs font-semibold text-muted mb-1";
-// A document tile sits in the wrap row while collapsed and takes the full row once its viewer opens.
-const docTile =
-  "min-w-0 rounded-md border border-[var(--card-border)] px-3 has-[[aria-expanded=true]]:basis-full has-[[aria-expanded=true]]:pb-3";
-const docBtn =
-  "inline-flex items-center gap-1.5 min-h-[46px] px-3 rounded-md border border-[var(--card-border)] text-sm font-semibold text-[var(--link)] cursor-pointer hover:bg-[var(--ghost-bg)] " +
-  focusRing;
-const footerBtn =
-  "flex-1 inline-flex items-center justify-center gap-2 min-h-[48px] lg:min-h-[44px] px-4 rounded-md text-sm font-semibold cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed " +
-  focusRing;
-const formBtn =
-  "inline-flex items-center justify-center min-h-[48px] lg:min-h-[44px] px-4 rounded-md text-sm font-semibold cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed " +
-  focusRing;
-const primaryBtn = `${formBtn} bg-[var(--primary-bg)] text-[var(--primary-text)] hover:opacity-90`;
-const ghostBtn = `${formBtn} border border-[var(--input-border)] text-text hover:bg-[var(--ghost-bg)]`;
-const linkBtn = `inline-flex items-center min-h-[44px] px-2 text-sm font-semibold text-[var(--link)] cursor-pointer hover:underline ${focusRing}`;
 
 export default function OrderPanel(props: OrderPanelProps) {
   if (!props.jobId) return null;
@@ -686,377 +687,340 @@ function PanelBody({
 
   return (
     <>
-      <aside
-        aria-label="Order details"
-        className="fixed inset-0 z-[45] flex flex-col bg-surface text-text lg:static lg:z-auto lg:w-[440px] lg:shrink-0 lg:border-l lg:border-[var(--line)] lg:[box-shadow:var(--shadow-md)]"
-      >
-        {/* Phone/tablet top bar */}
-        <div className="lg:hidden shrink-0 flex items-center gap-1 px-2 min-h-[48px] border-b border-[var(--line)]">
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Back to Job Board"
-            className={`inline-flex items-center justify-center w-11 h-11 rounded-lg text-text cursor-pointer ${focusRing}`}
-          >
-            <ChevronLeft size={22} aria-hidden="true" />
-          </button>
-          <span className="text-sm font-semibold">Job Board</span>
-        </div>
-
-        {(leavePending || leaveNext) && (
-          <div
-            role="alert"
-            className="shrink-0 flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-[var(--warn-border)] bg-[var(--warn-bg)] px-5 py-2 text-sm font-semibold text-[var(--warn-text)]"
-          >
-            <span className="flex-1 min-w-[10rem]">Discard unsaved changes?</span>
-            <button type="button" onClick={discardAndLeave} className={`${linkBtn} text-[var(--warn-text)] underline`}>
-              Discard
-            </button>
-            <button type="button" onClick={keepEditing} className={`${linkBtn} text-[var(--warn-text)] underline`}>
-              Keep editing
-            </button>
-          </div>
-        )}
-
-        <div className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden overscroll-contain">
-          <div className="flex items-start gap-2 px-5 pt-4 pb-2">
-            <div className="flex-1 min-w-0">{job ? <PanelHeading job={job} /> : !data && <HeadingSkeleton />}</div>
-            <button
-              type="button"
-              onClick={onClose}
-              aria-label="Close order panel"
-              className={`hidden lg:inline-flex shrink-0 items-center justify-center w-11 h-11 -mr-2 -mt-2 rounded-lg text-muted hover:text-text cursor-pointer ${focusRing}`}
-            >
-              <X size={18} aria-hidden="true" />
-            </button>
-          </div>
-
-          {!data && <BodySkeleton />}
-
-          {data && !job && (
-            <div role="alert" className="mx-5 flex items-center justify-between gap-3 text-sm text-[var(--warn-text)]">
-              <span>{data.error || "Couldn't load this order."}</span>
-              <button
-                type="button"
-                onClick={() => setAttempt((n) => n + 1)}
-                className={`min-h-[44px] px-2 font-semibold underline cursor-pointer ${focusRing}`}
-              >
-                Retry
-              </button>
-            </div>
-          )}
-
-          {job && (
+      <SidePanel
+        ariaLabel="Order details"
+        backLabel="Job Board"
+        closeLabel="Close order panel"
+        onClose={onClose}
+        banner={(leavePending || leaveNext) && <LeaveGuardBar onDiscard={discardAndLeave} onKeep={keepEditing} />}
+        heading={job ? <PanelHeading job={job} /> : !data && <HeadingSkeleton />}
+        footer={
+          job && (
             <>
-              <div className="flex flex-wrap items-center gap-x-3 px-5 pb-3">
-                <StatusChipMenu
-                  jobId={job.id}
-                  status={job.status}
-                  canChangeStatus={canChangeStatus}
-                  readOnly={readOnly}
-                  onSaved={(status) => {
-                    setData((prev) => (prev?.job ? { ...prev, job: { ...prev.job, status } } : prev));
-                    onChanged();
-                  }}
-                />
-                <PriorityChipMenu
-                  jobId={job.id}
-                  priority={job.priority}
-                  priorityLevel={job.priority_level}
-                  canEdit={canEditSchedule}
-                  onSaved={(next) => {
-                    setData((prev) => (prev?.job ? { ...prev, job: { ...prev.job, ...next } } : prev));
-                    onChanged();
-                  }}
-                />
-                {liveChip}
-              </div>
-
-              <Section title={SECTION_LABEL.schedule} action={editAction("schedule", canEditSchedule)}>
-                {editing === "schedule" && draft ? (
-                  <div className="space-y-3">
-                    <div>
-                      {textField("ship_date", { type: "date" })}
-                      {split && (
-                        <p className="mt-1 text-xs text-muted">
-                          {split}
-                          <span className="block">Per-load ship days come from the schedule sheet.</span>
-                        </p>
-                      )}
-                    </div>
-                    {areaField("notes")}
-                    <div id={fieldId("processes")} className="space-y-2">
-                      <span className={labelClass}>Lines</span>
-                      {canEditOrder ? (
-                        <>
-                          {lineError && (
-                            <p role="alert" className="text-xs font-semibold text-[var(--warn-text)]">
-                              {LINE_REQUIRED_MESSAGE}
-                            </p>
-                          )}
-                          <ProcessPicker
-                            value={draft.lines}
-                            onChange={(names) => setDraft((d) => (d ? { ...d, lines: names } : d))}
-                          />
-                        </>
-                      ) : (
-                        <p className="text-sm">
-                          {lineNames(job).join(", ") || "No lines assigned"}
-                          <span className="block text-xs text-muted">Ask an Orders editor to change lines.</span>
-                        </p>
-                      )}
-                    </div>
-                    {formFooter}
-                  </div>
-                ) : (
-                  <ScheduleFields job={job} split={split} />
-                )}
-                <JobAssigneeChips
-                  jobId={job.id}
-                  assignableUsers={assignableUsers}
-                  canManage={canManageCrew}
-                  showManagerHint={!readOnly}
-                  onChanged={onChanged}
-                />
-                <JobShiftChips jobId={job.id} canManage={canManageCrew} showManagerHint={!readOnly} />
-              </Section>
-
-              <Section title={`Line items · ${lineItems.length}`} action={editAction("lines", canEditOrder)}>
-                {editing === "lines" && draft ? (
-                  <div className="space-y-3">
-                    {job.offload_zones_enabled && (
-                      <p className="rounded-md bg-[var(--info-bg)] px-3 py-2 text-xs text-[var(--info-text)]">
-                        Zones are on. New lines start without a zone; set them under More → Offload zones after saving.
-                      </p>
-                    )}
-                    <LineItemsEditor
-                      compact
-                      lines={draft.items}
-                      onChange={(items) => setDraft((d) => (d ? { ...d, items } : d))}
-                      missingDimRows={missingDimRows}
-                      disabled={saving}
-                    />
-                    <div className="max-w-[12rem]">{textField("total_bdft", { type: "number", min: 0, inputMode: "numeric" })}</div>
-                    {formFooter}
-                  </div>
-                ) : (
-                <>
-                {lineItems.length === 0 && <p className="text-sm text-muted">No line items.</p>}
-                <ul className="divide-y divide-[var(--line)] text-sm">
-                  {(showAllLines ? lineItems : lineItems.slice(0, LINE_PREVIEW)).map((li, i) => (
-                    <li key={i} className="flex items-start justify-between gap-4 py-2">
-                      <span className="min-w-0 break-words">
-                        {[li.dimensions || li.description, li.density].filter(Boolean).join(" · ") || "—"}
-                        {li.part_number && <span className="block text-xs text-muted">Part # {li.part_number}</span>}
-                      </span>
-                      <span className="shrink-0 font-mono font-semibold tabular-nums">{li.quantity ?? 0}</span>
-                    </li>
-                  ))}
-                </ul>
-                {!showAllLines && lineItems.length > LINE_PREVIEW && (
+              {printError && (
+                <p role="alert" className="text-sm text-[var(--warn-text)]">
+                  {printError}
+                </p>
+              )}
+              <div className="flex gap-2">
+                <button
+                  type="button"
+                  onClick={handlePrint}
+                  disabled={printing}
+                  className={`${footerBtn} bg-[var(--primary-bg)] text-[var(--primary-text)] hover:opacity-90`}
+                >
+                  <Printer size={16} aria-hidden="true" />
+                  {printing ? "Preparing…" : "Print cut list"}
+                </button>
+                {canEditOrder && !readOnly && (
                   <button
                     type="button"
-                    onClick={() => setShowAllLines(true)}
-                    className={`min-h-[44px] text-sm font-semibold text-[var(--link)] cursor-pointer ${focusRing}`}
+                    onClick={() => requestLeave(() => router.push(`/orders?edit=${jobId}&from=board`))}
+                    className={`${footerBtn} border border-[var(--input-border)] text-text hover:bg-[var(--ghost-bg)]`}
                   >
-                    Show all {lineItems.length}
+                    Full edit in Orders
+                    <ArrowRight size={16} aria-hidden="true" />
                   </button>
                 )}
-                {Number(job.total_bdft) > 0 && <p className="text-xs text-muted">Total {job.total_bdft} bdft</p>}
-                </>
-                )}
-              </Section>
-
-              <Section title={SECTION_LABEL.shipping} action={editAction("shipping", canEditOrder)}>
-                {editing === "shipping" && draft ? (
-                  <div className="space-y-3">
-                    {textField("ship_to_company")}
-                    {textField("ship_to_attention")}
-                    {textField("ship_to_street")}
-                    {textField("ship_to_street2")}
-                    <div className="grid grid-cols-1 sm:grid-cols-[minmax(0,1fr)_80px_104px] gap-3">
-                      {textField("ship_to_city")}
-                      {textField("ship_to_state")}
-                      {textField("ship_to_zip")}
-                    </div>
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                      {textField("contact_name")}
-                      {textField("contact_phone", { type: "tel", inputMode: "tel" })}
-                    </div>
-                    <FormField id={fieldId("carrier")} label={FIELD_LABEL.carrier}>
-                      <CarrierSelect
-                        id={fieldId("carrier")}
-                        value={draft.values.carrier ?? ""}
-                        onChange={(v) => setValue("carrier", v)}
-                        className={inputClass}
-                      />
-                    </FormField>
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                      {textField("load_count", { type: "number", min: 1, inputMode: "numeric" })}
-                      {textField("delivery_time")}
-                    </div>
-                    {perLoadHint}
-                    <p className="text-xs text-muted">Changing any ship-to field clears the verified badge.</p>
-                    {formFooter}
-                  </div>
-                ) : (
-                  <>
-                    <ShippingBlock job={job} />
-                    {perLoadHint}
-                    {liveChip}
-                  </>
-                )}
-              </Section>
-
-              {(hasInstructions || canEditOrder) && (
-                <Section title={SECTION_LABEL.instructions} action={editAction("instructions", canEditOrder)}>
-                  {editing === "instructions" && draft ? (
-                    <div className="space-y-3">
-                      {areaField("cutting_instructions", "Routing, taper notes, batch sizes…")}
-                      {areaField("packing_instructions", "Labeling, load on risers, QC requirements, unloading notes…")}
-                      {formFooter}
-                    </div>
-                  ) : hasInstructions ? (
-                    <>
-                      <Instruction label="Cutting" text={job.cutting_instructions} />
-                      <Instruction label="Packing" text={job.packing_instructions} />
-                    </>
-                  ) : (
-                    <div className="flex flex-wrap items-center gap-x-2 text-sm text-muted">
-                      <span>No instructions yet.</span>
-                      <button type="button" onClick={() => startEdit("instructions")} className={`${linkBtn} -ml-2`}>
-                        Add instructions
-                      </button>
-                    </div>
-                  )}
-                </Section>
-              )}
-
-              <Section title="Documents">
-                <div className="flex flex-wrap items-start gap-2">
-                  <div className={docTile}>
-                    <PackingSlipViewer
-                      src={job.has_packing_slip ? `/api/jobs/${job.id}/packing-slip` : null}
-                      filename={`packing-slip-${job.id}.pdf`}
-                    />
-                  </div>
-                  <div className={docTile}>
-                    <CutListViewer
-                      job={{ ...job, line_items: lineItems }}
-                      includeChunks={includeChunks}
-                      onIncludeChunksChange={setIncludeChunks}
-                    />
-                  </div>
-                  {job.bol_count > 0 && (
-                    <button type="button" onClick={() => onViewBol(job.id)} className={docBtn}>
-                      <FileText size={16} className="shrink-0" aria-hidden="true" />
-                      BOLs ({job.bol_count})
-                    </button>
-                  )}
-                  <div className={docTile}>
-                    <JobPrintsSection jobId={job.id} canEdit={canEditPrints} mode={canEditPrints ? "edit" : "view"} />
-                  </div>
-                  {isDiversiTechCustomer(job.customer) && (
-                    <button type="button" onClick={() => setLabelsOpen(true)} className={docBtn}>
-                      <Tag size={16} className="shrink-0" aria-hidden="true" />
-                      DiversiTech labels
-                    </button>
-                  )}
-                  {isCoreCoversCustomer(job.customer) && (
-                    <button type="button" onClick={() => setCoreLabelsOpen(true)} className={docBtn}>
-                      <Tag size={16} className="shrink-0" aria-hidden="true" />
-                      Core Covers labels
-                    </button>
-                  )}
-                </div>
-              </Section>
-
-              <section className="border-t border-[var(--line)] p-5 space-y-3">
-                <button
-                  type="button"
-                  onClick={() => setMoreOpen((v) => !v)}
-                  aria-expanded={moreOpen}
-                  aria-controls="jbr-more"
-                  className={`flex w-full items-center gap-2 min-h-[44px] -my-2 text-left cursor-pointer ${focusRing}`}
-                >
-                  {moreOpen ? (
-                    <ChevronDown size={16} className="shrink-0 text-muted" aria-hidden="true" />
-                  ) : (
-                    <ChevronRight size={16} className="shrink-0 text-muted" aria-hidden="true" />
-                  )}
-                  <span className="text-xs font-semibold uppercase tracking-wide text-muted">More</span>
-                  <span className="text-sm text-muted">Zones, trailer group &amp; stops, floor stock</span>
-                </button>
-                {moreOpen && (
-                  <div id="jbr-more" className="space-y-5">
-                    <OrderLinksSection
-                      jobId={job.id}
-                      shipDate={job.ship_date}
-                      trailerGroupId={job.trailer_group_id}
-                      boardJobs={boardJobs}
-                      canEdit={canEditJob}
-                      onChanged={() => void reloadAfterTool()}
-                    />
-                    <OffloadZonesSection
-                      jobId={job.id}
-                      enabled={job.offload_zones_enabled}
-                      lineItems={zoneItems}
-                      canEdit={canDeleteOrder}
-                      disabled={dirty}
-                      onChanged={() => void reloadAfterTool()}
-                    />
-                    <HbFloorStockSection
-                      jobId={job.id}
-                      hbChunkBreakdown={job.hb_chunk_breakdown}
-                      hbOnHand={job.hb_on_hand}
-                      canEdit={canEditJob}
-                      onChanged={() => void reloadAfterTool()}
-                    />
-                    <HbChunkPlanSection
-                      jobId={job.id}
-                      hbChunkBreakdown={job.hb_chunk_breakdown}
-                      hbChunkPlan={job.hb_chunk_plan ?? null}
-                      canEdit={canEditJob}
-                      onChanged={() => void reloadAfterTool()}
-                    />
-                  </div>
-                )}
-              </section>
+              </div>
             </>
-          )}
-        </div>
+          )
+        }
+      >
+        {!data && <BodySkeleton />}
 
-        {job && (
-          <div className="shrink-0 border-t border-[var(--line)] bg-surface px-5 py-3 space-y-2">
-            {printError && (
-              <p role="alert" className="text-sm text-[var(--warn-text)]">
-                {printError}
-              </p>
-            )}
-            <div className="flex gap-2">
-              <button
-                type="button"
-                onClick={handlePrint}
-                disabled={printing}
-                className={`${footerBtn} bg-[var(--primary-bg)] text-[var(--primary-text)] hover:opacity-90`}
-              >
-                <Printer size={16} aria-hidden="true" />
-                {printing ? "Preparing…" : "Print cut list"}
-              </button>
-              {canEditOrder && !readOnly && (
-                <button
-                  type="button"
-                  onClick={() => requestLeave(() => router.push(`/orders?edit=${jobId}&from=board`))}
-                  className={`${footerBtn} border border-[var(--input-border)] text-text hover:bg-[var(--ghost-bg)]`}
-                >
-                  Full edit in Orders
-                  <ArrowRight size={16} aria-hidden="true" />
-                </button>
-              )}
-            </div>
+        {data && !job && (
+          <div role="alert" className="mx-5 flex items-center justify-between gap-3 text-sm text-[var(--warn-text)]">
+            <span>{data.error || "Couldn't load this order."}</span>
+            <button
+              type="button"
+              onClick={() => setAttempt((n) => n + 1)}
+              className={`min-h-[44px] px-2 font-semibold underline cursor-pointer ${focusRing}`}
+            >
+              Retry
+            </button>
           </div>
         )}
-      </aside>
+
+        {job && (
+          <>
+            <div className="flex flex-wrap items-center gap-x-3 px-5 pb-3">
+              <StatusChipMenu
+                jobId={job.id}
+                status={job.status}
+                canChangeStatus={canChangeStatus}
+                readOnly={readOnly}
+                onSaved={(status) => {
+                  setData((prev) => (prev?.job ? { ...prev, job: { ...prev.job, status } } : prev));
+                  onChanged();
+                }}
+              />
+              <PriorityChipMenu
+                jobId={job.id}
+                priority={job.priority}
+                priorityLevel={job.priority_level}
+                canEdit={canEditSchedule}
+                onSaved={(next) => {
+                  setData((prev) => (prev?.job ? { ...prev, job: { ...prev.job, ...next } } : prev));
+                  onChanged();
+                }}
+              />
+              {liveChip}
+            </div>
+
+            <Section title={SECTION_LABEL.schedule} action={editAction("schedule", canEditSchedule)}>
+              {editing === "schedule" && draft ? (
+                <div className="space-y-3">
+                  <div>
+                    {textField("ship_date", { type: "date" })}
+                    {split && (
+                      <p className="mt-1 text-xs text-muted">
+                        {split}
+                        <span className="block">Per-load ship days come from the schedule sheet.</span>
+                      </p>
+                    )}
+                  </div>
+                  {areaField("notes")}
+                  <div id={fieldId("processes")} className="space-y-2">
+                    <span className={labelClass}>Lines</span>
+                    {canEditOrder ? (
+                      <>
+                        {lineError && (
+                          <p role="alert" className="text-xs font-semibold text-[var(--warn-text)]">
+                            {LINE_REQUIRED_MESSAGE}
+                          </p>
+                        )}
+                        <ProcessPicker
+                          value={draft.lines}
+                          onChange={(names) => setDraft((d) => (d ? { ...d, lines: names } : d))}
+                        />
+                      </>
+                    ) : (
+                      <p className="text-sm">
+                        {lineNames(job).join(", ") || "No lines assigned"}
+                        <span className="block text-xs text-muted">Ask an Orders editor to change lines.</span>
+                      </p>
+                    )}
+                  </div>
+                  {formFooter}
+                </div>
+              ) : (
+                <ScheduleFields job={job} split={split} />
+              )}
+              <JobAssigneeChips
+                jobId={job.id}
+                assignableUsers={assignableUsers}
+                canManage={canManageCrew}
+                showManagerHint={!readOnly}
+                onChanged={onChanged}
+              />
+              <JobShiftChips jobId={job.id} canManage={canManageCrew} showManagerHint={!readOnly} />
+            </Section>
+
+            <Section title={`Line items · ${lineItems.length}`} action={editAction("lines", canEditOrder)}>
+              {editing === "lines" && draft ? (
+                <div className="space-y-3">
+                  {job.offload_zones_enabled && (
+                    <p className="rounded-md bg-[var(--info-bg)] px-3 py-2 text-xs text-[var(--info-text)]">
+                      Zones are on. New lines start without a zone; set them under More → Offload zones after saving.
+                    </p>
+                  )}
+                  <LineItemsEditor
+                    compact
+                    lines={draft.items}
+                    onChange={(items) => setDraft((d) => (d ? { ...d, items } : d))}
+                    missingDimRows={missingDimRows}
+                    disabled={saving}
+                  />
+                  <div className="max-w-[12rem]">{textField("total_bdft", { type: "number", min: 0, inputMode: "numeric" })}</div>
+                  {formFooter}
+                </div>
+              ) : (
+              <>
+              {lineItems.length === 0 && <p className="text-sm text-muted">No line items.</p>}
+              <ul className="divide-y divide-[var(--line)] text-sm">
+                {(showAllLines ? lineItems : lineItems.slice(0, LINE_PREVIEW)).map((li, i) => (
+                  <li key={i} className="flex items-start justify-between gap-4 py-2">
+                    <span className="min-w-0 break-words">
+                      {[li.dimensions || li.description, li.density].filter(Boolean).join(" · ") || "—"}
+                      {li.part_number && <span className="block text-xs text-muted">Part # {li.part_number}</span>}
+                    </span>
+                    <span className="shrink-0 font-mono font-semibold tabular-nums">{li.quantity ?? 0}</span>
+                  </li>
+                ))}
+              </ul>
+              {!showAllLines && lineItems.length > LINE_PREVIEW && (
+                <button
+                  type="button"
+                  onClick={() => setShowAllLines(true)}
+                  className={`min-h-[44px] text-sm font-semibold text-[var(--link)] cursor-pointer ${focusRing}`}
+                >
+                  Show all {lineItems.length}
+                </button>
+              )}
+              {Number(job.total_bdft) > 0 && <p className="text-xs text-muted">Total {job.total_bdft} bdft</p>}
+              </>
+              )}
+            </Section>
+
+            <Section title={SECTION_LABEL.shipping} action={editAction("shipping", canEditOrder)}>
+              {editing === "shipping" && draft ? (
+                <div className="space-y-3">
+                  {textField("ship_to_company")}
+                  {textField("ship_to_attention")}
+                  {textField("ship_to_street")}
+                  {textField("ship_to_street2")}
+                  <div className="grid grid-cols-1 sm:grid-cols-[minmax(0,1fr)_80px_104px] gap-3">
+                    {textField("ship_to_city")}
+                    {textField("ship_to_state")}
+                    {textField("ship_to_zip")}
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    {textField("contact_name")}
+                    {textField("contact_phone", { type: "tel", inputMode: "tel" })}
+                  </div>
+                  <FormField id={fieldId("carrier")} label={FIELD_LABEL.carrier}>
+                    <CarrierSelect
+                      id={fieldId("carrier")}
+                      value={draft.values.carrier ?? ""}
+                      onChange={(v) => setValue("carrier", v)}
+                      className={inputClass}
+                    />
+                  </FormField>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    {textField("load_count", { type: "number", min: 1, inputMode: "numeric" })}
+                    {textField("delivery_time")}
+                  </div>
+                  {perLoadHint}
+                  <p className="text-xs text-muted">Changing any ship-to field clears the verified badge.</p>
+                  {formFooter}
+                </div>
+              ) : (
+                <>
+                  <ShippingBlock job={job} />
+                  {perLoadHint}
+                  {liveChip}
+                </>
+              )}
+            </Section>
+
+            {(hasInstructions || canEditOrder) && (
+              <Section title={SECTION_LABEL.instructions} action={editAction("instructions", canEditOrder)}>
+                {editing === "instructions" && draft ? (
+                  <div className="space-y-3">
+                    {areaField("cutting_instructions", "Routing, taper notes, batch sizes…")}
+                    {areaField("packing_instructions", "Labeling, load on risers, QC requirements, unloading notes…")}
+                    {formFooter}
+                  </div>
+                ) : hasInstructions ? (
+                  <>
+                    <Instruction label="Cutting" text={job.cutting_instructions} />
+                    <Instruction label="Packing" text={job.packing_instructions} />
+                  </>
+                ) : (
+                  <div className="flex flex-wrap items-center gap-x-2 text-sm text-muted">
+                    <span>No instructions yet.</span>
+                    <button type="button" onClick={() => startEdit("instructions")} className={`${linkBtn} -ml-2`}>
+                      Add instructions
+                    </button>
+                  </div>
+                )}
+              </Section>
+            )}
+
+            <Section title="Documents">
+              <div className="flex flex-wrap items-start gap-2">
+                <div className={docTile}>
+                  <PackingSlipViewer
+                    src={job.has_packing_slip ? `/api/jobs/${job.id}/packing-slip` : null}
+                    filename={`packing-slip-${job.id}.pdf`}
+                  />
+                </div>
+                <div className={docTile}>
+                  <CutListViewer
+                    job={{ ...job, line_items: lineItems }}
+                    includeChunks={includeChunks}
+                    onIncludeChunksChange={setIncludeChunks}
+                  />
+                </div>
+                {job.bol_count > 0 && (
+                  <button type="button" onClick={() => onViewBol(job.id)} className={docBtn}>
+                    <FileText size={16} className="shrink-0" aria-hidden="true" />
+                    BOLs ({job.bol_count})
+                  </button>
+                )}
+                <div className={docTile}>
+                  <JobPrintsSection jobId={job.id} canEdit={canEditPrints} mode={canEditPrints ? "edit" : "view"} />
+                </div>
+                {isDiversiTechCustomer(job.customer) && (
+                  <button type="button" onClick={() => setLabelsOpen(true)} className={docBtn}>
+                    <Tag size={16} className="shrink-0" aria-hidden="true" />
+                    DiversiTech labels
+                  </button>
+                )}
+                {isCoreCoversCustomer(job.customer) && (
+                  <button type="button" onClick={() => setCoreLabelsOpen(true)} className={docBtn}>
+                    <Tag size={16} className="shrink-0" aria-hidden="true" />
+                    Core Covers labels
+                  </button>
+                )}
+              </div>
+            </Section>
+
+            <section className="border-t border-[var(--line)] p-5 space-y-3">
+              <button
+                type="button"
+                onClick={() => setMoreOpen((v) => !v)}
+                aria-expanded={moreOpen}
+                aria-controls="jbr-more"
+                className={`flex w-full items-center gap-2 min-h-[44px] -my-2 text-left cursor-pointer ${focusRing}`}
+              >
+                {moreOpen ? (
+                  <ChevronDown size={16} className="shrink-0 text-muted" aria-hidden="true" />
+                ) : (
+                  <ChevronRight size={16} className="shrink-0 text-muted" aria-hidden="true" />
+                )}
+                <span className="text-xs font-semibold uppercase tracking-wide text-muted">More</span>
+                <span className="text-sm text-muted">Zones, trailer group &amp; stops, floor stock</span>
+              </button>
+              {moreOpen && (
+                <div id="jbr-more" className="space-y-5">
+                  <OrderLinksSection
+                    jobId={job.id}
+                    shipDate={job.ship_date}
+                    trailerGroupId={job.trailer_group_id}
+                    boardJobs={boardJobs}
+                    canEdit={canEditJob}
+                    onChanged={() => void reloadAfterTool()}
+                  />
+                  <OffloadZonesSection
+                    jobId={job.id}
+                    enabled={job.offload_zones_enabled}
+                    lineItems={zoneItems}
+                    canEdit={canDeleteOrder}
+                    disabled={dirty}
+                    onChanged={() => void reloadAfterTool()}
+                  />
+                  <HbFloorStockSection
+                    jobId={job.id}
+                    hbChunkBreakdown={job.hb_chunk_breakdown}
+                    hbOnHand={job.hb_on_hand}
+                    canEdit={canEditJob}
+                    onChanged={() => void reloadAfterTool()}
+                  />
+                  <HbChunkPlanSection
+                    jobId={job.id}
+                    hbChunkBreakdown={job.hb_chunk_breakdown}
+                    hbChunkPlan={job.hb_chunk_plan ?? null}
+                    canEdit={canEditJob}
+                    onChanged={() => void reloadAfterTool()}
+                  />
+                </div>
+              )}
+            </section>
+          </>
+        )}
+      </SidePanel>
 
       {/* Siblings of the panel, not children: inside it they'd be trapped under its z-[45] on phones. */}
       {job && (
@@ -1077,70 +1041,6 @@ function PanelBody({
           fileKey={job.invoice_number || job.id}
         />
       )}
-    </>
-  );
-}
-
-function Section({ title, action, children }: { title: string; action?: ReactNode; children: ReactNode }) {
-  return (
-    <section className="border-t border-[var(--line)] p-5 space-y-3">
-      <div className="flex min-h-[24px] items-center justify-between gap-2 -my-2.5">
-        <h3 className="text-xs font-semibold uppercase tracking-wide text-muted">{title}</h3>
-        {action}
-      </div>
-      {children}
-    </section>
-  );
-}
-
-function FormField({ id, label, children }: { id: string; label: string; children: ReactNode }) {
-  return (
-    <div className="min-w-0">
-      <label htmlFor={id} className={labelClass}>
-        {label}
-      </label>
-      {children}
-    </div>
-  );
-}
-
-// Grows with its content (3 rows minimum); manual resize still works.
-function AutoTextarea({
-  id,
-  value,
-  onChange,
-  placeholder,
-}: {
-  id: string;
-  value: string;
-  onChange: (v: string) => void;
-  placeholder?: string;
-}) {
-  const ref = useRef<HTMLTextAreaElement>(null);
-  useLayoutEffect(() => {
-    const el = ref.current;
-    if (!el) return;
-    el.style.height = "auto";
-    el.style.height = `${el.scrollHeight + 2}px`;
-  }, [value]);
-  return (
-    <textarea
-      ref={ref}
-      id={id}
-      rows={3}
-      value={value}
-      placeholder={placeholder}
-      onChange={(e) => onChange(e.target.value)}
-      className={`${inputClass} resize-y overflow-hidden`}
-    />
-  );
-}
-
-function Field({ label, children }: { label: string; children: ReactNode }) {
-  return (
-    <>
-      <dt className="text-muted">{label}</dt>
-      <dd className="min-w-0 text-text break-words">{children}</dd>
     </>
   );
 }
@@ -1205,32 +1105,6 @@ function Instruction({ label, text }: { label: string; text: string | null }) {
     <div className="text-sm">
       <div className="text-xs font-semibold text-muted">{label}</div>
       <p className="whitespace-pre-wrap break-words">{text}</p>
-    </div>
-  );
-}
-
-const bar = "rounded bg-[var(--ghost-bg)] animate-pulse motion-reduce:animate-none";
-
-function HeadingSkeleton() {
-  return (
-    <div className="space-y-2" aria-hidden="true">
-      <div className={`${bar} h-3 w-48`} />
-      <div className={`${bar} h-5 w-64 max-w-full`} />
-    </div>
-  );
-}
-
-function BodySkeleton() {
-  return (
-    <div role="status">
-      <span className="sr-only">Loading order…</span>
-      {[0, 1, 2].map((i) => (
-        <div key={i} className="border-t border-[var(--line)] p-5 space-y-3" aria-hidden="true">
-          <div className={`${bar} h-3 w-28`} />
-          <div className={`${bar} h-4 w-full`} />
-          <div className={`${bar} h-4 w-2/3`} />
-        </div>
-      ))}
     </div>
   );
 }

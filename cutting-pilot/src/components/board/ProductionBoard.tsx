@@ -26,6 +26,7 @@ import { getMondayForOffset, toIsoDate, weekRange } from "@/lib/week";
 import StatusCards, { type StatusBucket } from "./StatusCards";
 import StatusModal from "./StatusModal";
 import OrderPanel from "./OrderPanel";
+import { useShellTop } from "@/components/panel/useShellTop";
 import BolViewerModal from "@/components/logistics/BolViewerModal";
 import CalendarView from "./CalendarView";
 import type { AssignableUser } from "./JobAssigneeChips";
@@ -149,18 +150,8 @@ export default function ProductionBoard({ userName, isAdmin, permissions }: Prod
   const { canChangeStatus } = boardPermissions(isAdmin, permissions);
   // jbr-01: on lg+ the board is an app shell (list + docked panel scroll on their own). Anything the
   // layout renders above it in flow (the "Testing as …" strip) is subtracted, so the panel footer stays on screen.
-  const rootRef = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    const el = rootRef.current;
-    if (!el) return;
-    const measure = () => {
-      const top = Math.max(0, Math.round(el.getBoundingClientRect().top + window.scrollY));
-      el.style.setProperty("--board-top", `${top}px`);
-    };
-    measure();
-    window.addEventListener("resize", measure);
-    return () => window.removeEventListener("resize", measure);
-  }, []);
+  // lgx-c-01: the measuring effect is the shared useShellTop hook (sets --shell-top).
+  const rootRef = useShellTop();
   // jbr-02: the panel derives every edit flag from isAdmin + permissions (lib/board/permissions.ts).
   // While one of its sections has unsaved changes, leaving it (another row, a calendar order, ✕ / Back)
   // waits for its "Discard unsaved changes?" answer.
@@ -539,7 +530,7 @@ export default function ProductionBoard({ userName, isAdmin, permissions }: Prod
   return (
     <div
       ref={rootRef}
-      className="min-h-screen lg:min-h-0 lg:h-[calc(100dvh-var(--board-top,0px))] flex flex-col bg-bg text-text"
+      className="min-h-screen lg:min-h-0 lg:h-[calc(100dvh-var(--shell-top,0px))] flex flex-col bg-bg text-text"
     >
       <PlatformHeader userName={userName} isAdmin={isAdmin} permissions={permissions} title="Job board · v2" currentPath="/v2/board" />
 
