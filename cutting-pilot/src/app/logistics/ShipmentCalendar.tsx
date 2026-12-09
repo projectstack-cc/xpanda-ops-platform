@@ -2,21 +2,30 @@
 // src/app/logistics/ShipmentCalendar.tsx
 // Monthly interactive calendar view for outbound shipments.
 // Tokenized per xpanda-ops-agents.md §9b with responsive 7-day grid,
-// month navigation, today highlight, status-coded shipment pills,
-// and direct Generate/View BOL action triggers.
+// month navigation, today highlight and status-coded shipment pills.
+// lgx-c-04: a pill is a <button> that opens the shipment side panel (onOpen, the same function the
+// list rows use -- logistics has no unsaved-changes guard, so it's a direct open); the calendar's own
+// preview popup (and its BOL buttons, now in the panel) is gone. Below md it renders the shared phone
+// month (components/calendar/PhoneMonth, the Job Board's jbr-05 layout); md+ is unchanged.
 import { useState, useMemo } from "react";
-import { ChevronLeft, ChevronRight, Calendar as CalendarIcon, FileText, Eye } from "lucide-react";
-import { formatDuration } from "@/lib/time";
+import { ChevronLeft, ChevronRight, Calendar as CalendarIcon } from "lucide-react";
 import type { ShipmentListItem } from "@/components/logistics/types";
-import { CustomerPickupBadge, entryLiveLoads } from "@/components/logistics/ShipmentRow";
-import { LiveLoadChip, liveTimeLabel } from "@/components/LiveLoadMarker";
+import { StatusBadge } from "@/components/logistics/ShipmentRow";
+import PhoneMonth, { type PhoneMonthItem } from "@/components/calendar/PhoneMonth";
 
 interface ShipmentCalendarProps {
   shipments: ShipmentListItem[];
-  onViewBol: (jobId: string) => void;
-  onGenerateBol: (jobId: string) => void;
+  onOpen: (shipment: ShipmentListItem) => void;
   onFilterDate?: (dateStr: string) => void;
 }
+
+const BOL_OK = (
+  <span className="shrink-0 text-[10px] font-bold text-emerald-600 dark:text-emerald-400" title="BOL Available">
+    BOL✓
+  </span>
+);
+const loadsTag = (s: ShipmentListItem) =>
+  s.day_loads ? `L${s.day_loads.map((n) => String(n).padStart(2, "0")).join(", L")}` : null;
 
 const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 
@@ -35,8 +44,7 @@ const STATUS_PILL_STYLES: Record<string, { bg: string; text: string; border: str
 
 export default function ShipmentCalendar({
   shipments,
-  onViewBol,
-  onGenerateBol,
+  onOpen,
   onFilterDate,
 }: ShipmentCalendarProps) {
   const [activeMonth, setActiveMonth] = useState<Date>(() => {
@@ -44,8 +52,6 @@ export default function ShipmentCalendar({
     const d = new Date();
     return new Date(d.getFullYear(), d.getMonth(), 1);
   });
-
-  const [selectedShipment, setSelectedShipment] = useState<ShipmentListItem | null>(null);
 
   const year = activeMonth.getFullYear();
   const month = activeMonth.getMonth();
@@ -102,6 +108,29 @@ export default function ShipmentCalendar({
     return list;
   }, [year, month, todayStr]);
 
+  // lgx-c-04: phone day lists -- customer, "INV n · L01, L02", status pill + BOL✓.
+  const phoneDays = useMemo(() => {
+    const out: Record<string, PhoneMonthItem[]> = {};
+    shipmentsByDate.forEach((list, day) => {
+      out[day] = list.map((s) => ({
+        id: s.entry_key ?? s.id,
+        title: s.customer || "Unknown",
+        sub: [s.invoice_number ? `INV ${s.invoice_number}` : null, loadsTag(s)].filter(Boolean).join(" · ") || undefined,
+        badge: (
+          <span className="shrink-0 inline-flex items-center gap-1.5">
+            <StatusBadge status={s.status} />
+            {(Number(s.bol_count || 0) > 0 || Boolean(s.bol_number)) && BOL_OK}
+          </span>
+        ),
+      }));
+    });
+    return out;
+  }, [shipmentsByDate]);
+  const openById = (id: string) => {
+    const s = shipments.find((x) => (x.entry_key ?? x.id) === id);
+    if (s) onOpen(s);
+  };
+
   function prevMonth() {
     setActiveMonth(new Date(year, month - 1, 1));
   }
@@ -116,7 +145,21 @@ export default function ShipmentCalendar({
   }
 
   return (
-    <div className="space-y-3">
+    <div>
+      {/* lgx-c-04: phone (below md) */}
+      <div className="md:hidden">
+        <PhoneMonth
+          month={activeMonth}
+          onMonthChange={setActiveMonth}
+          days={phoneDays}
+          onSelect={openById}
+          noun={["shipment", "shipments"]}
+          emptyText="No shipments this day."
+          legend="Dots = shipments that day"
+        />
+      </div>
+
+    <div className="hidden md:block space-y-3">
       {/* Month Navigation Toolbar */}
       <div className="flex flex-wrap items-center justify-between gap-3 px-1">
         <div className="flex items-center gap-2">
@@ -209,27 +252,21 @@ export default function ShipmentCalendar({
                     const hasBol = Number(s.bol_count || 0) > 0 || Boolean(s.bol_number);
                     const titleText =
                       `${s.customer || "Unknown"} · INV# ${s.invoice_number || "—"} · ${s.status}` +
-                      (s.day_loads ? ` · L${s.day_loads.map((n) => String(n).padStart(2, "0")).join(", L")}` : "");
+                      (s.day_loads ? ` · ${loadsTag(s)}` : "");
 
                     return (
-                      <div
+                      <button
+                        type="button"
                         key={s.entry_key ?? s.id}
-                        onClick={() => setSelectedShipment(s)}
+                        onClick={() => onOpen(s)}
                         title={titleText}
-                        className={`text-[11px] leading-tight px-1.5 py-1 rounded border ${st.bg} ${st.text} ${st.border} flex items-center justify-between gap-1 cursor-pointer hover:shadow-xs hover:brightness-95 transition-all`}
+                        className={`w-full text-left text-[11px] leading-tight px-1.5 py-1 rounded border ${st.bg} ${st.text} ${st.border} flex items-center justify-between gap-1 cursor-pointer hover:shadow-xs hover:brightness-95 transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand)]`}
                       >
                         <div className="truncate font-medium">
                           {s.invoice_number ? `INV# ${s.invoice_number}` : s.customer || "Shipment"}
                         </div>
-                        {hasBol && (
-                          <span
-                            className="shrink-0 text-[10px] font-bold text-emerald-600 dark:text-emerald-400"
-                            title="BOL Available"
-                          >
-                            BOL✓
-                          </span>
-                        )}
-                      </div>
+                        {hasBol && BOL_OK}
+                      </button>
                     );
                   })}
 
@@ -249,129 +286,7 @@ export default function ShipmentCalendar({
         </div>
       </div>
 
-      {/* Quick shipment preview popover / modal when clicking a calendar pill */}
-      {selectedShipment && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4"
-          onClick={(e) => {
-            if (e.target === e.currentTarget) setSelectedShipment(null);
-          }}
-        >
-          <div className="w-full max-w-md bg-surface border border-[var(--card-border)] rounded-xl shadow-xl p-5 space-y-4">
-            <div className="flex items-start justify-between border-b border-[var(--line)] pb-3">
-              <div>
-                <h3 className="font-bold text-base text-text">
-                  {selectedShipment.invoice_number ? `INV# ${selectedShipment.invoice_number}` : "Shipment Details"}
-                </h3>
-                <p className="text-xs text-muted">{selectedShipment.customer || "Unknown Customer"}</p>
-              </div>
-              <button
-                type="button"
-                onClick={() => setSelectedShipment(null)}
-                className="text-muted hover:text-text text-lg font-bold leading-none p-1 cursor-pointer"
-              >
-                ×
-              </button>
-            </div>
-
-            <div className="grid grid-cols-2 gap-3 text-xs">
-              <div>
-                <span className="text-muted block">Ship Date</span>
-                <span className="font-medium text-text">{(selectedShipment.day_date ?? selectedShipment.ship_date) || "—"}</span>
-              </div>
-              <div>
-                <span className="text-muted block">Status</span>
-                <span className="font-medium text-text capitalize">{selectedShipment.status.replace(/_/g, " ")}</span>
-              </div>
-              <div>
-                <span className="text-muted block">Carrier</span>
-                <span className="font-medium text-text">{selectedShipment.carrier || "—"}</span>
-                {Boolean(selectedShipment.is_customer_pickup) && (
-                  <span className="block mt-1">
-                    <CustomerPickupBadge />
-                  </span>
-                )}
-                {(() => {
-                  const live = entryLiveLoads(selectedShipment);
-                  return live ? (
-                    <span className="block mt-1">
-                      <LiveLoadChip
-                        loads={live.length ? live : undefined}
-                        time={liveTimeLabel(selectedShipment.live_times, live.length ? live : selectedShipment.day_loads ?? selectedShipment.live_loads)}
-                      />
-                    </span>
-                  ) : null;
-                })()}
-              </div>
-              <div>
-                <span className="text-muted block">Trailer #</span>
-                <span className="font-medium text-text font-mono">{selectedShipment.trailer_numbers || selectedShipment.trailer_number || "—"}</span>
-              </div>
-              <div>
-                <span className="text-muted block">BOL #</span>
-                <span className="font-medium text-text font-mono">{selectedShipment.bol_number || "—"}</span>
-              </div>
-              <div>
-                <span className="text-muted block">Total BDFT</span>
-                <span className="font-medium text-text tabular-nums">{selectedShipment.total_bdft || "—"}</span>
-              </div>
-              <div>
-                <span className="text-muted block">Distance / ETA</span>
-                <span
-                  className="font-medium text-text tabular-nums"
-                  title="Est. driving distance/time from the Orlando plant · car profile, no traffic"
-                >
-                  {selectedShipment.distance_status === "ok" && selectedShipment.miles_from_origin != null
-                    ? `${Math.round(selectedShipment.miles_from_origin).toLocaleString("en-US")} mi${
-                        selectedShipment.duration_sec != null ? ` · ${formatDuration(selectedShipment.duration_sec)}` : ""
-                      }`
-                    : "—"}
-                </span>
-              </div>
-            </div>
-
-            <div className="flex items-center justify-end gap-2 pt-2 border-t border-[var(--line)]">
-              {selectedShipment.job_id && (
-                <a
-                  href={`/v2/board?job=${selectedShipment.job_id}`}
-                  className="inline-flex items-center min-h-[38px] px-3 rounded-lg border border-[var(--border)] text-xs font-semibold text-text hover:bg-[var(--ghost-bg)] no-underline"
-                >
-                  View Job
-                </a>
-              )}
-              {selectedShipment.job_id && (
-                Number(selectedShipment.bol_count || 0) > 0 || Boolean(selectedShipment.bol_number) ? (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      const jid = selectedShipment.job_id!;
-                      setSelectedShipment(null);
-                      onViewBol(jid);
-                    }}
-                    className="inline-flex items-center gap-1.5 min-h-[38px] px-4 rounded-lg border border-[var(--border)] bg-surface text-xs font-semibold text-text hover:bg-[var(--ghost-bg)] cursor-pointer"
-                  >
-                    <Eye size={14} className="text-muted" />
-                    View BOL
-                  </button>
-                ) : (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      const jid = selectedShipment.job_id!;
-                      setSelectedShipment(null);
-                      onGenerateBol(jid);
-                    }}
-                    className="inline-flex items-center gap-1.5 min-h-[38px] px-4 rounded-lg bg-[var(--brand)] text-white text-xs font-semibold shadow-sm hover:opacity-90 cursor-pointer"
-                  >
-                    <FileText size={14} />
-                    Generate BOL
-                  </button>
-                )
-              )}
-            </div>
-          </div>
-        </div>
-      )}
+    </div>
     </div>
   );
 }

@@ -21,10 +21,11 @@
 // loading_assignments.ship_date by D1 triggers) sets each load's day. The "Ships <day>" label stays.
 import { useEffect, useMemo, useRef, useState } from "react";
 import dynamic from "next/dynamic";
-import { Eye, FilePlus, Truck } from "lucide-react";
+import { Eye, FilePlus, FileText, Truck } from "lucide-react";
 import SidePanel from "@/components/panel/SidePanel";
 import { BodySkeleton, Field, HeadingSkeleton, Section, focusRing, footerBtn } from "@/components/panel/parts";
 import PhotoGalleryModal from "@/components/loading/PhotoGalleryModal";
+import DocumentViewerModal from "@/components/DocumentViewerModal";
 import { LiveLoadChip, LiveLoadPill, liveTimeLabel } from "@/components/LiveLoadMarker";
 import type { LoadTimeRow } from "@/components/orders/LoadTimesEditor";
 import { formatEtDateTime } from "@/lib/etDateTime";
@@ -150,15 +151,48 @@ function ShipmentPanelBody({
   const [ackBusy, setAckBusy] = useState(false);
   const [ackError, setAckError] = useState<string | null>(null);
   const [showAllParts, setShowAllParts] = useState(false);
+  // lgx-c-04: the packing slip opens in DocumentViewerModal (the Job Board panel's viewer).
+  const [slipOpen, setSlipOpen] = useState(false);
   const shippingRef = useRef<HTMLDivElement>(null);
 
   // lgx-c-03: opened from the row's "Time changed" pill -- same scroll as the heading chip, once the
   // Shipping section exists.
+  // lgx-c-04: when the detail comes from the cache the scroll runs before the sections below Shipping
+  // (load times, parts) arrive, so the body is still too short to bring Shipping to the top. For up to
+  // 2s it re-aligns whenever the body grows, and stops as soon as the user scrolls themselves.
   const hasDetail = detail !== null;
+  const followStopRef = useRef<() => void>(() => {});
+  useEffect(() => () => followStopRef.current(), []);
   useEffect(() => {
     if (!scrollToShipping || !hasDetail) return;
-    shippingRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+    const el = shippingRef.current;
     onScrolled();
+    if (!el) return;
+    el.scrollIntoView({ behavior: "smooth", block: "start" });
+    const scroller = el.closest(".overflow-y-auto");
+    if (!scroller) return;
+    let lastHeight = scroller.scrollHeight;
+    let frame = 0;
+    const until = performance.now() + 2000;
+    const stop = () => {
+      cancelAnimationFrame(frame);
+      scroller.removeEventListener("wheel", stop);
+      scroller.removeEventListener("touchstart", stop);
+      scroller.removeEventListener("keydown", stop);
+    };
+    const tick = () => {
+      if (performance.now() > until) return stop();
+      if (scroller.scrollHeight !== lastHeight) {
+        lastHeight = scroller.scrollHeight;
+        el.scrollIntoView({ block: "start" });
+      }
+      frame = requestAnimationFrame(tick);
+    };
+    frame = requestAnimationFrame(tick);
+    scroller.addEventListener("wheel", stop, { passive: true });
+    scroller.addEventListener("touchstart", stop, { passive: true });
+    scroller.addEventListener("keydown", stop);
+    followStopRef.current = stop;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [scrollToShipping, hasDetail]);
 
@@ -595,6 +629,12 @@ function ShipmentPanelBody({
                       <span aria-hidden="true">Build Load</span>
                     </span>
                   )}
+                  {Boolean(detail.has_packing_slip) && (
+                    <span className="flex items-center gap-2 min-w-0">
+                      <IconAction icon={FileText} label="View packing slip" onClick={() => setSlipOpen(true)} />
+                      <span aria-hidden="true">Packing slip</span>
+                    </span>
+                  )}
                 </div>
 
                 {canManageLoading && canEditBol && bolCount > 0 && (
@@ -650,6 +690,15 @@ function ShipmentPanelBody({
         imageSrc={photoSrc}
         startIndex={gallery ?? 0}
       />
+      {jobId && (
+        <DocumentViewerModal
+          isOpen={slipOpen}
+          onClose={() => setSlipOpen(false)}
+          title="Packing slip"
+          src={`/api/jobs/${jobId}/packing-slip`}
+          filename={`packing-slip-${jobId}.pdf`}
+        />
+      )}
     </>
   );
 }

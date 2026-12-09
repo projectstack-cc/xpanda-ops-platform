@@ -22,8 +22,9 @@
 // OrderDetailModal stays for the schedule desk and the Orders desk.
 import { useEffect, useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
-import { ArrowRight, ChevronDown, ChevronRight, FileText, Printer, Tag } from "lucide-react";
-import PackingSlipViewer from "@/components/PackingSlipViewer";
+import { ArrowRight, ChevronDown, ChevronRight, FileText, Printer, Scissors, Tag } from "lucide-react";
+import DocumentViewerModal from "@/components/DocumentViewerModal";
+import CutListChunkToggle from "@/components/CutListChunkToggle";
 import SidePanel from "@/components/panel/SidePanel";
 import LeaveGuardBar from "@/components/panel/LeaveGuardBar";
 import {
@@ -48,7 +49,7 @@ import CarrierSelect from "@/components/orders/CarrierSelect";
 import LineItemsEditor from "@/components/orders/LineItemsEditor";
 import type { OrderLineItem } from "@/components/orders/OrderEntryForm";
 import CoreCoverLabelsModal from "./CoreCoverLabelsModal";
-import CutListViewer from "./CutListViewer";
+import { useCutListPdf } from "./useCutListPdf";
 import DiversiTechLabelsModal from "./DiversiTechLabelsModal";
 import HbChunkPlanSection from "./HbChunkPlanSection";
 import HbFloorStockSection from "./HbFloorStockSection";
@@ -286,6 +287,8 @@ function PanelBody({
   const [includeChunks, setIncludeChunks] = useState(false);
   const [labelsOpen, setLabelsOpen] = useState(false);
   const [coreLabelsOpen, setCoreLabelsOpen] = useState(false);
+  // lgx-c-04: packing slip / cut list open in DocumentViewerModal (was inline viewers, too small at 440px).
+  const [docOpen, setDocOpen] = useState<"slip" | "cut" | null>(null);
   const [printing, setPrinting] = useState(false);
   const [printError, setPrintError] = useState<string | null>(null);
   // jbr-02: section editing.
@@ -349,6 +352,7 @@ function PanelBody({
 
   const job = data?.ok ? data.job : undefined;
   const lineItems = data?.line_items ?? [];
+  const cutList = useCutListPdf(docOpen === "cut" && job ? { ...job, line_items: lineItems } : null, includeChunks);
   const readOnly = readOnlyProp || (!!job && !BOARD_ACTIVE_STATUSES.has(job.status));
   const perms = boardPermissions(isAdmin, permissions);
   const canManageCrew = perms.canManageCrew && !readOnly;
@@ -930,19 +934,20 @@ function PanelBody({
 
             <Section title="Documents">
               <div className="flex flex-wrap items-start gap-2">
-                <div className={docTile}>
-                  <PackingSlipViewer
-                    src={job.has_packing_slip ? `/api/jobs/${job.id}/packing-slip` : null}
-                    filename={`packing-slip-${job.id}.pdf`}
-                  />
-                </div>
-                <div className={docTile}>
-                  <CutListViewer
-                    job={{ ...job, line_items: lineItems }}
-                    includeChunks={includeChunks}
-                    onIncludeChunksChange={setIncludeChunks}
-                  />
-                </div>
+                <button
+                  type="button"
+                  onClick={() => setDocOpen("slip")}
+                  disabled={!job.has_packing_slip}
+                  title={job.has_packing_slip ? undefined : "No packing slip"}
+                  className={`${docBtn} disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:bg-transparent`}
+                >
+                  <FileText size={16} className="shrink-0" aria-hidden="true" />
+                  Packing slip
+                </button>
+                <button type="button" onClick={() => setDocOpen("cut")} className={docBtn}>
+                  <Scissors size={16} className="shrink-0" aria-hidden="true" />
+                  Cut list
+                </button>
                 {job.bol_count > 0 && (
                   <button type="button" onClick={() => onViewBol(job.id)} className={docBtn}>
                     <FileText size={16} className="shrink-0" aria-hidden="true" />
@@ -1030,6 +1035,35 @@ function PanelBody({
           job={job}
           lineItems={lineItems}
           fileKey={job.invoice_number || job.id}
+        />
+      )}
+      {job && (
+        <DocumentViewerModal
+          isOpen={docOpen === "slip"}
+          onClose={() => setDocOpen(null)}
+          title="Packing slip"
+          src={`/api/jobs/${job.id}/packing-slip`}
+          filename={`packing-slip-${job.id}.pdf`}
+        />
+      )}
+      {job && (
+        <DocumentViewerModal
+          isOpen={docOpen === "cut"}
+          onClose={() => setDocOpen(null)}
+          title="Cut list"
+          src={cutList.src}
+          filename={`cut-list-${job.invoice_number || job.id}.pdf`}
+          toolbar={
+            (job.hb_chunk_breakdown || cutList.error) && (
+              <div className="space-y-1">
+                {/* cutlist-01: the same choice as the footer's Print cut list; toggling rebuilds the PDF. */}
+                {job.hb_chunk_breakdown && (
+                  <CutListChunkToggle checked={includeChunks} onChange={setIncludeChunks} disabled={cutList.loading} />
+                )}
+                {cutList.error && <p className="text-sm text-[var(--warn-text)]">{cutList.error}</p>}
+              </div>
+            )
+          }
         />
       )}
       {job && (

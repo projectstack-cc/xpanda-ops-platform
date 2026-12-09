@@ -8,11 +8,14 @@
 // lgx-c-03: the <tr> became an <li> for LinkedListGroups, in three width-driven layouts (the dashboard
 // measures its list column -- see useElementWidth): `wide` one-line grid rows in the old column order
 // (ROW_GRID, header row in the dashboard), `compact` two-line rows, `card` phone cards with a labelled
-// action row. Every value the table row showed stays in every layout. Keyboard access is the jbr-04
-// stretched-button pattern: the INV/customer text is a real <button> whose ::after covers the row;
-// BolActions and the "Time changed" pill sit `relative z-10` above it. No click handler on the <li>.
+// action row. Every value the table row showed stays in every layout. Keyboard access: the INV/customer
+// text is a real <button> (aria-label "Open shipment …", ring on the <li>). lgx-c-04: its stretched
+// ::after overlay is gone (it hid the cells' title tooltips); a click elsewhere on the <li> opens the
+// panel instead -- a mouse convenience duplicating the button (lib/rowClick: not on controls, not after
+// a drag-selection).
 import type { ReactNode } from "react";
 import BolActions from "./BolActions";
+import { isOpenButtonClick, isRowOpenClick } from "@/lib/rowClick";
 import { formatDuration } from "@/lib/time";
 import { formatEtDateTime } from "@/lib/etDateTime";
 import { formatUsdCents } from "@/lib/money";
@@ -173,13 +176,15 @@ export default function ShipmentRow({
       {loadsChip}
     </span>
   );
-  // jbr-04 stretched button: its ::after covers the <li>, so a click anywhere on the row opens the panel.
+  // The row's real open control (keyboard / assistive tech); the <li> click duplicates it for the mouse.
   const openBtn = (children: ReactNode, cls = "") => (
     <button
       type="button"
-      onClick={() => onOpen(s)}
+      onClick={(e) => {
+        if (isOpenButtonClick(e)) onOpen(s);
+      }}
       aria-label={openLabel}
-      className={`lgx-open block min-w-0 text-left cursor-pointer focus-visible:outline-none after:absolute after:inset-0 after:content-[''] ${cls}`}
+      className={`lgx-open block min-w-0 text-left cursor-pointer select-text focus-visible:outline-none ${cls}`}
     >
       {children}
     </button>
@@ -372,9 +377,13 @@ export default function ShipmentRow({
   );
 
   return (
+    // Mouse convenience: duplicates the open button (lib/rowClick skips controls and drag-selections).
     <li
       data-entry={s.entry_key ?? s.id}
-      className={`relative border-b border-[var(--line)] last:border-0 transition-colors has-[.lgx-open:focus-visible]:ring-2 has-[.lgx-open:focus-visible]:ring-inset has-[.lgx-open:focus-visible]:ring-[var(--brand)] ${
+      onClick={(e) => {
+        if (isRowOpenClick(e)) onOpen(s);
+      }}
+      className={`relative cursor-pointer border-b border-[var(--line)] last:border-0 transition-colors has-[.lgx-open:focus-visible]:ring-2 has-[.lgx-open:focus-visible]:ring-inset has-[.lgx-open:focus-visible]:ring-[var(--brand)] ${
         selected ? "bg-[var(--info-bg)] shadow-[inset_3px_0_0_var(--info-text)]" : "hover:bg-[var(--ghost-bg)]"
       }`}
     >

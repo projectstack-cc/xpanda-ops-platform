@@ -376,7 +376,9 @@ export default function ShipmentDashboard({
   }, [filteredRows]);
 
   // The open panel's row; kept as the last seen object if a reload drops it, so the panel doesn't vanish mid-read.
-  const foundPanelShipment = panelKey ? rows?.find((s) => (s.entry_key ?? s.id) === panelKey) ?? null : null;
+  // lgx-c-04: calendar pills open the panel too; they come from calendarRows (the month), not rows (the week).
+  const matchesPanel = (s: ShipmentListItem) => (s.entry_key ?? s.id) === panelKey;
+  const foundPanelShipment = panelKey ? rows?.find(matchesPanel) ?? calendarRows?.find(matchesPanel) ?? null : null;
   if (foundPanelShipment) lastPanelShipmentRef.current = foundPanelShipment;
   const panelShipment = panelKey
     ? foundPanelShipment ??
@@ -551,8 +553,7 @@ export default function ShipmentDashboard({
           /* Calendar View */
           <ShipmentCalendar
             shipments={calendarRows || rows || []}
-            onViewBol={setViewerJobId}
-            onGenerateBol={setGenerateJobId}
+            onOpen={openPanel}
             onFilterDate={(dateStr) => {
               setSearchQuery(dateStr);
               setViewMode("list");

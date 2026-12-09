@@ -8,8 +8,10 @@
 //      the row's Edit button; jbr-05 removed the board's own OrderEditModal mount.)
 // jbr-04 — the day tables became lists (LinkedListGroups): a CSS-grid row on md+ (priority stripe,
 //   customer, ship-to, lines, crew, status chip + print), a card below md. The customer name is a real
-//   button stretched over the row (after:inset-0), so every row is keyboard-reachable; the chip and
-//   print button sit above it (z-10). No click handler on the <li>.
+//   button, so every row is keyboard-reachable. lgx-c-04: it is no longer stretched over the row (that
+//   ::after overlay hid the cells' title tooltips); a click elsewhere on the <li> opens the panel instead,
+//   a mouse convenience duplicating the button (lib/rowClick: not on the chip, print button or other
+//   controls, not after a drag-selection).
 // board-ui-01: renamed "Job Board" (legacy parity) and rebuilt on the shared dashboard kit to
 // mirror /v2/logistics — title block, StatTile status cards, toolbar (List/Calendar, week
 // selector, search, status filter), and day-grouped tables. Filtering is client-side, list only.
@@ -40,6 +42,7 @@ import { splitDaysLabel } from "@/lib/board/splitDays";
 import { BOARD_ACTIVE_STATUSES } from "@/lib/board/statusOptions";
 import { boardPermissions } from "@/lib/board/permissions";
 import { printCutList } from "@/lib/board/printCutList";
+import { isOpenButtonClick, isRowOpenClick } from "@/lib/rowClick";
 import { LiveLoadChip, liveTimeLabel } from "@/components/LiveLoadMarker";
 
 export interface BoardJob {
@@ -302,9 +305,12 @@ export default function ProductionBoard({ userName, isAdmin, permissions }: Prod
     const openBtn = (cls: string) => (
       <button
         type="button"
-        onClick={() => openPanel(job.id)}
+        onClick={(e) => {
+          if (isOpenButtonClick(e)) openPanel(job.id);
+        }}
         aria-label={openLabel}
-        className={`jbr-open block w-full min-w-0 truncate text-left text-text cursor-pointer focus-visible:outline-none after:absolute after:inset-0 after:content-[''] ${cls}`}
+        title={job.customer || undefined}
+        className={`jbr-open block w-full min-w-0 truncate text-left text-text cursor-pointer select-text focus-visible:outline-none ${cls}`}
       >
         {job.customer || "—"}
       </button>
@@ -335,11 +341,15 @@ export default function ProductionBoard({ userName, isAdmin, permissions }: Prod
     );
     const priorityText = tone.key !== "normal" && <span className="sr-only">Priority: {tone.label}</span>;
     return (
+      // Mouse convenience: duplicates the open button (lib/rowClick skips controls and drag-selections).
       <li
         ref={(el) => {
           rowRefs.current[job.id] = el;
         }}
-        className={`relative border-b border-[var(--line)] last:border-0 transition-colors hover:bg-[var(--ghost-bg)] has-[.jbr-open:focus-visible]:ring-2 has-[.jbr-open:focus-visible]:ring-inset has-[.jbr-open:focus-visible]:ring-[var(--brand)] has-[[aria-expanded=true]]:z-20 ${
+        onClick={(e) => {
+          if (isRowOpenClick(e)) openPanel(job.id);
+        }}
+        className={`relative cursor-pointer border-b border-[var(--line)] last:border-0 transition-colors hover:bg-[var(--ghost-bg)] has-[.jbr-open:focus-visible]:ring-2 has-[.jbr-open:focus-visible]:ring-inset has-[.jbr-open:focus-visible]:ring-[var(--brand)] has-[[aria-expanded=true]]:z-20 ${
           highlightedId === job.id || selected ? "bg-[var(--info-bg)]" : ""
         } ${selected ? "shadow-[inset_3px_0_0_var(--info-text)]" : ""}`}
       >

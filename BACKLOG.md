@@ -56,23 +56,16 @@ Series from the approved canvas ("v2 Home + Nav redesign" → Job Board page, 20
   tap **Print cut list** in the panel: the dialog must show the cut list, and printing must still work if the
   dialog stays open past ~1 s (the hidden frame is removed 1 s after `afterprint`, or 60 s at the latest).
 
-### Logistics cleanup (lgx-c)
+### Logistics cleanup (lgx-c) — DONE 2026-12-09
 
-Decided 2026-12-08: the Logistics dashboard (`/v2/logistics`) gets the Job Board's jbr treatment as a cleanup,
-not a workflow change (Kevin likes the board as it is). `ShipmentEditModal` stays as the full edit; the
-shipment side panel matches the Job Board's panel and keeps the minimap. Scope doc
-(`claude/logistics-cleanup-scope.md`) lives in the Claude project, not this repo.
+lgx-c-01…04 shipped (`eb57442`, `57d53a0`, `4405c2d`, lgx-c-04); details in CHANGELOG. Follow-ups:
 
-- [x] **lgx-c-01** — extract the side-panel shell from `OrderPanel` into `components/panel/` (no visible change).
-- [x] **lgx-c-02** — the shipment panel (read view) on `SidePanel`, replacing the row drop-down; keeps the minimap.
-- [x] **lgx-c-03** — rows become a list, plus phone cards.
-- [ ] **lgx-c-04** — phone calendar and cleanup.
-  - Found in lgx-c-03: the stretched open button (jbr-04 pattern) covers the row's cells, so their `title`
-    tooltips (distance/ETA "car profile, no traffic", truncated delivery time, trailer, BOL #, fees) no
-    longer show on hover. The Job Board has the same trade-off. Options: move the hints into the panel,
-    or put the tooltip texts on small `relative z-10` elements.
-  - Found in lgx-c-03: on phones `Modal` is a bottom sheet (Generate BOL measured 390×760 from y=84 on a
-    390×844 screen), not full screen. It sits above everything; making it full screen is a shared-`Modal` change.
+- [ ] **lgx-c-04 follow-up — `DocumentViewerModal` scrolls slightly at laptop heights.** The prompt's viewer height
+  `innerHeight − 220` plus the modal's header/padding and PdfViewer's Print/Download row comes to ~30px over `Modal`'s
+  `max-h-[90vh]` at 900px tall, so the modal scrolls a little. `innerHeight − 260` would fit (still ≥ 600px at 900).
+- [ ] **lgx-c-04 follow-up — `StatusChipMenu`'s open list is a plain `<ul>` (no `role=menu`).** The row-click guard
+  (`lib/rowClick.ts`) skips its buttons, but a click on the list's 4px padding reaches the `<li>` and opens the panel.
+  Giving the list `role="menu"` (items `menuitem`) would close it.
 
 ### Logistics dashboard — legacy `logistics/index.html` (Classic) → `/v2/logistics` · LEGACY RETIRED (lbr-11)
 
