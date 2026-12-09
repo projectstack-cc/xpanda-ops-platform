@@ -72,6 +72,8 @@ import { isDiversiTechCustomer } from "@/lib/diversitechLabels";
 import { LINE_REQUIRED_MESSAGE, PROCESSES, hasProductionLine, mergeProcesses, parseProcesses } from "@/lib/processes";
 import { linesMissingDims, missingDimsMessage } from "@/lib/orderLineDims";
 import { fmtShortDate } from "@/lib/week";
+import ChangesSection from "@/components/changeAlerts/ChangesSection";
+import type { JobAlerts } from "@/lib/changeAlerts/types";
 
 // What GET /v2/api/board/:id returns, as far as the panel (and its jbr-03 edits) needs it.
 interface PanelJob {
@@ -149,6 +151,14 @@ interface OrderPanelProps {
   leavePending?: boolean;
   onLeaveConfirm?: () => void;
   onLeaveCancel?: () => void;
+  /** chg-02: this order's open production change warnings (the board's polled list), if any. */
+  changeAlerts?: JobAlerts;
+  /** chg-02: non-zero after a banner click — scroll the Changes section into view, then onChangesScrolled. */
+  changesScroll?: number;
+  /** chg-02: the scroll ran; the board clears changesScroll (so a remount or a later row open doesn't repeat it). */
+  onChangesScrolled?: () => void;
+  /** chg-02: after Acknowledge — refresh the board's list (banner + row markers). */
+  onChangeAlertsChanged?: () => void;
 }
 
 type SectionKey = "schedule" | "lines" | "shipping" | "instructions";
@@ -278,6 +288,10 @@ function PanelBody({
   leavePending = false,
   onLeaveConfirm,
   onLeaveCancel,
+  changeAlerts,
+  changesScroll = 0,
+  onChangeAlertsChanged,
+  onChangesScrolled,
 }: OrderPanelProps & { jobId: string }) {
   const router = useRouter();
   const [data, setData] = useState<PanelResponse | null>(null);
@@ -771,6 +785,19 @@ function PanelBody({
               />
               {liveChip}
             </div>
+
+            {/* chg-02: Changes first — open production warnings, Acknowledge (jobs edit), history. */}
+            <ChangesSection
+              jobId={job.id}
+              team="production"
+              ackKind="lines"
+              hasOpen={!!changeAlerts && changeAlerts.lines.length > 0}
+              openKey={changeAlerts ? changeAlerts.lines.map((a) => a.id).join(",") : ""}
+              canAck={canEditSchedule}
+              onAcked={() => onChangeAlertsChanged?.()}
+              scrollRequest={changesScroll}
+              onScrolled={onChangesScrolled}
+            />
 
             <Section title={SECTION_LABEL.schedule} action={editAction("schedule", canEditSchedule)}>
               {editing === "schedule" && draft ? (

@@ -2467,7 +2467,7 @@ function addLineItemRow(data) {
     <input type="text"   class="li-part" placeholder="Part #"      value="${esc(data?.part_number  ?? '')}">
     <input type="text"   class="li-desc" placeholder="Description" value="${esc(data?.description  ?? '')}">
     <span style="display:flex;align-items:center;gap:4px;">
-      <input type="number" class="li-qty"  placeholder="Qty" value="${data?.quantity ?? ''}" min="0" style="flex:1;">
+      <input type="number" class="li-qty"  placeholder="Qty" value="${data?.quantity ?? ''}" min="0" step="any" style="flex:1;">
       ${isBdft ? '<span style="font-size:10px;font-weight:700;background:var(--warn-bg);color:var(--warn-text);border:1px solid var(--warn-border);border-radius:3px;padding:1px 4px;white-space:nowrap;">BDFT</span>' : ''}
     </span>
     <input type="text"   class="li-dims" placeholder="Dims"        value="${esc(data?.dimensions   ?? '')}">
@@ -2662,7 +2662,7 @@ function collectLineItems() {
         part_id:     row.dataset.partId || null,
         part_number: row.querySelector('.li-part').value.trim(),
         description: row.querySelector('.li-desc').value.trim(),
-        quantity:    parseInt(row.querySelector('.li-qty').value,  10) || 0,
+        quantity:    Number(row.querySelector('.li-qty').value) || 0, // chg-02: same as v2 (parseInt dropped 12.5 → 12)
         dimensions:  row.querySelector('.li-dims').value.trim(),
         density:     row.querySelector('.li-density').value.trim(),
         sort_order:  i,

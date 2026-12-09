@@ -16,7 +16,7 @@
 // mirror /v2/logistics — title block, StatTile status cards, toolbar (List/Calendar, week
 // selector, search, status filter), and day-grouped tables. Filtering is client-side, list only.
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Loader2, Printer, RefreshCw, X } from "lucide-react";
+import { AlertTriangle, Loader2, Printer, RefreshCw, X } from "lucide-react";
 import PlatformHeader from "@/components/PlatformHeader";
 import DashboardToolbar from "@/components/dashboard/DashboardToolbar";
 import ViewModeToggle from "@/components/dashboard/ViewModeToggle";
@@ -44,6 +44,8 @@ import { boardPermissions } from "@/lib/board/permissions";
 import { printCutList } from "@/lib/board/printCutList";
 import { isOpenButtonClick, isRowOpenClick } from "@/lib/rowClick";
 import { LiveLoadChip, liveTimeLabel } from "@/components/LiveLoadMarker";
+import ChangeBanner from "@/components/changeAlerts/ChangeBanner";
+import { useChangeAlerts } from "@/lib/changeAlerts/useChangeAlerts";
 
 export interface BoardJob {
   id: string;
@@ -160,6 +162,11 @@ export default function ProductionBoard({ userName, isAdmin, permissions }: Prod
   // waits for its "Discard unsaved changes?" answer.
   const [panelDirty, setPanelDirty] = useState(false);
   const [leaveAction, setLeaveAction] = useState<(() => void) | null>(null);
+  // chg-02: open production change warnings (polled 60 s) → sticky banner, row "Changed" markers, and
+  // the panel's Changes section. A banner click bumps changesScroll so the panel scrolls to Changes.
+  const changeAlerts = useChangeAlerts("production");
+  const [changesScroll, setChangesScroll] = useState(0);
+  const changesSeq = useRef(0); // monotonic, so a repeat request is never mistaken for one already handled
 
   // Week offset: 0 = This Week (default), 1 = Next Week, null = Show All — logistics parity.
   const [weekOffset, setWeekOffset] = useState<number | null>(0);
@@ -267,6 +274,26 @@ export default function ProductionBoard({ userName, isAdmin, permissions }: Prod
     });
   }
 
+  // chg-02: banner row → the order's panel (through the jbr-02 dirty guard) scrolled to Changes. The
+  // panel loads the order itself, so orders outside the current week / filters open the same way.
+  function openFromBanner(jobId: string) {
+    if (jobId === panelId) {
+      setChangesScroll(++changesSeq.current);
+      return;
+    }
+    requestLeave(() => {
+      setPanelRefresh(0);
+      setPanelId(jobId);
+      setChangesScroll(++changesSeq.current);
+    });
+  }
+
+  // Board reload after a save / refresh also re-reads the warnings (a Lines save records one at once).
+  function reloadAll() {
+    load();
+    void changeAlerts.refresh();
+  }
+
   async function handlePrint(job: BoardJob) {
     if (printingIds.has(job.id)) return;
     setPrintError(null);
@@ -301,6 +328,7 @@ export default function ProductionBoard({ userName, isAdmin, permissions }: Prod
     const crew = job.assignees.length ? job.assignees.join(", ") : null;
     const readOnly = isReadOnlyJob(job);
     const busy = printingIds.has(job.id);
+    const changed = (changeAlerts.byJobId.get(job.id)?.lines.length ?? 0) > 0;
     const openLabel = `Open order ${job.customer || "Untitled order"}, INV ${job.invoice_number || "none"}`;
     const openBtn = (cls: string) => (
       <button
@@ -319,6 +347,13 @@ export default function ProductionBoard({ userName, isAdmin, permissions }: Prod
       <>
         <StopChip stop={job.trailer_stop} />
         {job.live_load && <LiveLoadChip loads={partialLiveLoads(job)} time={liveTimeLabel(job.live_times, job.live_loads)} />}
+        {/* chg-02: open production change warnings on this order. */}
+        {changed && (
+          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-xs font-semibold whitespace-nowrap bg-[var(--warn-bg)] text-[var(--warn-text)] border border-[var(--warn-border)]">
+            <AlertTriangle size={12} aria-hidden="true" />
+            Changed
+          </span>
+        )}
         {/* board-search-01: archived marker (shipped already reads "Shipped" on the status chip). */}
         {job.is_archived && (
           <span className="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium whitespace-nowrap bg-[var(--ghost-bg)] text-[var(--text-muted)] border border-[var(--border)]">
@@ -351,7 +386,9 @@ export default function ProductionBoard({ userName, isAdmin, permissions }: Prod
         }}
         className={`relative cursor-pointer border-b border-[var(--line)] last:border-0 transition-colors hover:bg-[var(--ghost-bg)] has-[.jbr-open:focus-visible]:ring-2 has-[.jbr-open:focus-visible]:ring-inset has-[.jbr-open:focus-visible]:ring-[var(--brand)] has-[[aria-expanded=true]]:z-20 ${
           highlightedId === job.id || selected ? "bg-[var(--info-bg)]" : ""
-        } ${selected ? "shadow-[inset_3px_0_0_var(--info-text)]" : ""}`}
+        } ${selected ? "shadow-[inset_3px_0_0_var(--info-text)]" : ""} ${
+          changed ? "outline outline-1 -outline-offset-1 outline-[var(--warn-border)]" : ""
+        }`}
       >
         {/* md+: grid row */}
         <div className={`hidden md:grid ${ROW_GRID} px-3 py-2`}>
@@ -548,6 +585,14 @@ export default function ProductionBoard({ userName, isAdmin, permissions }: Prod
       <div className="flex-1 lg:flex lg:min-h-0">
       <div className="min-w-0 lg:flex-1 lg:overflow-y-auto">
       <div className="w-full max-w-screen-2xl mx-auto px-4 py-6 space-y-5">
+        {/* chg-02: sticky change-warning banner (nothing when there are no open production warnings). The
+            bg-bg band keeps scrolled rows from showing through the dark theme's translucent --warn-bg. */}
+        <ChangeBanner
+          jobs={changeAlerts.jobs}
+          title={(n) => `${n} ${n === 1 ? "order" : "orders"} changed: check before cutting`}
+          onOpen={openFromBanner}
+          className="sticky top-0 z-20 -my-2 py-2 bg-bg"
+        />
         {/* Title */}
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
@@ -557,7 +602,7 @@ export default function ProductionBoard({ userName, isAdmin, permissions }: Prod
           <div className="flex items-center gap-2">
             <button
               type="button"
-              onClick={load}
+              onClick={reloadAll}
               className="inline-flex items-center justify-center w-9 h-9 rounded-lg border border-[var(--border)] bg-surface text-muted hover:text-text hover:bg-[var(--ghost-bg)] transition-colors cursor-pointer"
               title="Refresh"
               aria-label="Refresh board"
@@ -711,7 +756,7 @@ export default function ProductionBoard({ userName, isAdmin, permissions }: Prod
         permissions={permissions}
         assignableUsers={assignableUsers}
         boardJobs={data?.jobs ?? []}
-        onChanged={load}
+        onChanged={reloadAll}
         onViewBol={setBolJobId}
         liveLoads={panelJob?.live_load ? partialLiveLoads(panelJob) ?? [] : null}
         loadDays={panelJob?.load_days}
@@ -725,6 +770,10 @@ export default function ProductionBoard({ userName, isAdmin, permissions }: Prod
           next?.();
         }}
         onLeaveCancel={() => setLeaveAction(null)}
+        changeAlerts={panelId ? changeAlerts.byJobId.get(panelId) : undefined}
+        changesScroll={changesScroll}
+        onChangesScrolled={() => setChangesScroll(0)}
+        onChangeAlertsChanged={() => void changeAlerts.refresh()}
       />
       </div>
 

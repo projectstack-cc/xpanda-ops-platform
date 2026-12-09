@@ -72,7 +72,7 @@ lgx-c-01…04 shipped (`eb57442`, `57d53a0`, `4405c2d`, lgx-c-04); details in CH
 Scope doc: `claude/change-warnings-scope.md` (Claude project). Sticky banners, not widgets (Steve, 2026-12-08).
 
 - [x] **chg-01** — recording (`order_change_alerts`, all six hooks) + `/v2/api/change-alerts` read/ack API, no UI. Shipped; see CHANGELOG → Database / API.
-- [ ] **chg-02** — Job Board: sticky banner, row highlight, panel list, Acknowledge (`team=production`, `lines`).
+- [x] **chg-02** — Job Board: sticky banner, row "Changed" marker, panel Changes section + Acknowledge (`team=production`, `lines`); Classic qty parse fix. Shipped; see CHANGELOG → Job Board.
 - [ ] **chg-03** — Logistics: sticky banner, line changes, "Reprinted & verified" (`team=logistics`, `lines` + `bol`).
 - [ ] **chg-01 open question — QB address changes.** QB apply can change the ship-to, but Steve's rule 3 lists only the
   orders / shipments / legacy jobs PUTs as carrier/address/load-count sources, so QB records `lines` (+ `Lines changed:`
@@ -85,10 +85,6 @@ Scope doc: `claude/change-warnings-scope.md` (Claude project). Sticky banners, n
   per-load carriers `PUT /v2/api/orders/:id/load-carriers`, manual delivery times `PUT /v2/api/orders/:id/load-times`,
   per-load ship day on `PUT /v2/api/loading-assignments`, the board quick-edit `ship_date` (`PUT /v2/api/board/:id`), and
   direct BOL edits (`PUT /v2/api/bols/:id`, which are the reprint itself). Ask Steve which should raise a `bol` alert.
-- [ ] **chg-01 note — Classic resave truncates fractional qty.** `jobs/index.html` `collectLineItems()` sends
-  `parseInt(qty)`, so a Classic save of an order with a stored qty like 12.5 really stores 12 and records a truthful
-  `Qty 12.5 → 12` alert (and drops lines with neither part # nor description, a real delete → `−1 line`). v2 clients pass
-  stored values through unchanged. Goes away with Classic's retirement.
 
 ### Logistics dashboard — legacy `logistics/index.html` (Classic) → `/v2/logistics` · LEGACY RETIRED (lbr-11)
 
