@@ -9,7 +9,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { CheckCircle2 } from "lucide-react";
 import { useLang } from "@/components/lang";
-import LangSelect from "@/components/LangSelect";
 import { getBlock, mediaUrls, TRAINING_POSTER } from "@/lib/safety/trainingBlocks";
 import { blockText, formatYmd, videoText } from "@/lib/safety/blockText";
 import { etNowWallClock } from "@/lib/etDateTime";
@@ -108,7 +107,6 @@ export default function TrainingBlock({ blockId, userName }: { blockId: string; 
           <h1 className="mt-0.5 mb-0.5 text-[22px] font-bold tracking-tight">{txt.title}</h1>
           <p className="m-0 text-sm text-muted">{txt.topics}</p>
         </div>
-        <LangSelect />
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_minmax(300px,380px)] gap-5 items-start">

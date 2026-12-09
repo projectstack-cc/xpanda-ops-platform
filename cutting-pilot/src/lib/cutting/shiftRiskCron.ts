@@ -7,74 +7,30 @@
 // won the claim (same pattern as latePickupCron.ts). job_shifts has no date, so an unfinished job
 // re-alerts every work day until cutting finishes or the chip is removed. Cron context: no session,
 // no X-User-*, no cookies, and never getCloudflareContext() — the env comes from scheduled().
+// home-02: the candidate query, the last-shift filter, the line counts and the "finished" skip rule moved verbatim to
+// shiftRiskJobs.ts (shared with the manager home's at-risk count); behaviour unchanged.
 import type { D1Database } from "@cloudflare/workers-types";
 import { dispatchNotification, type PushEnv } from "@/lib/push";
 import { deriveStatuses } from "@/lib/schedule-status";
 import { SHIFTS, dueCheckpoints, lastShift, type ShiftKey } from "./shiftRisk";
+import { allByJobIds, cuttingFinished, jobsLastOn, loadCandidateJobs, loadLineCounts } from "./shiftRiskJobs";
 
 export interface ShiftRiskEnv extends PushEnv {
   DB: D1Database;
-}
-
-const CHUNK = 90; // D1 100-bound-param ceiling
-
-interface CandidateJob {
-  jobId: string;
-  customer: string | null;
-  invoiceNumber: string | null;
-  status: string;
-  shifts: string[];
-}
-
-async function allByJobIds<T>(db: D1Database, ids: string[], sqlFor: (ph: string) => string): Promise<T[]> {
-  const out: T[] = [];
-  for (let i = 0; i < ids.length; i += CHUNK) {
-    const chunk = ids.slice(i, i + CHUNK);
-    const { results } = await db.prepare(sqlFor(chunk.map(() => "?").join(","))).bind(...chunk).all<T>();
-    out.push(...(results ?? []));
-  }
-  return out;
 }
 
 export async function runShiftRiskCheck(env: ShiftRiskEnv): Promise<void> {
   const due = dueCheckpoints(new Date());
   if (due.length === 0) return; // most ticks: no queries at all
 
-  const { results } = await env.DB.prepare(
-    `SELECT js.job_id, js.shift, j.customer, j.invoice_number, j.status
-       FROM job_shifts js
-       JOIN jobs j ON j.id = js.job_id
-      WHERE j.archived_at IS NULL
-        AND j.status IN ('not_started','in_production','loading')`
-  ).all<{ job_id: string; shift: string; customer: string | null; invoice_number: string | null; status: string }>();
-
-  const byJob = new Map<string, CandidateJob>();
-  for (const r of results ?? []) {
-    let job = byJob.get(r.job_id);
-    if (!job) {
-      job = { jobId: r.job_id, customer: r.customer, invoiceNumber: r.invoice_number, status: r.status, shifts: [] };
-      byJob.set(r.job_id, job);
-    }
-    job.shifts.push(r.shift);
-  }
-
   // Multi-shift jobs alert only on their last assigned shift.
   const dueShifts = new Set<ShiftKey>(due.map((d) => d.shift));
-  const matched = Array.from(byJob.values()).filter((j) => {
-    const last = lastShift(j.shifts);
-    return last != null && dueShifts.has(last);
-  });
+  const matched = jobsLastOn(await loadCandidateJobs(env.DB), dueShifts);
   if (matched.length === 0) return;
 
   const ids = matched.map((j) => j.jobId);
-  const [lineCounts, openSessions, derived] = await Promise.all([
-    allByJobIds<{ job_id: string; n: number; complete: number }>(
-      env.DB,
-      ids,
-      (ph) =>
-        `SELECT job_id, COUNT(*) AS n, SUM(line_status = 'complete') AS complete
-           FROM cutting_lines WHERE job_id IN (${ph}) GROUP BY job_id`
-    ),
+  const [countsByJob, openSessions, derived] = await Promise.all([
+    loadLineCounts(env.DB, ids),
     // Derived status can read Loading while a session is still open, so check sessions directly.
     allByJobIds<{ job_id: string }>(
       env.DB,
@@ -83,16 +39,15 @@ export async function runShiftRiskCheck(env: ShiftRiskEnv): Promise<void> {
     ),
     deriveStatuses(env.DB, ids),
   ]);
-  const countsByJob = new Map(lineCounts.map((r) => [r.job_id, { n: Number(r.n) || 0, complete: Number(r.complete) || 0 }]));
   const openSessionJobs = new Set(openSessions.map((r) => r.job_id));
 
   let claimed = 0;
   let notified = 0;
 
   for (const job of matched) {
-    const { n, complete } = countsByJob.get(job.jobId) ?? { n: 0, complete: 0 };
-    if (n > 0 && complete === n) continue; // cutting finished
-    if (n === 0 && job.status === "loading") continue; // no cutting work
+    const counts = countsByJob.get(job.jobId);
+    if (cuttingFinished(counts, job.status)) continue; // cutting finished, or no cutting work on a Loading job
+    const n = counts?.n ?? 0;
 
     const last = lastShift(job.shifts) as ShiftKey;
     const d = derived.get(job.jobId);

@@ -39,3 +39,24 @@ export async function nextShippingDateStr(db: D1Database): Promise<string> {
   }
   return etDateStr(1);
 }
+
+/** home-02: the BOL Email candidates query, moved verbatim from GET /v2/api/bol-email/candidates (shared with the
+ *  manager home). Seal/Lisma BOLs whose load (else order) ships on `shipDate`. */
+export async function fetchBolEmailCandidates(db: D1Database, shipDate: string): Promise<Record<string, unknown>[]> {
+  const rows = await db.prepare(`
+      SELECT b.*,
+             j.customer, j.invoice_number, j.po_number,
+             la.trailer_number, la.load_number AS la_load_number,
+             lb.bay_number, lb.label AS bay_label,
+             COALESCE(la.ship_date, j.ship_date) AS effective_ship_date
+      FROM bols b
+      JOIN jobs j ON b.job_id = j.id
+      LEFT JOIN loading_assignments la
+             ON la.job_id = b.job_id AND la.load_number = b.load_number
+      LEFT JOIN loading_bays lb ON la.bay_id = lb.id
+      WHERE (b.carrier_name LIKE 'LISMA%' OR b.carrier_name LIKE 'SEAL%')
+        AND date(COALESCE(la.ship_date, j.ship_date)) = date(?)
+      ORDER BY j.customer ASC, b.load_number ASC
+    `).bind(shipDate).all();
+  return (rows.results || []) as Record<string, unknown>[];
+}

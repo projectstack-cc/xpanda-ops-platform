@@ -1,14 +1,11 @@
 // src/lib/home/me.ts — home-01
 // The floor home's "My day" data (GET /v2/api/home/me). Thin wrappers over the existing loaders, so the home
-// shows exactly what the Schedule TV, the Safety hub and the Shift Notes card show:
+// shows exactly what the Schedule TV and the Shift Notes card show (home-02: safety left "My day"):
 // - tasks: lib/tasks/db loadDayTasks (what /v2/api/tasks/board reads), filtered to the caller's own tasks;
-// - safety: lib/safety/records listUserCompletions + readyBlocks (what /v2/api/safety/me + the hub use);
 // - notes: loadUnviewedNotes (what /v2/api/notes/unviewed-count reads).
 import type { D1Database } from "@cloudflare/workers-types";
 import { loadDayTasks, type DayTask } from "@/lib/tasks/db";
 import { SHIFT_ORDER, formatSlot, type ShiftKey } from "@/lib/tasks/board";
-import { listUserCompletions } from "@/lib/safety/records";
-import { readyBlocks } from "@/lib/safety/trainingBlocks";
 
 export interface HomeTask {
   id: string;
@@ -21,12 +18,10 @@ export interface HomeTask {
   jobs: { job_id: string; invoice_number: string }[];
 }
 
-export interface HomeSafety { nextBlock?: { id: string; label: string; n: string } }
 export interface HomeNotes { unviewed: number; latest?: string }
 
 export interface HomeMe {
   tasks: HomeTask[];
-  safety: HomeSafety | null;
   notes: HomeNotes | null;
 }
 
@@ -61,18 +56,6 @@ export function myTasks(day: DayTask[], userId: string): HomeTask[] {
 
 export async function loadMyTasks(DB: D1Database, date: string, userId: string): Promise<HomeTask[]> {
   return myTasks(await loadDayTasks(DB, date), userId);
-}
-
-/** The first READY block with no non-voided completion, in block order (the hub's done rule). */
-export function nextSafetyBlock(completedBlockIds: Iterable<string>): HomeSafety {
-  const done = new Set(completedBlockIds);
-  const b = readyBlocks().find((x) => !done.has(x.id));
-  return b ? { nextBlock: { id: b.id, n: b.n, label: `Block ${b.n}` } } : {};
-}
-
-export async function loadSafety(DB: D1Database, userId: string): Promise<HomeSafety> {
-  const rows = await listUserCompletions(DB, userId);
-  return nextSafetyBlock(rows.map((r) => r.block_id));
 }
 
 /** Shared with /v2/api/notes/unviewed-count: unviewed count + the newest unviewed note's subject. */

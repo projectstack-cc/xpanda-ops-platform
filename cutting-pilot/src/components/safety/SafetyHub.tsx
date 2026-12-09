@@ -6,7 +6,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { Phone, ArrowRight } from "lucide-react";
 import { useLang } from "@/components/lang";
-import LangSelect from "@/components/LangSelect";
 import { readyBlocks } from "@/lib/safety/trainingBlocks";
 import { blockText, formatYmd } from "@/lib/safety/blockText";
 import {
@@ -44,7 +43,6 @@ export default function SafetyHub({ canManage }: { canManage: boolean }) {
           <h1 className="m-0 text-[22px] font-bold tracking-tight">{t("safety.pageTitle")}</h1>
           <p className="m-0 text-sm text-muted">{t("safety.subtitle")}</p>
         </div>
-        <LangSelect />
       </div>
 
       {/* Emergency — always first, never depends on the API. */}

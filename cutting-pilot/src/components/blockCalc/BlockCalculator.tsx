@@ -15,7 +15,6 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { ChevronDown, FileSpreadsheet, Library, Plus, Printer, X } from "lucide-react";
 import { useLang } from "@/components/lang";
-import LangSelect from "@/components/LangSelect";
 import MetricTile from "@/components/dashboard/MetricTile";
 import SearchPickerModal, { type SearchPickerItem } from "@/components/SearchPickerModal";
 import { loadPartsLibrary } from "@/lib/partsCache";
@@ -455,7 +454,6 @@ export default function BlockCalculator() {
           <p className="text-sm text-muted">{t("blockCalc.pageSubtitle")}</p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <LangSelect />
           <div className="hidden md:block">{calcButtons(false)}</div>
         </div>
       </div>

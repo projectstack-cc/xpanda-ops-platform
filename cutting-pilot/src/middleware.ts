@@ -20,6 +20,9 @@ import { validateSession, hasPermission, SessionLookupError } from "@/lib/sessio
 // First matching prefix wins. A path with no match falls through with no permission gate
 // (still session-gated above) — same as an un-mapped path in the legacy PATH_PERMISSION_MAP.
 const PERMISSION_MAP: Array<{ prefix: string; keys: string[] }> = [
+  // home-02: the manager home's live panels. Only this exact API is mapped — /v2 and /v2/api/home/me stay
+  // unmapped (signed-in only); never add a /v2 or /v2/api/home prefix (every v2 route starts with /v2).
+  { prefix: "/v2/api/home/manager", keys: ["home.manager"] },
   // admin-02 — v2 Admin. Page: either key (Parts tab is open to manufacturing.calculators, as legacy
   // /api/parts is). API: `admin`; real-admin-only routes also self-check X-User-Is-Real-Admin
   // (lib/admin/guard.ts). Parts reuse legacy /api/parts — no /v2/api/admin parts route.

@@ -210,3 +210,12 @@ export async function applyPending(
     `Invoice ${doc} — ${row.kind} applied by ${actor.name || "someone"}`, "qb_pending_change", id);
   return { ok: true, status: 200, body: { ok: true, id, kind: row.kind, job_id: jobId } };
 }
+
+/** home-02: the review-queue list query, moved verbatim from GET /v2/api/qb/pending (shared with the manager home).
+ *  Newest first, capped at 200; `status` is already validated by the caller ("all" = every status). */
+export async function listPendingRows(db: D1Database, status: string): Promise<PendingRow[]> {
+  const rows = status === "all"
+    ? await db.prepare(`SELECT * FROM qb_pending_changes ORDER BY last_event_at DESC LIMIT 200`).all<PendingRow>()
+    : await db.prepare(`SELECT * FROM qb_pending_changes WHERE status = ? ORDER BY last_event_at DESC LIMIT 200`).bind(status).all<PendingRow>();
+  return rows.results ?? [];
+}

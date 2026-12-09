@@ -15,8 +15,9 @@ import { getEnv } from "@/lib/db";
 import { etNowWallClock } from "@/lib/etDateTime";
 import {
   ATTENTION_STATUSES, addDaysEt, buildDesk, etWeekRange, validDeskRange,
-  type DeskJobRow, type DeskLineRow, type DeskLoadChangeRow, type DeskScheduleRow, type DeskScopeJobRow,
+  type DeskJobRow, type DeskLineRow, type DeskLoadChangeRow, type DeskScopeJobRow,
 } from "@/lib/orders/desk";
+import { fetchUnmatchedScheduleRows } from "@/lib/orders/deskDb";
 import type { DeskBasis, DeskResponse } from "@/types/ordersDesk";
 
 const CHUNK = 90;
@@ -113,19 +114,13 @@ export async function GET(request: NextRequest) {
 
     // 5. Schedule gaps: unmatched rows from yesterday on with no job (archived or not) for the invoice.
     //    ord-dash-06: plus the queue columns.
-    const sched = await DB.prepare(
-      `SELECT s.invoice_number, s.ship_date, s.customer, s.sheet_status, s.match_job_id,
-              s.load_count, s.carrier, s.delivery_time, s.total_bdft, s.location, s.created_at, s.sort_order
-         FROM schedule_rows s
-         LEFT JOIN jobs j ON trim(j.invoice_number) = trim(s.invoice_number)
-        WHERE s.match_job_id IS NULL AND s.ship_date >= ? AND j.id IS NULL`
-    ).bind(addDaysEt(today, -1)).all<DeskScheduleRow>();
+    const schedule = await fetchUnmatchedScheduleRows(DB, today); // home-02: query moved to lib/orders/deskDb.ts
 
     // 6. ord-dash-06: sheet freshness — the poll stamps last_seen_at on every row it sees.
     const synced = await DB.prepare(`SELECT MAX(last_seen_at) AS synced FROM schedule_rows`).first<{ synced: string | null }>();
 
     const desk = buildDesk(
-      { from, to, basis, recentJobs, weekJobs, scopeJobs, lines, schedule: sched.results ?? [], loadChanges },
+      { from, to, basis, recentJobs, weekJobs, scopeJobs, lines, schedule, loadChanges },
       today
     );
     const body: DeskResponse = { ok: true, today, range: { from, to, basis }, ...desk, sheet_synced_at: synced?.synced ?? null };

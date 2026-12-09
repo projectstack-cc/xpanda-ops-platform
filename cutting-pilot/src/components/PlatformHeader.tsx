@@ -6,6 +6,7 @@ import { ChevronDown, Menu, Settings, X } from "lucide-react";
 import ThemeToggle from "@/components/ThemeToggle";
 import NotificationBell from "@/components/NotificationBell";
 import SignOutSessionModal, { type OpenSession } from "@/components/SignOutSessionModal";
+import { HeaderLangMenu, LangSegmented } from "@/components/HeaderLangMenu";
 import { ADMIN_ITEM, activeGroup, activeHref, canSeeItem, visibleGroups, type VisibleGroup } from "@/lib/nav";
 
 // Schedule board only (`autoHide` prop) — idle delay before the overlay nav auto-hides.
@@ -244,20 +245,24 @@ export default function PlatformHeader({
   const openGroupRef = useRef<string | null>(null);
   openGroupRef.current = openGroupId;
   const desktopNavRef = useRef<HTMLDivElement>(null);
+  // home-02: the header language menu (own state + own outside-click, see HeaderLangMenu). Also holds autoHide open.
+  const [langOpen, setLangOpen] = useState(false);
+  const langOpenRef = useRef(false);
+  langOpenRef.current = langOpen;
 
   const reveal = useCallback(() => {
     setRevealed(true);
     if (hideTimerRef.current) clearTimeout(hideTimerRef.current);
     hideTimerRef.current = setTimeout(() => {
-      if (!openGroupRef.current) setRevealed(false);
+      if (!openGroupRef.current && !langOpenRef.current) setRevealed(false);
     }, NAV_AUTO_HIDE_IDLE_MS);
   }, []);
 
   // nav-01: closing a menu restarts the idle timer (autoHide), so the header hides after the usual idle.
   useEffect(() => {
-    if (autoHide && openGroupId === null && revealed) reveal();
+    if (autoHide && openGroupId === null && !langOpen && revealed) reveal();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [openGroupId]);
+  }, [openGroupId, langOpen]);
 
   // nav-01: click/tap outside the desktop nav closes the open menu (menus, not modals — scope doc).
   useEffect(() => {
@@ -445,7 +450,7 @@ export default function PlatformHeader({
         </button>
 
         {/* Desktop right actions (hidden below md) */}
-        <div className="hidden md:flex items-center gap-2 shrink-0">
+        <div className="hidden md:flex items-center gap-1 lg:gap-2 shrink-0">
           {showAdmin && (
             <a
               href={ADMIN_ITEM.href}
@@ -478,6 +483,7 @@ export default function PlatformHeader({
           >
             Sign Out
           </a>
+          <HeaderLangMenu open={langOpen} onOpenChange={setLangOpen} />
           <ThemeToggle />
         </div>
 
@@ -568,6 +574,7 @@ export default function PlatformHeader({
               Sign Out
             </a>
           </div>
+          <LangSegmented />
         </div>
       )}
 

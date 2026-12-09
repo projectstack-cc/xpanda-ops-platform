@@ -13,7 +13,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Pencil, Trash2 } from "lucide-react";
 import { useLang } from "@/components/lang";
-import LangSelect from "@/components/LangSelect";
 import { nextBlockNo } from "@/lib/productionNumbering";
 import NewSheetModal, { type SheetPrefill, type SheetVariant } from "./NewSheetModal";
 import TodaySchedule from "./TodaySchedule";
@@ -897,7 +896,6 @@ export default function ProductionBoard({ canManage, isAdmin, userName }: Props)
               {t("production.schedule.link")}
             </a>
           )}
-          <LangSelect />
         </div>
       </div>
 

@@ -10754,6 +10754,46 @@ current series).
 
 ## Admin / Platform
 
+- **home-02 — manager home live panels; safety out of "My day"; language becomes a header menu (React Component Agent §9b)**
+  - **API:** new `GET /v2/api/home/manager` (`app/api/home/manager/route.ts`, logic in `lib/home/manager.ts`), gated by its own `PERMISSION_MAP` row `{ prefix: "/v2/api/home/manager", keys: ["home.manager"] }` (`/v2` and `/v2/api/home/me` stay unmapped). Returns `{ asOf, shift, kpi, shipments: { today, tomorrow }, attention, cutting }`; read-only, `no-store`, `Server-Timing: manager;dur=`. One `Promise.all`; local timing 30–47 ms in the handler, ~270–300 ms end to end.
+  - **Shipments:** the `/v2/logistics` list SELECT, archived rule and per-load ship-day expansion (split orders give per-day loads), ET today/tomorrow. Status follows the Carrier View vocabulary (`not_ready` → `loading` → `ready` → `shipped`), plus `marina` ("When cut", never a time) for Marina Foam. A live row carries `live` (unlinked shipments fall back to their carrier text, as on `/v2/logistics`) and the bay of the load on the dock.
+  - **Needs attention**, in fixed order, empty kinds omitted:
+    1. order changes (open for either team, one row per job, + Reprint BOL when it has open `bol` alerts, → `/v2/board?job=`);
+    2. to enter (the Orders desk `toEnterQueue`);
+    3. QB review (open rows, up to 5 then "+N more", → the order on the board until qb-03 ships);
+    4. shift risk (the shift-risk alert's job set for the shift on the floor);
+    5. unviewed shift notes;
+    6. no ETA (today's and tomorrow's loads with no delivery time; Marina, pickups and shipped excluded);
+    7. BOL email (next ship day's Seal/Lisma BOLs, cleared once the `send` activity row exists for that date).
+  - **Cutting cards:** Main / Blue from `cutting_sessions` + `cutting_lines` + `cut_plan_lines` (at risk = current job in the shift-risk set; jobs left = unfinished jobs chipped to this shift with the line not complete). Cross Cutter from `chunk_sessions` + `cc_assignments` (no job → never at risk; jobs left = its whole open queue). Hole Cutter from `chunk_sessions` + `hc_slots` (no job, target or queue → no bar, no jobs left; each card's `reason` says so). Idle cards give the last run. Shift: 1st 06:00–14:30, 2nd 14:00–22:30 ET on work days, the overlap counts as 1st; otherwise `null`.
+  - **Lib extractions (no behaviour change; before/after JSON byte-identical on the same seeded DB for 16 variants of `/v2/api/shipments`, `/v2/api/orders/desk`, `/v2/api/qb/pending`, `/v2/api/bol-email/candidates`):**
+    - `lib/logistics/shipmentList.ts` (`listSelect`, `NOT_ARCHIVED_PREDEPARTURE`, `loadDaysByJob` from `api/shipments/route.ts`);
+    - `entryLiveLoads` → `lib/logistics/liveLoad.ts` (re-exported from `ShipmentRow`);
+    - `lib/qb/review.ts` `listPendingRows` (from `api/qb/pending`);
+    - `lib/logistics/bolEmail.ts` `fetchBolEmailCandidates` (from `api/bol-email/candidates`);
+    - new `lib/orders/deskDb.ts` `fetchUnmatchedScheduleRows` (from `api/orders/desk`);
+    - new `lib/cutting/shiftRiskJobs.ts` (candidate jobs, last-shift filter, line counts, finished rule) now used by `shiftRiskCron.ts`.
+  - **UI:** `components/home/ManagerPanels.tsx` fills `#home-manager-panels`.
+    - **KPI row:** 5 tiles, each a link — loads · orders; loaded/shipped X of Y + green bar; live loads with the hazard stripe; cutting at risk (red > 0); needs attention (red-tinted border > 0, → the list).
+    - **Shipments:** Today/Tomorrow switch, live rows on `--warn-bg` + `LiveLoadChip`, rows open `/v2/logistics`.
+    - **Attention list:** "All clear." when empty.
+    - **Cutting progress · {shift}:** four cards.
+    - **Layout:** xl KPI 5-up, shipments 2/3 beside attention, cutting 4-up; md–xl KPI 3+2, stacked, cutting 2-up; phone single column, KPI 2-up.
+    - **Refresh:** every 60 s while visible, refetch on visibility, "Updated h:mm" in the greeting row; a failed refresh keeps the data and shows "Couldn't refresh".
+    - **Strings:** `home.manager.*` in en/es/ht (with singular forms).
+  - **§0 A — safety out of "My day":** the `safety-due` line, the `safety` part of `/v2/api/home/me` (type + response) and the `listUserCompletions` / `readyBlocks` imports are gone; the `home.safetyDue` / `home.blockN` / `home.start` strings removed. Safety pages, nav item and tile unchanged.
+  - **§0 B — language:**
+    - New `components/HeaderLangMenu.tsx`: the desktop `PlatformHeader` right cluster gets a 36 px globe + code + chevron menu button before `ThemeToggle`.
+      - Each language is named in itself, with the current one checked; picking one calls `chooseLang`.
+      - nav-01 menu-button behaviour: click toggles, arrows / Home / End / Enter / Escape work, outside click closes, no hover open.
+      - Globe-only between md and lg, and the right-cluster gap is 4 px below lg, so an admin's header fits at 768.
+    - The mobile drawer gets a "Language" row with a 44 px EN/ES/HT segmented control.
+    - `autoHide` headers stay revealed while the menu is open.
+    - The home's big EN/ES/HT switch is removed (`home.language` is kept as the menu's label). `<LangSelect>` and its import are removed from `ProductionBoard`, `ScheduleEditor`, `SafetyHub`, `TrainingBlock`, `TrainingRecords` and `BlockCalculator`; every one renders under `PlatformHeader`. `chooseLang` and `LangSelect` stay.
+  - **§0 C:** home-01's entry and BACKLOG now say Steve assigns `home.manager` in /v2/admin → Roles.
+  - **Checks:** `tsc` clean; `cf-build` green; 80/80 selfchecks (new `lib/home/manager.selfcheck.ts`, 50 checks); Playwright 73/73 home-02 + 60/60 home-01 (safety and language checks updated).
+  - **BACKLOG follow-ups:** logistics `?job=` deep link; QB rows → review UI after qb-03; prod timing check; Hole Cutter progress. The "My day blank left half" follow-up stays open (the panels don't change it).
+
 - **home-01 — the platform home at `/v2/` (floor home + manager shell); `/` and `/manufacturing/` become stubs; nav click-pin fix (React Component Agent §9b, Next/Cloudflare Platform Agent §9a, Database & API Agent §9, Shell owner). No migration. First shell-phase prompt.**
   - **Page:** new `cutting-pilot/src/app/page.tsx` (server shell: `validateSession`, no session → `/login.html?next=/v2/`; reads `users.shift`; `PlatformHeader` title "Home") + `HomePage.tsx` (client). `home.manager` view (or Administrator) → manager home; everyone else → floor home. `/v2` stays **unmapped** in `middleware.ts` (signed-in only, no key); no `/v2` `PERMISSION_MAP` prefix.
   - **Deviation — the home URL is `/v2/` (trailing slash), not bare `/v2`.** The prompt said `/v2`, but the worker route is `www.xpandaops.com/v2/*`, which does not match `/v2`: prod `/v2` answers with the legacy gate's 302, `/v2/` with middleware's 307. With `index.html` turned into a stub to `/v2`, every login, logo click and `?access_denied` bounce would have looped (Pages' fallback serves the root stub for `/v2`; reproduced locally). So the stubs, the logo default (`homeHref="/v2/"`), the login `next` and the access-denied `replaceState` all use `/v2/`, which Next serves at 200 with no redirect. A typed bare `/v2` still works: Pages → stub → `/v2/` (one hop). The exact-route fix is a BACKLOG item.
@@ -10761,7 +10801,7 @@ current series).
   - **Manager shell** (top + bottom of the Manager home artboard): `{date} · {shift} · {time}` + "Good morning / afternoon / evening, {first name}" `h1`; quick actions shown per permission (**+ New order** → `/v2/orders`, Schedule desk, Load Builder); "My day" only when it has something; empty `#home-manager-panels` slot (`display: contents`, comment points to home-02); **Everything else** = nav groups as link cards + an Admin card.
   - **Access denied:** legacy `index.html` showed a banner on `?access_denied=1` (middleware, the admin/bol-email pages and the legacy gate all bounce to `/?access_denied=1`, which the stub now forwards). The v2 home shows the same message (en/es/ht, dismissible) and cleans the URL to `/v2/`.
   - **API:** new `GET /v2/api/home/me` (unmapped, identity from `X-User-*`) → `{ ok, tasks, safety: { nextBlock?: { id, label, n } } | null, notes: { unviewed, latest? } | null }`. `safety` / `notes` are null unless the caller holds that key's view (checked in the handler from `X-User-Is-Admin` / `X-User-Permissions`). New `lib/home/me.ts` wraps the existing loaders: `loadDayTasks` (filtered to the caller), `listUserCompletions` + `readyBlocks` (the hub's done rule), and `loadUnviewedNotes`, whose two reads moved out of `/v2/api/notes/unviewed-count` (same response shape). Refetched every 60 s while visible, skipped while hidden, refetched on `visibilitychange`.
-  - **Key:** `home.manager` ("Manager home: live shipments, cutting and needs-attention panels", group Home) in `lib/permissions.ts`, so it shows in /v2/admin Roles. View only. **No role holds it**; the Orchestrator grants it to Management after deploy with Steve's OK.
+  - **Key:** `home.manager` ("Manager home: live shipments, cutting and needs-attention panels", group Home) in `lib/permissions.ts`, so it shows in /v2/admin Roles. View only. **No role holds it**; Steve assigns it in /v2/admin → Roles (wording corrected in home-02).
   - **Nav:** `NavItem.icon` (required) + `NAV_ICONS` (24 lucide names already used in the platform) in `lib/nav.ts`; every item + `ADMIN_ITEM` has one. `PlatformHeader`: logo defaults to `/v2/` (plain `<a>`; Carrier View's explicit `homeHref` unchanged); **click-pin**: a click on a hover-opened group menu pins it (pointer-leave no longer closes it), a second click closes; a click that opens a menu pins it too. Keyboard and touch unchanged. File kept CRLF.
   - **i18n:** 76 `home.*` keys (en/es/ht) incl. weekday/month names and every nav group/item label (`home.item.<href>`), reusing legacy `shared/i18n-common.js` wording where it existed. ES/HT best effort.
   - **Legacy stubs** (`logistics/index.html` pattern): `index.html` → `/v2/` in place (title "xPanda Operations Platform", comment cites `56e3ed4`; not archived, a root `_archived/` would be public); `manufacturing/index.html` → `/v2/` (original `f785546`). `/manufacturing/` is still gated on `manufacturing.calculators` by the legacy worker, so users without it bounce through `/?access_denied=1` and see the banner.

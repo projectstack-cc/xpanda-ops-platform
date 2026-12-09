@@ -155,9 +155,19 @@ Scope: Claude project `claude/home-nav-scope.md` + `claude/shell-phase-inventory
 
 - [x] **home-01 — the platform home at `/v2`** (floor home + manager shell, `home.manager` key, `GET /v2/api/home/me`,
   `/` and `/manufacturing/` → `/v2` stubs, nav click-pin). Shipped items in CHANGELOG → Admin / Platform.
-- [ ] **home-02 — manager home live panels** (KPI row, today's shipments, needs attention, cutting) via
-  `GET /v2/api/home/manager`, rendered into `#home-manager-panels`. Then the Orchestrator grants `home.manager` to
-  Management (Steve's OK); until then managers get the floor home.
+- [x] **home-02 — manager home live panels** (KPI row, shipments, needs attention, cutting) via
+  `GET /v2/api/home/manager`, rendered into `#home-manager-panels`; safety left "My day"; language moved to a header
+  menu. Shipped items in CHANGELOG → Admin / Platform. Steve assigns `home.manager` in /v2/admin → Roles; until a role
+  holds it, managers get the floor home.
+- [ ] **home-02 follow-up — logistics `?job=` deep link.** Manager-home shipment rows open `/v2/logistics` (top of the
+  list): the dashboard has no deep link to one shipment. Add `?job=` (open its ShipmentPanel) and point the rows at it.
+- [ ] **home-02 follow-up — QB review rows link the order, not the review.** qb-03 (review UI on `/v2/board`) isn't
+  built, so the manager home's QB rows open `/v2/board?job=` (the order panel). Repoint when qb-03 ships.
+- [ ] **home-02 follow-up — check `GET /v2/api/home/manager` timing on prod.** Local: handler 30–47 ms, ~270–300 ms
+  end to end on the small local DB. Read the `Server-Timing: manager;dur=` header on prod (Administrators get the manager home right away). If slow, look first
+  at the two `ROW_NUMBER()` "last session" queries (they scan all closed cutting/chunk sessions).
+- [ ] **home-02 follow-up — Hole Cutter card has no progress.** `hc_slots` has no job, target or queue, so the card shows
+  only running/idle. Needs a data-model decision (per-session counts) before it can show a bar.
 - [ ] **Account, legal, track** — port `account/password.html`, `legal/`, and the public `track/index.html` (needs a
   public-route exemption in `middleware.ts`).
 - [ ] **Bell / push / PWA** — `sw.js`, `manifest.json` (its `start_url` is still `/`, which now hops through the stub to
@@ -167,7 +177,7 @@ Scope: Claude project `claude/home-nav-scope.md` + `claude/shell-phase-inventory
   `/api/public`).
 - [ ] **Auth** — port login + cookie issuance into v2. This retires the auth bridge's "read, not handshake" constraint (§9a #3).
 - [ ] **home-01 follow-up — "My day" with only the notes callout leaves a blank left half** (the usual manager case:
-  unread notes, no tasks). Let the callout fill the card when there are no tasks and no safety block.
+  unread notes, no tasks). Let the callout fill the card when there are no tasks (home-02's panels don't change this; safety no longer appears).
 - [ ] **home-01 follow-up — INV links in "My day" need `jobs` view.** Without it they render as plain text (the board
   would bounce to access-denied). Flip in `HomePage.tsx` (`canJobs`) if Steve wants links for everyone.
 - [ ] **home-01 follow-up — exact `www.xpandaops.com/v2` worker route.** The v2 route is `/v2/*`, so a bare `/v2`

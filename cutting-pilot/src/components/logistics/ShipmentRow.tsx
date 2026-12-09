@@ -27,6 +27,7 @@ import { capLoadTimesLabel } from "@/lib/loadTimes";
 import type { ShipmentListItem } from "./types";
 import { LiveLoadChip, liveTimeLabel } from "@/components/LiveLoadMarker";
 import StopChip from "@/components/StopChip";
+import { entryLiveLoads } from "@/lib/logistics/liveLoad";
 
 const badgeBase = "inline-flex items-center px-2 py-0.5 rounded text-xs font-medium whitespace-nowrap";
 
@@ -52,18 +53,10 @@ export function StatusBadge({ status }: { status: string }) {
   return <span className={`${badgeBase} ${v.cls}`}>{v.label}</span>;
 }
 
+// live-02: entryLiveLoads moved to lib/logistics/liveLoad.ts in home-02 (shared with the manager home); re-exported.
+export { entryLiveLoads };
+
 // lgx-rows-01: jobs.method = 'customer pickup' marker, shown under Carrier (row + calendar detail).
-// live-02: live loads for one list entry (a split-day entry only counts its own day's loads).
-// null = not live; [] = every load in the entry is live; [n…] = only those loads (chip names them).
-export function entryLiveLoads(s: ShipmentListItem): number[] | null {
-  if (!s.live_load) return null;
-  const all = s.live_loads ?? [];
-  if (!all.length) return []; // unlinked shipment flagged from its carrier text
-  const scope = s.day_loads ?? Array.from({ length: Math.max(Number(s.load_count) || 1, 1) }, (_, i) => i + 1);
-  const live = scope.filter((n) => all.includes(n));
-  if (!live.length) return null;
-  return live.length < scope.length ? live : [];
-}
 
 export function CustomerPickupBadge() {
   return (

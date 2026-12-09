@@ -3,7 +3,7 @@
 // Edit-only (requireBolEdit), unlike legacy's view-level GET.
 import { NextResponse, type NextRequest } from "next/server";
 import { getEnv } from "@/lib/db";
-import { nextShippingDateStr, requireBolEdit } from "@/lib/logistics/bolEmail";
+import { fetchBolEmailCandidates, nextShippingDateStr, requireBolEdit } from "@/lib/logistics/bolEmail";
 
 export async function GET(request: NextRequest) {
   const denied = requireBolEdit(request);
@@ -15,23 +15,9 @@ export async function GET(request: NextRequest) {
   const shipDate = await nextShippingDateStr(DB);
 
   try {
-    const rows = await DB.prepare(`
-      SELECT b.*,
-             j.customer, j.invoice_number, j.po_number,
-             la.trailer_number, la.load_number AS la_load_number,
-             lb.bay_number, lb.label AS bay_label,
-             COALESCE(la.ship_date, j.ship_date) AS effective_ship_date
-      FROM bols b
-      JOIN jobs j ON b.job_id = j.id
-      LEFT JOIN loading_assignments la
-             ON la.job_id = b.job_id AND la.load_number = b.load_number
-      LEFT JOIN loading_bays lb ON la.bay_id = lb.id
-      WHERE (b.carrier_name LIKE 'LISMA%' OR b.carrier_name LIKE 'SEAL%')
-        AND date(COALESCE(la.ship_date, j.ship_date)) = date(?)
-      ORDER BY j.customer ASC, b.load_number ASC
-    `).bind(shipDate).all();
+    const candidates = await fetchBolEmailCandidates(DB, shipDate); // home-02: query moved to lib/logistics/bolEmail.ts
 
-    return NextResponse.json({ ok: true, ship_date: shipDate, candidates: rows.results || [] });
+    return NextResponse.json({ ok: true, ship_date: shipDate, candidates });
   } catch (e: any) {
     return NextResponse.json({ ok: false, error: "Server error.", detail: String(e?.message || e) }, { status: 500 });
   }

@@ -4,8 +4,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { getEnv } from "@/lib/db";
 import { floorState } from "@/lib/qb/jobState";
-import { publicRow } from "@/lib/qb/review";
-import type { PendingRow } from "@/lib/qb/process";
+import { listPendingRows, publicRow } from "@/lib/qb/review";
 
 const STATUSES = ["open", "applied", "dismissed", "resolved_manual", "all"];
 
@@ -16,11 +15,9 @@ export async function GET(request: NextRequest) {
     if (!STATUSES.includes(status)) {
       return NextResponse.json({ ok: false, error: "Invalid status." }, { status: 400 });
     }
-    const rows = status === "all"
-      ? await DB.prepare(`SELECT * FROM qb_pending_changes ORDER BY last_event_at DESC LIMIT 200`).all<PendingRow>()
-      : await DB.prepare(`SELECT * FROM qb_pending_changes WHERE status = ? ORDER BY last_event_at DESC LIMIT 200`).bind(status).all<PendingRow>();
+    const rows = await listPendingRows(DB, status); // home-02: query moved to lib/qb/review.ts
     const items = [];
-    for (const row of rows.results ?? []) {
+    for (const row of rows) {
       const pub = publicRow(row);
       let customer = pub.proposed?.customer ?? "";
       if (!customer && row.job_id) {

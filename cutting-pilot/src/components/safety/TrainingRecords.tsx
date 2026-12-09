@@ -7,7 +7,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Download, Users, X } from "lucide-react";
 import { useLang } from "@/components/lang";
-import LangSelect from "@/components/LangSelect";
 import MetricTile from "@/components/dashboard/MetricTile";
 import SearchInput from "@/components/dashboard/SearchInput";
 import FilterSelect from "@/components/dashboard/FilterSelect";
@@ -87,7 +86,6 @@ export default function TrainingRecords({ canEdit }: { canEdit: boolean }) {
           <p className="m-0 text-sm text-muted">{t("safety.records.subtitle")}</p>
         </div>
         <div className="flex flex-col sm:flex-row sm:flex-wrap sm:items-center gap-2 w-full sm:w-auto">
-          <LangSelect />
           <a
             href="/v2/api/safety/manage/export"
             download

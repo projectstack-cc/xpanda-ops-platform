@@ -1,10 +1,12 @@
 "use client";
 // src/app/HomePage.tsx — home-01
 // The /v2 platform home. Two layouts:
-// - Floor home (default): greeting + big clock + EN/ES/HT, "My day" (own tasks, next safety block, shift-notes
-//   callout), then large tiles generated from lib/nav.ts (visibleGroups) — one per item the user can open.
+// - Floor home (default): greeting + big clock, "My day" (own tasks, shift-notes callout; home-02 dropped the
+//   safety line and moved EN/ES/HT to the header's language menu), then large tiles generated from lib/nav.ts
+//   (visibleGroups) — one per item the user can open.
 // - Manager home (`home.manager` or Administrator): greeting + quick actions, "My day" only when it has something,
-//   the #home-manager-panels slot (home-02 fills it), and "Everything else" (the nav groups as link cards).
+//   the live panels in #home-manager-panels (home-02: components/home/ManagerPanels, GET /v2/api/home/manager,
+//   "Updated h:mm" in the greeting row), and "Everything else" (the nav groups as link cards).
 // /v2/api/home/me refreshes every 60 s while the tab is visible and again when it becomes visible; the clock re-ticks
 // on each minute. Plant time (America/New_York), same as the tasks' "today".
 import { useCallback, useEffect, useMemo, useState } from "react";
@@ -14,10 +16,9 @@ import {
   Truck, Wrench, X, type LucideIcon,
 } from "lucide-react";
 import { useLang } from "@/components/lang";
-import { chooseLang } from "@/components/LangSelect";
-import { LANGS, type Lang } from "@/lib/i18n";
 import { ADMIN_ITEM, canSeeItem, visibleGroups, type NavIcon, type NavItem, type Perms } from "@/lib/nav";
 import type { HomeMe } from "@/lib/home/me";
+import ManagerPanels, { UpdatedNote, useManagerHome } from "@/components/home/ManagerPanels";
 
 export const HOME_REFRESH_MS = 60_000;
 const TZ = "America/New_York";
@@ -90,7 +91,7 @@ function useHomeMe(): Load {
       const res = await fetch("/v2/api/home/me", { cache: "no-store" });
       const json = await res.json().catch(() => null);
       if (!res.ok || !json?.ok) throw new Error(`home/me ${res.status}`);
-      setLoad({ state: "ok", data: { tasks: json.tasks ?? [], safety: json.safety ?? null, notes: json.notes ?? null } });
+      setLoad({ state: "ok", data: { tasks: json.tasks ?? [], notes: json.notes ?? null } });
     } catch {
       setLoad((cur) => ({ state: "error", data: cur.state === "loading" ? null : cur.data }));
     }
@@ -111,33 +112,6 @@ function useHomeMe(): Load {
 
 // ------------------------------------------------------------------------------------------------ pieces
 
-function LangSwitch({ size }: { size: "lg" | "md" }) {
-  const { lang, t } = useLang();
-  const h = size === "lg" ? "min-h-[48px] md:min-h-[44px] min-w-[56px] md:min-w-[64px] text-[15px]" : "min-h-[44px] min-w-[52px] text-sm";
-  return (
-    <div role="group" aria-label={t("home.language")} data-testid="lang-switch" className="inline-flex shrink-0 rounded-xl border border-[var(--input-border)] overflow-hidden">
-      {LANGS.map((l: Lang, i) => {
-        const on = l === lang;
-        return (
-          <button
-            key={l}
-            type="button"
-            aria-pressed={on}
-            onClick={() => chooseLang(l)}
-            className={[
-              h, "px-3 font-semibold border-0 cursor-pointer", FOCUS,
-              i > 0 ? "border-l border-[var(--input-border)]" : "",
-              on ? "bg-[var(--primary-bg)] text-[var(--primary-text)]" : "bg-[var(--surface)] text-text hover:bg-[var(--ghost-bg)]",
-            ].join(" ")}
-          >
-            {l.toUpperCase()}
-          </button>
-        );
-      })}
-    </div>
-  );
-}
-
 function AccessDenied({ onClose }: { onClose: () => void }) {
   const { t } = useLang();
   return (
@@ -152,16 +126,15 @@ function AccessDenied({ onClose }: { onClose: () => void }) {
 
 function hasMyDay(d: HomeMe | null): boolean {
   if (!d) return false;
-  return d.tasks.length > 0 || !!d.safety?.nextBlock || (d.notes?.unviewed ?? 0) > 0;
+  return d.tasks.length > 0 || (d.notes?.unviewed ?? 0) > 0;
 }
 
 function MyDay({ load, canJobs }: { load: Load; canJobs: boolean }) {
   const { t } = useLang();
   const data = load.state === "loading" ? null : load.data;
   const notes = data?.notes && data.notes.unviewed > 0 ? data.notes : null;
-  const block = data?.safety?.nextBlock ?? null;
   const tasks = data?.tasks ?? [];
-  const empty = data !== null && tasks.length === 0 && !block && !notes;
+  const empty = data !== null && tasks.length === 0 && !notes;
 
   return (
     <section aria-labelledby="home-myday-h" data-testid="my-day" className={`${CARD} p-4 md:p-5 flex flex-col md:flex-row gap-4 md:gap-6`}>
@@ -170,7 +143,7 @@ function MyDay({ load, canJobs }: { load: Load; canJobs: boolean }) {
         {load.state === "loading" && <div className="h-16 rounded-lg bg-[var(--ghost-bg)] animate-pulse motion-reduce:animate-none" aria-busy="true" />}
         {load.state === "error" && !data && <p className="m-0 text-[15px] text-danger-ink" role="status">{t("home.loadError")}</p>}
         {empty && <p className="m-0 text-[17px] text-muted" data-testid="nothing-today">{t("home.nothingToday")}</p>}
-        {(tasks.length > 0 || block) && (
+        {tasks.length > 0 && (
           <ol className="list-none m-0 p-0 flex flex-col gap-2.5">
             {tasks.map((task) => (
               <li key={task.id} data-testid="my-task" className="flex flex-col sm:flex-row sm:items-baseline gap-x-4 gap-y-0.5 text-[17px] md:text-[18px]">
@@ -198,15 +171,6 @@ function MyDay({ load, canJobs }: { load: Load; canJobs: boolean }) {
                 </span>
               </li>
             ))}
-            {block && (
-              <li data-testid="safety-due" className="flex flex-col sm:flex-row sm:items-center gap-x-4 gap-y-1 text-[17px] md:text-[18px]">
-                <span className="hidden sm:inline sm:flex-none sm:w-[120px] text-[15px] text-muted">—</span>
-                <span className="flex-1 min-w-0">{fill(t("home.safetyDue"), { block: fill(t("home.blockN"), { n: block.n }) })}</span>
-                <a href={`/v2/safety/training/${block.id}`} className={`self-start sm:self-auto min-h-[44px] inline-flex items-center px-2 text-[15px] font-semibold text-[var(--link)] no-underline hover:underline rounded-lg ${FOCUS}`}>
-                  {t("home.start")}
-                </a>
-              </li>
-            )}
           </ol>
         )}
       </div>
@@ -346,6 +310,7 @@ export default function HomePage({ firstName, roleName, shift, isAdmin, permissi
   const { t } = useLang();
   const now = useMinuteClock();
   const load = useHomeMe();
+  const manager = useManagerHome(isManager);
   const [denied, setDenied] = useState(accessDenied);
 
   // Legacy parity: the access-denied banner shows once, and the URL drops ?access_denied.
@@ -377,9 +342,9 @@ export default function HomePage({ firstName, roleName, shift, isAdmin, permissi
               {[dateLabel, shiftLabel, now ? `${now.clock} ${now.ampm}` : ""].filter(Boolean).join(" · ")}
             </p>
             <h1 className="m-0 mt-1 text-[26px] font-semibold tracking-tight">{fill(t(greetKey), { name: firstName })}</h1>
+            <UpdatedNote load={manager} />
           </div>
           <div className="flex flex-wrap items-center gap-2">
-            <LangSwitch size="md" />
             {actions.length > 0 && (
               <div role="group" aria-label={t("home.quickActions")} className="flex flex-wrap gap-2" data-testid="quick-actions">
                 {actions.map((a) => (
@@ -401,9 +366,10 @@ export default function HomePage({ firstName, roleName, shift, isAdmin, permissi
 
         {hasMyDay(data) && <MyDay load={load} canJobs={can("jobs")} />}
 
-        {/* home-02: the live panels (KPI row, today's shipments, needs attention, cutting) render into this slot
-            from GET /v2/api/home/manager. Renders nothing in home-01 (display: contents → no box, no gap). */}
-        <div id="home-manager-panels" className="contents" />
+        {/* home-02: the live panels (KPI row, shipments, needs attention, cutting) from GET /v2/api/home/manager. */}
+        <div id="home-manager-panels">
+          <ManagerPanels load={manager} />
+        </div>
 
         <EverythingElse isAdmin={isAdmin} permissions={permissions} />
       </main>
@@ -421,7 +387,6 @@ export default function HomePage({ firstName, roleName, shift, isAdmin, permissi
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-x-5 gap-y-3">
-          <LangSwitch size="lg" />
           <div className="text-[34px] md:text-[40px] font-semibold tracking-tight tabular-nums leading-none" data-testid="home-clock" aria-live="off">
             {now ? (
               <>

@@ -7,7 +7,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { ChevronDown, ChevronUp, Copy, Pencil, Trash2 } from "lucide-react";
 import Modal from "@/components/Modal";
-import LangSelect from "@/components/LangSelect";
 import { useLang } from "@/components/lang";
 import type { RecipeRow } from "@/lib/productionRecipes";
 import {
@@ -304,7 +303,6 @@ export default function ScheduleEditor() {
           <button type="button" className={BTN_GHOST} disabled={!weekStart} onClick={() => weekStart && setWeekStart(addDays(weekStart, 7))}>
             {t("production.schedule.nextWeek")}
           </button>
-          <LangSelect />
         </div>
       </div>
 

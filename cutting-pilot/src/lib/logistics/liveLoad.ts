@@ -99,3 +99,22 @@ export async function fetchLiveLoadByJob(DB: D1Database, jobIds: string[]): Prom
   }
   return out;
 }
+
+// live-02: live loads for one list entry (a split-day entry only counts its own day's loads).
+// null = not live; [] = every load in the entry is live; [n…] = only those loads (chip names them).
+// home-02: moved here verbatim from components/logistics/ShipmentRow.tsx (which re-exports it) so the manager home's
+// server route can use it; typed on the fields it reads instead of ShipmentListItem.
+export function entryLiveLoads(s: {
+  live_load?: boolean | null;
+  live_loads?: number[] | null;
+  day_loads?: number[] | null;
+  load_count?: number | string | null;
+}): number[] | null {
+  if (!s.live_load) return null;
+  const all = s.live_loads ?? [];
+  if (!all.length) return []; // unlinked shipment flagged from its carrier text
+  const scope = s.day_loads ?? Array.from({ length: Math.max(Number(s.load_count) || 1, 1) }, (_, i) => i + 1);
+  const live = scope.filter((n) => all.includes(n));
+  if (!live.length) return null;
+  return live.length < scope.length ? live : [];
+}
