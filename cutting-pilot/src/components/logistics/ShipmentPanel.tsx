@@ -36,7 +36,14 @@ import { CustomerPickupBadge, DistanceEta, StatusBadge, entryLiveLoads, fmtDate 
 import type { ShipmentDetail, ShipmentListItem, ShipmentLoad } from "./types";
 
 // lgx-minimap-01: shared with the Carrier View. Leaflet touches `window` at import -> client-only.
-const DestinationMiniMap = dynamic(() => import("@/components/DestinationMiniMap"), { ssr: false });
+// lgx-c-03: the placeholder reserves the map's own 120px box, so nothing below it moves when the map
+// chunk arrives (the "Time changed" scroll to Shipping would otherwise land short).
+const DestinationMiniMap = dynamic(() => import("@/components/DestinationMiniMap"), {
+  ssr: false,
+  loading: () => (
+    <div aria-hidden="true" className="mt-3 h-[120px] rounded-md border border-[var(--border)] bg-[var(--ghost-bg)]" />
+  ),
+});
 
 const PARTS_PREVIEW = 6;
 
@@ -79,13 +86,18 @@ export interface ShipmentPanelProps {
   onGenerateBol: (jobId: string) => void;
   /** Generic "detail changed" refresh (acknowledge, BOL delete): the dashboard clears the cache and reloads. */
   onChanged: () => void;
+  /** lgx-c-03: bumped when the row's "Time changed" pill opened the panel -- scroll to Shipping once loaded. */
+  scrollNonce?: number;
 }
 
 export default function ShipmentPanel(props: ShipmentPanelProps) {
   const s = props.shipment;
   // The "Acknowledged" line outlives the body's remount (the dashboard's refresh re-keys it).
   const [ackFlash, setAckFlash] = useState<string | null>(null);
+  // lgx-c-03: the last scrollNonce acted on, so a refresh remount doesn't scroll again.
+  const [scrolledNonce, setScrolledNonce] = useState(0);
   if (!s) return null;
+  const nonce = props.scrollNonce ?? 0;
   const entryKey = s.entry_key ?? s.id;
   return (
     <ShipmentPanelBody
@@ -94,6 +106,8 @@ export default function ShipmentPanel(props: ShipmentPanelProps) {
       shipment={s}
       acknowledged={ackFlash === entryKey}
       onAcknowledged={() => setAckFlash(entryKey)}
+      scrollToShipping={nonce > scrolledNonce}
+      onScrolled={() => setScrolledNonce(nonce)}
     />
   );
 }
@@ -111,7 +125,15 @@ function ShipmentPanelBody({
   onChanged,
   acknowledged,
   onAcknowledged,
-}: ShipmentPanelProps & { shipment: ShipmentListItem; acknowledged: boolean; onAcknowledged: () => void }) {
+  scrollToShipping,
+  onScrolled,
+}: ShipmentPanelProps & {
+  shipment: ShipmentListItem;
+  acknowledged: boolean;
+  onAcknowledged: () => void;
+  scrollToShipping: boolean;
+  onScrolled: () => void;
+}) {
   const shipmentId = s.id;
   const jobId = s.job_id;
   const [detail, setDetail] = useState<ShipmentDetail | null>(cache.get(shipmentId) ?? null);
@@ -129,6 +151,16 @@ function ShipmentPanelBody({
   const [ackError, setAckError] = useState<string | null>(null);
   const [showAllParts, setShowAllParts] = useState(false);
   const shippingRef = useRef<HTMLDivElement>(null);
+
+  // lgx-c-03: opened from the row's "Time changed" pill -- same scroll as the heading chip, once the
+  // Shipping section exists.
+  const hasDetail = detail !== null;
+  useEffect(() => {
+    if (!scrollToShipping || !hasDetail) return;
+    shippingRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+    onScrolled();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [scrollToShipping, hasDetail]);
 
   useEffect(() => {
     if (!jobId) return;

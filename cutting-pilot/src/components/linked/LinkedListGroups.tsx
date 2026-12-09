@@ -1,16 +1,16 @@
 "use client";
 // src/components/linked/LinkedListGroups.tsx
-// jbr-04 — linked orders (jobs.trailer_group_id) inside a day *list* — the list counterpart of
-// LinkedTableGroups.tsx (the <table> version, still used by /v2/logistics → ShipmentDashboard).
-// Used by /v2/board (ProductionBoard), whose day tables became lists in jbr-04. Grouping reuses
+// jbr-04 — linked orders (jobs.trailer_group_id) inside a day *list*. Used by /v2/board
+// (ProductionBoard, jbr-04) and /v2/logistics (ShipmentDashboard, lgx-c-03), whose day tables became
+// lists; the old <table> counterpart was deleted in lgx-c-03. Grouping reuses
 // src/lib/linkedGroups.ts (groupRows), so members are pulled adjacent exactly as on the schedule
-// board, Carrier View and the logistics table.
+// board and Carrier View.
 //   - Each grouped block is its own <ul role="list"> inside a full 2px brand border, under the same
 //     "Linked · same trailer" header.
 //   - Contiguous ungrouped rows are merged into ONE plain <ul>, never one per row: the rows use
 //     `last:border-0`, so one-row lists would strip every row divider.
 //     Plain lists carry a transparent 2px side border so their rows' columns (the board's print
-//     buttons) line up exactly with the rows inside a linked block.
+//     buttons, the logistics BOL actions) line up exactly with the rows inside a linked block.
 //   - No orphan chip, deliberately. Linked orders share a ship date (one trailer), so a lone member
 //     in a day list only means search/a filter hid its partner — it renders as a plain row.
 import { Fragment, type ReactNode } from "react";

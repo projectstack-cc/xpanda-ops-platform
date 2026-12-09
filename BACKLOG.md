@@ -65,11 +65,14 @@ shipment side panel matches the Job Board's panel and keeps the minimap. Scope d
 
 - [x] **lgx-c-01** — extract the side-panel shell from `OrderPanel` into `components/panel/` (no visible change).
 - [x] **lgx-c-02** — the shipment panel (read view) on `SidePanel`, replacing the row drop-down; keeps the minimap.
-- [ ] **lgx-c-03** — rows become a list, plus phone cards.
-  - Temporary (lgx-c-02): with the panel docked, the day tables (`min-w-[900px]`) can scroll sideways
-    inside their `overflow-x-auto` box between `lg` and about 1300 px. The list in lgx-c-03 removes it.
-  - lgx-c-02 left rows non-keyboard-reachable (a `<tr onClick>`, as before); give the list a real open button (jbr-04 pattern).
+- [x] **lgx-c-03** — rows become a list, plus phone cards.
 - [ ] **lgx-c-04** — phone calendar and cleanup.
+  - Found in lgx-c-03: the stretched open button (jbr-04 pattern) covers the row's cells, so their `title`
+    tooltips (distance/ETA "car profile, no traffic", truncated delivery time, trailer, BOL #, fees) no
+    longer show on hover. The Job Board has the same trade-off. Options: move the hints into the panel,
+    or put the tooltip texts on small `relative z-10` elements.
+  - Found in lgx-c-03: on phones `Modal` is a bottom sheet (Generate BOL measured 390×760 from y=84 on a
+    390×844 screen), not full screen. It sits above everything; making it full screen is a shared-`Modal` change.
 
 ### Logistics dashboard — legacy `logistics/index.html` (Classic) → `/v2/logistics` · LEGACY RETIRED (lbr-11)
 

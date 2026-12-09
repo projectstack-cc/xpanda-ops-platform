@@ -11,6 +11,10 @@
 // lgx-c-02: a row click opens ShipmentPanel (the Job Board's side-panel shell, lgx-c-01) -- docked
 // beside the list on lg+ (app shell: useShellTop, list + panel scroll on their own), full screen below.
 // It replaced the row drop-down; Edit shipment (ShipmentEditModal) is its footer.
+// lgx-c-03: each day's table became a list (LinkedListGroups) whose rows pick a layout from the
+// measured width of the list column's content box (useElementWidth): wide >= 1000px one-line grid,
+// compact 640-999px two-line rows, card < 640px phone cards. A docked panel narrows the column, so it
+// drives the layout without the window changing. No horizontal scroll at any width.
 import { useCallback, useEffect, useState, useMemo, useRef, type KeyboardEvent } from "react";
 import {
   Truck,
@@ -22,10 +26,11 @@ import {
   Receipt,
 } from "lucide-react";
 import PlatformHeader from "@/components/PlatformHeader";
-import ShipmentRow, { entryLiveLoads } from "@/components/logistics/ShipmentRow";
+import ShipmentRow, { ROW_GRID, ROW_HEADERS, entryLiveLoads, type ShipmentRowLayout } from "@/components/logistics/ShipmentRow";
 import ShipmentPanel from "@/components/logistics/ShipmentPanel";
 import { useShellTop } from "@/components/panel/useShellTop";
-import LinkedTableGroups from "@/components/linked/LinkedTableGroups";
+import LinkedListGroups from "@/components/linked/LinkedListGroups";
+import { useElementWidth } from "@/lib/useElementWidth";
 import ShipmentCalendar from "./ShipmentCalendar";
 import BolViewerModal from "@/components/logistics/BolViewerModal";
 import BolGenerateModal from "@/components/logistics/BolGenerateModal";
@@ -115,7 +120,16 @@ export default function ShipmentDashboard({
   const [panelRefresh, setPanelRefresh] = useState(0);
   const detailCacheRef = useRef<Map<string, ShipmentDetail>>(new Map());
   const lastPanelShipmentRef = useRef<ShipmentListItem | null>(null);
-  const openPanel = useCallback((s: ShipmentListItem) => setPanelKey(s.entry_key ?? s.id), []);
+  // lgx-c-03: bumped when a row's "Time changed" pill opens the panel (it scrolls to Shipping).
+  const [panelScrollNonce, setPanelScrollNonce] = useState(0);
+  const openPanel = useCallback((s: ShipmentListItem, opts?: { shipping?: boolean }) => {
+    setPanelKey(s.entry_key ?? s.id);
+    if (opts?.shipping) setPanelScrollNonce((n) => n + 1);
+  }, []);
+  // lgx-c-03: row layout from the list column's content width (0 = not measured yet -> CSS fallback).
+  const [listRef, listWidth] = useElementWidth<HTMLDivElement>();
+  const rowLayout: ShipmentRowLayout =
+    listWidth === 0 ? "auto" : listWidth >= 1000 ? "wide" : listWidth >= 640 ? "compact" : "card";
   const clearDetailCache = useCallback(() => {
     detailCacheRef.current.clear();
     setPanelRefresh((n) => n + 1);
@@ -387,7 +401,7 @@ export default function ShipmentDashboard({
       {/* lgx-c-02: on lg+ the list and the docked shipment panel scroll independently under the header. */}
       <div className="flex-1 lg:flex lg:min-h-0">
       <div className="min-w-0 lg:flex-1 lg:overflow-y-auto">
-      <div className="w-full max-w-screen-2xl mx-auto px-4 py-6 space-y-5">
+      <div ref={listRef} className="w-full max-w-screen-2xl mx-auto px-4 py-6 space-y-5">
         {/* Title & Quick Links */}
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
@@ -611,38 +625,37 @@ export default function ShipmentDashboard({
                       }
                     />
 
-                    {/* Day Table */}
-                    <div className="overflow-x-auto rounded-xl border border-[var(--card-border)] bg-surface shadow-xs">
-                      <table className="w-full min-w-[900px] table-fixed text-sm">
-                        <thead>
-                          <tr className="border-b border-[var(--line)] bg-[var(--ghost-bg)] text-left text-xs font-semibold text-muted">
-                            <th className="px-3.5 py-2.5 w-[18%]">Customer</th>
-                            <th className="px-3.5 py-2.5 w-[10%]">Ship date / time</th>
-                            <th className="px-3.5 py-2.5 w-[12%]">Carrier</th>
-                            <th className="px-3.5 py-2.5 w-[9%]">Distance / ETA</th>
-                            <th className="px-3.5 py-2.5 w-[9%]">Trailer</th>
-                            <th className="px-3.5 py-2.5 w-[6%]">BDFT</th>
-                            <th className="px-3.5 py-2.5 w-[9%]">BOL #</th>
-                            <th className="px-3.5 py-2.5 w-[9%]">Status</th>
-                            {/* lgx-rows-01: fixed width = four 38px icons + 3 gaps + cell padding, never wraps. */}
-                            <th className="px-3.5 py-2.5 w-[200px] text-right">Actions</th>
-                          </tr>
-                        </thead>
-                        <LinkedTableGroups
-                          rows={shipments}
-                          colSpan={9}
-                          keyOf={(s) => s.entry_key ?? String(s.id)}
-                          renderRow={(s) => (
-                            <ShipmentRow
-                              shipment={s}
-                              onViewBol={setViewerJobId}
-                              onGenerateBol={setGenerateJobId}
-                              onOpen={openPanel}
-                              selected={panelKey === (s.entry_key ?? s.id)}
-                            />
-                          )}
-                        />
-                      </table>
+                    {/* Day list (lgx-c-03: was a fixed-min-width table in a sideways-scrolling box) */}
+                    <div
+                      data-layout={rowLayout}
+                      className="overflow-hidden rounded-xl border border-[var(--card-border)] bg-surface shadow-xs"
+                    >
+                      {(rowLayout === "wide" || rowLayout === "auto") && (
+                        <div
+                          aria-hidden="true"
+                          className={`${rowLayout === "auto" ? "hidden md:grid" : "grid"} ${ROW_GRID} px-3 py-2.5 border-x-2 border-x-transparent border-b border-[var(--line)] bg-[var(--ghost-bg)] text-xs font-semibold text-muted`}
+                        >
+                          {ROW_HEADERS.map((h, i) => (
+                            <div key={h} className={i === ROW_HEADERS.length - 1 ? "text-right" : undefined}>
+                              {h}
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                      <LinkedListGroups
+                        rows={shipments}
+                        keyOf={(s) => s.entry_key ?? String(s.id)}
+                        renderRow={(s) => (
+                          <ShipmentRow
+                            shipment={s}
+                            onViewBol={setViewerJobId}
+                            onGenerateBol={setGenerateJobId}
+                            onOpen={openPanel}
+                            selected={panelKey === (s.entry_key ?? s.id)}
+                            layout={rowLayout}
+                          />
+                        )}
+                      />
                     </div>
                   </div>
                 );
@@ -665,6 +678,7 @@ export default function ShipmentDashboard({
         onViewBol={setViewerJobId}
         onGenerateBol={setGenerateJobId}
         onChanged={handleShipDaysSaved}
+        scrollNonce={panelScrollNonce}
       />
       </div>
 
