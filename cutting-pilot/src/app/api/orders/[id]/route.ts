@@ -87,6 +87,33 @@ export async function PUT(request: NextRequest, ctx: { params: Promise<{ id: str
     return NextResponse.json({ ok: false, error: "Job is archived." }, { status: 400 });
   }
 
+  // ord-pickup-01: customer pickup (jobs.method = 'customer pickup') is editable here. A switch TO
+  // pickup is refused once loading has started on any load (bay, trailer #, photos or a non-awaiting
+  // status), checked before anything is written.
+  const wasPickup = String(existing.method ?? "").trim().toLowerCase() === "customer pickup";
+  let nextPickup = wasPickup;
+  let pickupChanged = false;
+  if ("customer_pickup" in p) {
+    nextPickup = p.customer_pickup === true || String(p.customer_pickup) === "true";
+    pickupChanged = nextPickup !== wasPickup;
+  }
+  if (pickupChanged && nextPickup) {
+    const started = await DB.prepare(
+      `SELECT COUNT(*) AS cnt FROM loading_assignments la
+        WHERE la.job_id = ?
+          AND (la.loading_status != 'awaiting' OR la.bay_id IS NOT NULL OR COALESCE(la.trailer_number,'') != ''
+               OR EXISTS (SELECT 1 FROM loading_photos lp WHERE lp.assignment_id = la.id))`
+    ).bind(id).first<{ cnt: number }>();
+    if (Number(started?.cnt || 0) > 0) {
+      return NextResponse.json(
+        { ok: false, code: "pickup_loading_started", error: "Loading has already started on this order, so it can't be switched to customer pickup." },
+        { status: 409 }
+      );
+    }
+  }
+  // The method in effect after this save (feeds the loading_assignments reconcile).
+  const effectiveMethod = "customer_pickup" in p ? (nextPickup ? "customer pickup" : "") : existing.method;
+
   const sets: string[] = [];
   const binds: any[] = [];
   const s = (v: any) => String(v ?? "").trim();
@@ -129,6 +156,8 @@ export async function PUT(request: NextRequest, ctx: { params: Promise<{ id: str
     if (f === "ship_date") continue; // already handled above
     if (f in p) { sets.push(`${f} = ?`); binds.push(s(p[f])); }
   }
+  // ord-pickup-01: only written when the pickup flag actually flips.
+  if (pickupChanged) { sets.push("method = ?"); binds.push(nextPickup ? "customer pickup" : ""); }
 
   // Numeric coercion — mirror legacy defaults (load_count defaults to 1, total_bdft to 0).
   if ("load_count" in p) {
@@ -262,11 +291,36 @@ export async function PUT(request: NextRequest, ctx: { params: Promise<{ id: str
     // Reconcile loading_assignments to the new load_count (skip customer pickup — mirrors
     // legacy jobs.js:820–861). Best-effort; a reconcile failure never fails the PUT.
     // lgx-editmodal-01: hoisted verbatim into lib/logistics/jobSync.ts (shared with the shipments PUT).
-    if ("load_count" in p) {
+    // ord-pickup-01: reconcile against the method in effect after this save, and also when pickup is
+    // unchecked (creates one awaiting row per load). Target = sent load_count, else the stored one.
+    if ("load_count" in p || (pickupChanged && !nextPickup)) {
       try {
-        await reconcileLoadingAssignments(DB, id, Math.max(Number(p.load_count) || 1, 1), existing.method);
+        const targetLoads = Math.max(Number("load_count" in p ? p.load_count : existing.load_count) || 1, 1);
+        await reconcileLoadingAssignments(DB, id, targetLoads, effectiveMethod);
       } catch (e: any) {
         console.error("Load count reconcile failed:", String(e?.message || e));
+      }
+    }
+    // ord-pickup-01: switched to pickup → drop this job's untouched dock rows (the 409 check above
+    // guarantees every row is untouched). Best-effort.
+    if (pickupChanged && nextPickup) {
+      try {
+        await DB.prepare(
+          `DELETE FROM loading_assignments
+            WHERE job_id = ? AND loading_status = 'awaiting' AND bay_id IS NULL AND COALESCE(trailer_number,'') = ''
+              AND NOT EXISTS (SELECT 1 FROM loading_photos lp WHERE lp.assignment_id = loading_assignments.id)`
+        ).bind(id).run();
+      } catch (e: any) {
+        console.error("Pickup loading-assignment cleanup failed:", String(e?.message || e));
+      }
+    }
+    // ord-pickup-01: targeted mirror of the method onto the shipment (method stays out of
+    // JOB_TO_SHIPMENT_SYNC on purpose). Best-effort.
+    if (pickupChanged) {
+      try {
+        await DB.prepare("UPDATE shipments SET method = ? WHERE job_id = ?").bind(nextPickup ? "customer pickup" : "", id).run();
+      } catch (e: any) {
+        console.error("Pickup shipment method mirror failed:", String(e?.message || e));
       }
     }
 
@@ -283,6 +337,7 @@ export async function PUT(request: NextRequest, ctx: { params: Promise<{ id: str
     // save committed; recordOrderChangeAlerts never throws. Values coerced exactly as bound above.
     const shipAfter: Record<string, unknown> = {};
     for (const f of ["carrier", ...SHIP_TO_KEYS]) if (f in p) shipAfter[f] = s(p[f]);
+    if ("customer_pickup" in p) shipAfter.method = nextPickup ? "customer pickup" : ""; // ord-pickup-01
     if ("load_count" in p) shipAfter.load_count = Number.isFinite(Number(p.load_count)) ? Number(p.load_count) : 1;
     await recordOrderChangeAlerts(DB, {
       jobId: id,

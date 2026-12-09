@@ -413,6 +413,7 @@ export default function OrderEditModal({ jobId, onClose, onSaved, boardJobs = []
         location: job.location ?? "",
         delivery_time: job.delivery_time ?? "",
         carrier: job.carrier ?? "",
+        customer_pickup: (job.method ?? "").trim().toLowerCase() === "customer pickup", // ord-pickup-01
         load_count: Number.isFinite(Number(job.load_count)) ? Number(job.load_count) : 1,
         total_bdft: Number.isFinite(Number(job.total_bdft)) ? Number(job.total_bdft) : 0,
         notes: job.notes ?? "",
@@ -451,6 +452,7 @@ export default function OrderEditModal({ jobId, onClose, onSaved, boardJobs = []
       if (!res.ok || !data.ok) {
         if (data.code === "line_missing_dims") { showDimsError(data.error); return; }
         if (data.code === "line_required") { showLineError(); return; }
+        // ord-pickup-01: a 409 pickup_loading_started lands here too — the server's message in the banner.
         setSaveError(data.error || "Couldn't save. Try again.");
         return;
       }
@@ -946,6 +948,19 @@ export default function OrderEditModal({ jobId, onClose, onSaved, boardJobs = []
                   className={inputClass}
                 />
               </label>
+            </div>
+            {/* ord-pickup-01: same control as the Orders form (OrderEntryForm). */}
+            <div>
+              <label className="inline-flex items-center gap-2 min-h-[44px] cursor-pointer select-none">
+                <input
+                  type="checkbox"
+                  checked={(job.method ?? "").trim().toLowerCase() === "customer pickup"}
+                  onChange={(e) => setJob({ ...job, method: e.target.checked ? "customer pickup" : "" })}
+                  className="h-5 w-5 accent-[var(--brand)]"
+                />
+                <span className="text-sm font-medium text-text">Customer pickup</span>
+              </label>
+              <p className="text-[11px] text-muted">Pickup orders don&apos;t go to the dock loading board.</p>
             </div>
           </section>
 

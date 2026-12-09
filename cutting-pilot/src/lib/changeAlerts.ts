@@ -160,6 +160,7 @@ export function summarizeLines(diff: LinesDiff, prefix = ""): string {
 }
 
 export interface ShippingChanges {
+  pickup?: [boolean, boolean]; // ord-pickup-01: [before, after] is-customer-pickup
   carrier?: [string, string];
   address?: { from: Record<string, string>; to: Record<string, string> };
   load_count?: [number, number];
@@ -174,6 +175,12 @@ const normLoads = (v: unknown): number => Math.max(Number(v) || 1, 1);
  */
 export function diffShipping(before: Record<string, unknown>, after: Record<string, unknown>): ShippingChanges | null {
   const out: ShippingChanges = {};
+  // ord-pickup-01: the customer-pickup flag (jobs.method), compared only when the payload carries it.
+  if ("method" in after) {
+    const wasPickup = normText(before.method).toLowerCase() === "customer pickup";
+    const isPickup = normText(after.method).toLowerCase() === "customer pickup";
+    if (wasPickup !== isPickup) out.pickup = [wasPickup, isPickup];
+  }
   if ("carrier" in after && normText(before.carrier) !== normText(after.carrier)) {
     out.carrier = [normText(before.carrier), normText(after.carrier)];
   }
@@ -192,6 +199,7 @@ export function diffShipping(before: Record<string, unknown>, after: Record<stri
 
 export function summarizeShipping(changes: ShippingChanges): string {
   const parts: string[] = [];
+  if (changes.pickup) parts.push(changes.pickup[1] ? "Now customer pickup" : "No longer customer pickup"); // ord-pickup-01: first — matters most to the dock
   if (changes.carrier) parts.push(`Carrier ${dash(changes.carrier[0])} → ${dash(changes.carrier[1])}`);
   if (changes.address) parts.push("Ship-to address changed");
   if (changes.load_count) parts.push(`Loads ${changes.load_count[0]} → ${changes.load_count[1]}`);

@@ -461,6 +461,7 @@ Scope doc: `claude/change-warnings-scope.md` (Claude project). Sticky banners, n
 
 ## Logistics (v2)
 
+- [ ] **ord-pickup-01 follow-up — Logistics `ShipmentEditModal` has no Customer pickup toggle; add one only if Kevin asks.** Pickup is editable from the Orders desk full edit (`OrderEditModal`) since ord-pickup-01.
 - [ ] **`loadingSheet.selfcheck.ts` "live: non-live sheet unchanged" is flaky (seen stops-02).** Failed once with equal-length, different bytes; passed on 4 reruns and on HEAD. Likely a timestamp in the PDF the `CreationDate/ModDate` strip doesn't catch. Diff the two byte strings when it next fails.
 
 - [ ] **live-03 follow-up — Live load arrival on the dock tablet (declined for now, live-03).** The arrival time shows

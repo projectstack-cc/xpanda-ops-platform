@@ -107,6 +107,11 @@ eq("same values resent → null", diffShipping(job, { carrier: " Seal  Express",
 eq("absent keys never compare", diffShipping(job, {}), null);
 eq("null vs '' address → null", diffShipping({ ship_to_street2: null }, { ship_to_street2: "" }), null);
 eq("load_count null vs 1 → null", diffShipping({ load_count: null }, { load_count: 1 }), null);
+// ord-pickup-01: the customer-pickup flip
+eq("pickup on → off", summarizeShipping(diffShipping({ method: "customer pickup" }, { method: "" })!), "No longer customer pickup");
+eq("pickup off → on (leads)", summarizeShipping(diffShipping({ method: null, carrier: "Seal" }, { method: "Customer Pickup", carrier: "XPanda Truck" })!),
+  "Now customer pickup; Carrier Seal → XPanda Truck");
+eq("pickup unchanged → null", diffShipping({ method: " customer pickup " }, { method: "customer pickup" }), null);
 eq("trailer_number is not a shipping field", diffShipping({ trailer_number: "A" }, { trailer_number: "B" }), null);
 
 eq("loadTag(1)", loadTag(1), "L01");
