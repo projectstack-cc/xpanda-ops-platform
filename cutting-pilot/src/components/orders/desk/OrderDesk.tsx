@@ -17,9 +17,13 @@
 // (?basis=ship&view=calendar, history.replaceState — no localStorage). A basis switch resets the range
 // to that basis's default preset. Calendar fetches basis=ship for the controlled month (1st → last
 // day: CalendarView leaves out-of-month cells blank, so that is the visible range, ≤ 31 days).
+// jbr-05: ?edit=<id> (the Job Board panel's "Full edit in Orders →") opens the edit overlay on mount when
+// canEdit (ignored otherwise); ?edit and ?from are stripped in the same URL write as ?basis/?view.
+// ?from=board is held in a ref: when that edit closes (✕ or after save) the desk goes back to
+// /v2/board?job=<id> (jbr-01 deep link) and clears the ref, so later desk edits close normally.
 // Seen on "Ship date/time changed" needs admin or logistics.dashboard edit (the ack route's gate).
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { useSearchParams } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { FileStack, Plus, RefreshCw } from "lucide-react";
 import PlatformHeader from "@/components/PlatformHeader";
 import MetricTile from "@/components/dashboard/MetricTile";
@@ -73,6 +77,7 @@ function monthBounds(m: Date): { from: string; to: string } {
 export default function OrderDesk({ userName, isAdmin, permissions }: Props) {
   const [today] = useState(() => etNowWallClock().date);
   const searchParams = useSearchParams();
+  const router = useRouter();
   const [basis, setBasis] = useState<DeskBasis>(() => (searchParams.get("basis") === "ship" ? "ship" : "entered"));
   const [view, setView] = useState<ViewMode>(() =>
     searchParams.get("basis") === "ship" && searchParams.get("view") === "calendar" ? "calendar" : "list"
@@ -93,9 +98,33 @@ export default function OrderDesk({ userName, isAdmin, permissions }: Props) {
   const canEdit = isAdmin || !!permissions.orders?.edit;
   const canAck = isAdmin || !!permissions["logistics.dashboard"]?.edit;
 
-  // Keep ?basis / ?view in the URL so a reload restores them (other params untouched).
+  // jbr-05: ?edit=<id>[&from=board] — read once on mount; the URL write below strips both.
+  const fromBoardRef = useRef(false);
+  useEffect(() => {
+    const id = searchParams.get("edit");
+    if (id && canEdit) {
+      fromBoardRef.current = searchParams.get("from") === "board";
+      setOverlay({ kind: "edit", id });
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  function closeEdit(id: string) {
+    if (fromBoardRef.current) {
+      fromBoardRef.current = false;
+      setOverlay({ kind: "none" });
+      router.push(`/board?job=${encodeURIComponent(id)}`);
+      return;
+    }
+    closeOverlay(false);
+  }
+
+  // Keep ?basis / ?view in the URL so a reload restores them (other params untouched; jbr-05 also
+  // drops the one-shot ?edit / ?from here, so there is a single URL write).
   useEffect(() => {
     const url = new URL(window.location.href);
+    url.searchParams.delete("edit");
+    url.searchParams.delete("from");
     if (basis === "ship") url.searchParams.set("basis", "ship");
     else url.searchParams.delete("basis");
     if (basis === "ship" && view === "calendar") url.searchParams.set("view", "calendar");
@@ -294,7 +323,7 @@ export default function OrderDesk({ userName, isAdmin, permissions }: Props) {
       />
       <OrderEditModal
         jobId={overlay.kind === "edit" ? overlay.id : null}
-        onClose={() => closeOverlay(false)}
+        onClose={() => (overlay.kind === "edit" ? closeEdit(overlay.id) : closeOverlay(false))}
         onSaved={refetch}
         isAdmin={isAdmin}
         permissions={permissions}

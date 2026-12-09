@@ -41,21 +41,17 @@
   prompt (e.g. force such rows to a sane default like `'done'` on unarchive, with a toast explaining
   why).
 
-### Job Board redesign (jbr)
+### Job Board redesign (jbr) · DONE (jbr-01 → jbr-05, shipped items in CHANGELOG → Job Board)
 
 Series from the approved canvas ("v2 Home + Nav redesign" → Job Board page, 2026-12-04). The scope doc
-(`claude/job-board-redesign-scope.md`) lives in the Claude project, not this repo; this list follows the
-series in the jbr-01 prompt.
+(`claude/job-board-redesign-scope.md`) lives in the Claude project, not this repo. Open follow-ups:
 
-- [x] **jbr-01** — order panel, read view (replaces the row drop-down and the View modal).
-- [x] **jbr-02** — section edits in the panel (Schedule & crew, shipping, instructions; priority chip editable; "More" tools).
-- [x] **jbr-03** — line items edit in the panel (shared `LineItemsEditor`).
 - [ ] **jbr-03 follow-up** — move `OrderEntryForm`'s line editor onto `components/orders/LineItemsEditor.tsx` (jbr-03 left `OrderEntryForm` untouched; it still has its own copy and its own `PartsPicker` mount).
-- [x] **jbr-04** — rows + phone cards (row redesign; row "Print cut list" button reuses `lib/board/printCutList.ts`).
-  Keyboard access closed: each row/card opens the panel from a real, Tab-reachable button.
 - [ ] **Board rows: show shift (1st/2nd) next to crew** — needs `shifts` in `GET /v2/api/board` (jbr-04 left it out; no API change in that prompt).
-- [ ] **jbr-05** — calendar, the Orders `?edit=` link ("Edit order" → "Full edit in Orders →"), cleanup
-  (`JobQuickEdit` is then only reachable through `OrderDetailModal`'s unused `quickEdit` prop).
+- [ ] **jbr-05 follow-up — dead `JobQuickEdit`.** No caller passes `OrderDetailModal`'s `quickEdit` prop, so
+  `JobQuickEdit` never renders; remove the prop and the component (check `JobAssigneeChips` / `JobShiftChips` comments).
+- [ ] **Retire Classic Job Board (`jobs/index.html`).** Waiting on Willian Santos / Kevin Quintana trying the new
+  board. Pattern: lbr-11 (stubs + `_archived/`, keep `bol-shared.js`). Detailed file list: jb-09 above.
 - [ ] **jbr-01 follow-up — Steve: real print check.** Headless tests stub `print()`. On the floor PC and an iPad,
   tap **Print cut list** in the panel: the dialog must show the cut list, and printing must still work if the
   dialog stays open past ~1 s (the hidden frame is removed 1 s after `afterprint`, or 60 s at the latest).

@@ -13,10 +13,13 @@
 //   route's id-preserving diff keeps cutting progress; the panel re-reads after saving (new rows get ids).
 //   The self-saving tools OrderEditModal mounts (trailer group, zones, floor stock, chunk plan) sit in
 //   "More". Every flag comes from lib/board/permissions.ts and is off on view-only orders. While a
-//   section is dirty, leaving (✕ / Back, another row, a calendar order, Edit order) asks first.
+//   section is dirty, leaving (✕ / Back, another row, a calendar order, Full edit in Orders) asks first.
+// jbr-05 — the footer's "Full edit in Orders →" replaces the board's Edit order modal: it goes to
+//   /v2/orders?edit=<id>&from=board, and the desk returns to /v2/board?job=<id> when its edit closes.
 // OrderDetailModal stays for the schedule desk and the Orders desk.
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
-import { ChevronDown, ChevronLeft, ChevronRight, FileText, Printer, Tag, X } from "lucide-react";
+import { useRouter } from "next/navigation";
+import { ArrowRight, ChevronDown, ChevronLeft, ChevronRight, FileText, Printer, Tag, X } from "lucide-react";
 import PackingSlipViewer from "@/components/PackingSlipViewer";
 import { LiveLoadChip } from "@/components/LiveLoadMarker";
 import CarrierSelect from "@/components/orders/CarrierSelect";
@@ -111,12 +114,11 @@ interface OrderPanelProps {
   boardJobs: BoardJob[];
   onChanged: () => void;
   onViewBol: (jobId: string) => void;
-  onEditOrder?: (jobId: string) => void;
   /** From the board row: null = not live; [] = every load live; [n…] = only those loads. */
   liveLoads: number[] | null;
   /** From the board row (the per-job GET doesn't return it): the split-days line. */
   loadDays?: { load_number: number; day: string }[];
-  /** Bump after the order may have changed elsewhere (the edit modal closed) to reload the panel. */
+  /** Bump after the order may have changed elsewhere (a board row's status chip) to reload the panel. */
   refreshKey?: number;
   /** Reports whether a section form has unsaved changes (the board guards row/calendar/close with it). */
   onDirtyChange?: (dirty: boolean) => void;
@@ -267,7 +269,6 @@ function PanelBody({
   boardJobs,
   onChanged,
   onViewBol,
-  onEditOrder,
   liveLoads,
   loadDays,
   refreshKey = 0,
@@ -276,6 +277,7 @@ function PanelBody({
   onLeaveConfirm,
   onLeaveCancel,
 }: OrderPanelProps & { jobId: string }) {
+  const router = useRouter();
   const [data, setData] = useState<PanelResponse | null>(null);
   const [attempt, setAttempt] = useState(0);
   const [showAllLines, setShowAllLines] = useState(false);
@@ -1041,13 +1043,14 @@ function PanelBody({
                 <Printer size={16} aria-hidden="true" />
                 {printing ? "Preparing…" : "Print cut list"}
               </button>
-              {onEditOrder && !readOnly && (
+              {canEditOrder && !readOnly && (
                 <button
                   type="button"
-                  onClick={() => requestLeave(() => onEditOrder(jobId))}
+                  onClick={() => requestLeave(() => router.push(`/orders?edit=${jobId}&from=board`))}
                   className={`${footerBtn} border border-[var(--input-border)] text-text hover:bg-[var(--ghost-bg)]`}
                 >
-                  Edit order
+                  Full edit in Orders
+                  <ArrowRight size={16} aria-hidden="true" />
                 </button>
               )}
             </div>

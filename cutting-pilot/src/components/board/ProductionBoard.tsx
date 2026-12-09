@@ -3,8 +3,9 @@
 // P439 — Job Board (/v2/board) consuming GET /v2/api/board.
 //   1. Clicking a row (anywhere but its status chip / print button) — opens OrderPanel (jbr-01): docked
 //      beside the list on lg+, full screen below. Archived/shipped orders open view-only.
-//   2. The panel's Edit order — opens OrderEditModal, the full in-place edit modal (P439), saving to
-//      PUT /v2/api/orders/:id. (jbr-04 removed the row's Edit button.)
+//   2. The panel's "Full edit in Orders →" (jbr-05) — goes to /v2/orders?edit=<id>&from=board; the Orders
+//      desk opens its OrderEditModal and returns to /v2/board?job=<id> when it closes. (jbr-04 removed
+//      the row's Edit button; jbr-05 removed the board's own OrderEditModal mount.)
 // jbr-04 — the day tables became lists (LinkedListGroups): a CSS-grid row on md+ (priority stripe,
 //   customer, ship-to, lines, crew, status chip + print), a card below md. The customer name is a real
 //   button stretched over the row (after:inset-0), so every row is keyboard-reachable; the chip and
@@ -25,7 +26,6 @@ import { getMondayForOffset, toIsoDate, weekRange } from "@/lib/week";
 import StatusCards, { type StatusBucket } from "./StatusCards";
 import StatusModal from "./StatusModal";
 import OrderPanel from "./OrderPanel";
-import OrderEditModal from "./OrderEditModal";
 import BolViewerModal from "@/components/logistics/BolViewerModal";
 import CalendarView from "./CalendarView";
 import type { AssignableUser } from "./JobAssigneeChips";
@@ -137,9 +137,8 @@ export default function ProductionBoard({ userName, isAdmin, permissions }: Prod
   const [activeBucket, setActiveBucket] = useState<StatusBucket | null>(null);
   const [highlightedId, setHighlightedId] = useState<string | null>(null);
   const [panelId, setPanelId] = useState<string | null>(null);
-  // Bumped when the edit modal closes on the open order, so the panel reloads what was just saved.
+  // Bumped when the open order changed elsewhere (a row status chip), so the panel reloads it.
   const [panelRefresh, setPanelRefresh] = useState(0);
-  const [editId, setEditId] = useState<string | null>(null);
   const [bolJobId, setBolJobId] = useState<string | null>(null);
   const [view, setView] = useState<"list" | "calendar">("list");
   const [assignableUsers, setAssignableUsers] = useState<AssignableUser[]>([]);
@@ -422,11 +421,6 @@ export default function ProductionBoard({ userName, isAdmin, permissions }: Prod
         </div>
       </li>
     );
-  }
-
-  function closeEdit() {
-    if (editId && editId === panelId) setPanelRefresh((n) => n + 1);
-    setEditId(null);
   }
 
   // The panel's crew chips need the list however it was opened (row, calendar, deep link).
@@ -718,7 +712,6 @@ export default function ProductionBoard({ userName, isAdmin, permissions }: Prod
         boardJobs={data?.jobs ?? []}
         onChanged={load}
         onViewBol={setBolJobId}
-        onEditOrder={setEditId}
         liveLoads={panelJob?.live_load ? partialLiveLoads(panelJob) ?? [] : null}
         loadDays={panelJob?.load_days}
         refreshKey={panelRefresh}
@@ -744,17 +737,8 @@ export default function ProductionBoard({ userName, isAdmin, permissions }: Prod
         />
       )}
 
-      {/* Both modals are z-50, above the panel's phone overlay (z-[45]). */}
+      {/* The BOL viewer is z-50, above the panel's phone overlay (z-[45]). */}
       <BolViewerModal jobId={bolJobId} onClose={() => setBolJobId(null)} viewOnly onEdit={() => {}} />
-
-      <OrderEditModal
-        jobId={editId}
-        onClose={closeEdit}
-        onSaved={load}
-        boardJobs={data?.jobs ?? []}
-        isAdmin={isAdmin}
-        permissions={permissions}
-      />
     </div>
   );
 }
