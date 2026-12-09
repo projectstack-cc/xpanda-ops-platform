@@ -395,34 +395,6 @@ export async function handleApiJobs(request, env) {
 
   // ── GET ──────────────────────────────────────────────────────────────────
   if (request.method === "GET") {
-    // Cleanup-on-read: auto-archive stale FINISHED jobs (real ship date >14 days old). Pages
-    // Advanced Mode has no cron, so this mirrors the saved-loads TTL-on-read pattern to keep
-    // active-job counts bounded. Sets archived_at only — never touches status (archive is
-    // orthogonal to lifecycle stage). Restricted to jobs that are actually finished: status
-    // done/shipped, or a delivered outbound shipment as direct evidence of completion even when
-    // jobs.status hasn't caught up (the legacy dock board can advance loading_assignments/
-    // shipments without ever writing jobs.status — see Audits/status-write-site-inventory.md L23/L26).
-    // A job that's merely not_started/in_production/loading with no delivery evidence is a
-    // genuinely open order and must stay visible on the board and both cutting queues.
-    // Best-effort — a sweep failure must never break the board. Idempotent via archived_at IS NULL.
-    try {
-      await db.prepare(
-        `UPDATE jobs SET archived_at = ?
-         WHERE archived_at IS NULL
-           AND ship_date IS NOT NULL AND ship_date <> ''
-           AND ship_date < date('now','-14 days')
-           AND (
-             status IN ('done', 'shipped')
-             OR EXISTS (
-               SELECT 1 FROM shipments s
-               WHERE s.job_id = jobs.id AND s.direction = 'outbound' AND s.status = 'delivered'
-             )
-           )`
-      ).bind(new Date().toISOString()).run();
-    } catch (e) {
-      console.error("stale-job auto-archive sweep failed:", e);
-    }
-
     const searchParam    = (url.searchParams.get("search") || "").trim();
     const weekParam      = (url.searchParams.get("week")   || "").trim();
     const statusParam    = (url.searchParams.get("status") || "").trim();

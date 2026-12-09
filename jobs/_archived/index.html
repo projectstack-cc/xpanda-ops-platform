@@ -1,0 +1,4053 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>Job Board — xPanda Foam</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <link rel="manifest" href="/manifest.json">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="mobile-web-app-capable" content="yes">
+  <link rel="icon" href="/assets/img/favicon.png" sizes="any">
+  <link rel="apple-touch-icon" href="/assets/img/favicon.png">
+  <link rel="stylesheet" href="/jobs/jobs-shared.css">
+<style>
+@media (min-width: 700px) {
+  .jobs-board { grid-template-columns: repeat(3, minmax(280px, 1fr)); min-width: 840px; }
+  .jobs-col { max-width: 450px; }
+  .jobs-card { width: 100%; }
+}
+.jobs-card-processes { display: flex; flex-wrap: wrap; gap: 4px; margin: 6px 0 8px; }
+.jobs-proc-pill {
+  font-size: 11px; font-weight: 700; padding: 2px 7px; border-radius: 4px;
+  border: 1px solid #d1d5db; background: #f3f4f6; color: #6b7280;
+  cursor: pointer; line-height: 1.6; letter-spacing: .03em; transition: opacity .12s;
+}
+.jobs-proc-pill.completed { background: #dcfce7; border-color: #86efac; color: #16a34a; }
+.jobs-proc-pill:hover { opacity: .75; }
+.jobs-processes-grid { display: flex; flex-direction: column; gap: 8px; }
+.jobs-bol-row { margin-top: 6px; display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+.jobs-bol-link {
+  font-size: 11px; font-weight: 700; color: #0369a1; text-decoration: none;
+  border: 1px solid #bae6fd; background: #f0f9ff; border-radius: 5px;
+  padding: 2px 8px; white-space: nowrap; line-height: 1.6;
+  transition: background .12s;
+}
+.jobs-bol-link:hover { background: #e0f2fe; }
+.jobs-bol-number { font-size: 11px; color: #16a34a; font-weight: 700; }
+.jobs-toolbar-actions { margin-left: auto; display: flex; gap: 8px; align-items: center; flex-shrink: 0; }
+.jobs-slip-badge {
+  background: #eff6ff; border: 1px solid #bfdbfe; border-radius: 8px;
+  padding: 10px 14px; margin-bottom: 16px; font-size: 13px; color: #1e40af;
+  display: flex; align-items: flex-start; gap: 10px; flex-wrap: wrap;
+}
+.jobs-slip-badge-info { flex: 1; min-width: 0; }
+.jobs-slip-badge-title { font-weight: 700; margin-bottom: 2px; }
+.jobs-slip-badge-file { font-size: 12px; color: #3b82f6; }
+.jobs-slip-badge-actions { display: flex; gap: 8px; align-items: center; flex-shrink: 0; margin-top: 2px; }
+.jobs-card-trailer { display: inline-flex; align-items: center; gap: 4px; margin-top: 4px; padding: 2px 8px; font-size: 11px; font-weight: 600; border-radius: 9999px; background: rgba(99,102,241,.12); color: #4338ca; }
+.jobs-card-zoned { display: inline-flex; align-items: center; gap: 4px; margin-top: 4px; padding: 2px 8px; font-size: 11px; font-weight: 600; border-radius: 9999px; background: var(--info-bg); color: var(--info-text); border: 1px solid var(--info-border); }
+.jobs-bol-view-btn { display: block; width: 100%; margin-top: 4px; padding: 3px 10px; font-size: 11px; font-weight: 600; border-radius: 6px; border: 1px solid #6366f1; background: rgba(99,102,241,.08); color: #4338ca; cursor: pointer; text-align: center; }
+.jobs-slip-remove { font-size: 12px; color: #ef4444; cursor: pointer; background: none; border: none; padding: 0; text-decoration: underline; font-family: inherit; }
+.jobs-slip-view { font-size: 12px; color: #1e40af; cursor: pointer; background: none; border: 1px solid #93c5fd; border-radius: 5px; padding: 3px 8px; font-family: inherit; font-weight: 600; }
+.jobs-card-slip { font-size: 11px; cursor: pointer; opacity: 0.7; margin-left: 3px; vertical-align: middle; }
+.jobs-card-shipment { font-size: 11px; opacity: 0.7; margin-left: 3px; vertical-align: middle; }
+.jobs-card-slip:hover { opacity: 1; }
+@keyframes slip-fade { from { background: #dbeafe; } to { background: transparent; } }
+.slip-prefilled { animation: slip-fade 2s ease-out forwards; border-radius: 4px; }
+.jobs-archive-btn {
+  background: none; border: 1px solid #d1d5db; color: #6b7280;
+  font-size: 11px; padding: 3px 10px; border-radius: 6px; cursor: pointer; transition: all 0.15s;
+}
+.jobs-archive-btn:hover { background: #f3f4f6; color: #374151; border-color: #9ca3af; }
+.jobs-archive-toggle {
+  background: none; border: 1px solid #d1d5db; color: #6b7280;
+  font-size: 12px; padding: 5px 12px; border-radius: 6px; cursor: pointer;
+}
+.jobs-archive-toggle.active { background: #f0fdf4; border-color: #86efac; color: #166534; }
+.jobs-card[data-archived="1"] { opacity: 0.6; border-left: 3px solid #9ca3af; background: #f9fafb; }
+@keyframes toastSlideUp {
+  from { opacity: 0; transform: translateX(-50%) translateY(20px); }
+  to   { opacity: 1; transform: translateX(-50%) translateY(0); }
+}
+.jobs-view-btn {
+  padding: 6px 14px; font-size: 12px; font-weight: 600;
+  border: none; background: #fff; color: #6b7280;
+  cursor: pointer; transition: all 0.15s;
+}
+.jobs-view-btn.active { background: #1e293b; color: #fff; }
+.jobs-view-btn:hover:not(.active) { background: #f3f4f6; }
+/* ── Calendar View ── */
+.cal-header-row { display: grid; grid-template-columns: repeat(7, 1fr); border-bottom: 2px solid var(--line); }
+.cal-header-cell { padding: 8px 4px; text-align: center; font-size: 12px; font-weight: 700; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.5px; }
+.cal-body { border-left: 1px solid var(--line); border-top: 1px solid var(--line); }
+.cal-row { display: grid; grid-template-columns: repeat(7, 1fr); }
+.cal-cell { min-height: 110px; border-right: 1px solid var(--line); border-bottom: 1px solid var(--line); padding: 4px; background: var(--card-bg); overflow: hidden; }
+.cal-cell-empty { background: var(--surface-2); min-height: 110px; border-right: 1px solid var(--line); border-bottom: 1px solid var(--line); }
+.cal-today { background: var(--info-bg) !important; }
+.cal-weekend { background: var(--surface-2); }
+.cal-day-num { font-size: 13px; font-weight: 600; color: var(--text-muted); margin-bottom: 4px; padding: 2px 4px; }
+.cal-day-today { color: var(--primary-text); background: var(--primary-bg); border-radius: 50%; width: 24px; height: 24px; display: flex; align-items: center; justify-content: center; font-size: 12px; }
+.cal-pill { padding: 3px 6px; margin-bottom: 2px; border-radius: 4px; font-size: 11px; font-weight: 600; cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; transition: opacity 0.15s; }
+.cal-pill:hover { opacity: 0.8; }
+.cal-more { padding: 2px 6px; font-size: 10px; font-weight: 600; color: var(--text-muted); cursor: pointer; }
+.cal-more:hover { color: var(--link); text-decoration: underline; }
+/* P312: calendar nav controls were invisible in dark mode — the buttons set background:none but no
+   color, so the ← / → / Today glyphs fell back to UA ButtonText. Bind them to the text token. */
+#calendar-nav button { color: var(--text); }
+#calendar-nav button:hover { background: var(--ghost-bg); }
+#calendar-nav h3 { color: var(--text); }
+@media (max-width: 768px) {
+  .cal-cell { min-height: 70px; padding: 2px; }
+  .cal-header-cell { font-size: 10px; padding: 6px 2px; }
+  .cal-day-num { font-size: 11px; }
+  .cal-pill { font-size: 9px; padding: 2px 4px; }
+  .cal-day-today { width: 20px; height: 20px; font-size: 10px; }
+}
+@media (max-width: 480px) {
+  .cal-cell { min-height: 50px; }
+  .cal-pill { font-size: 8px; padding: 1px 3px; border-left-width: 2px; }
+  .cal-header-cell { font-size: 9px; }
+}
+</style>
+</head>
+<body>
+
+<script src="/jobs/jobs-header.js"></script>
+<script>
+(function () {
+  function tt(key, fallback) { return window.I18n ? window.I18n.t(key) : fallback; }
+  document.getElementById('jobs-page-subtitle').textContent = tt('layout.jobsBoardSubtitle', 'Track production jobs from order entry through shipment');
+})();
+</script>
+
+<!-- Toolbar -->
+<div class="jobs-toolbar">
+  <div class="jobs-toolbar-filters">
+    <span class="jobs-week-label" data-i18n="jobs.weekLabel">Week:</span>
+    <input type="date" id="week-filter" class="jobs-week-input" title="Filter by ship week (Monday)" data-i18n-attr="title:jobs.filterByShipWeek">
+    <button class="btn ghost small" id="btn-load-week" data-i18n="jobs.apply">Apply</button>
+    <button class="btn ghost small" id="btn-all-jobs" data-i18n="jobs.showAll">Show All</button>
+  </div>
+  <div class="jobs-toolbar-actions">
+    <div class="jobs-view-toggle" style="display:inline-flex;border:1px solid var(--input-border);border-radius:8px;overflow:hidden;">
+      <button id="view-list" class="jobs-view-btn active" onclick="setView('list')" data-i18n="jobs.viewList">List</button>
+      <button id="view-kanban" class="jobs-view-btn" onclick="setView('kanban')" data-i18n="jobs.viewKanban">Kanban</button>
+      <button id="view-calendar" class="jobs-view-btn" onclick="setView('calendar')" data-i18n="jobs.viewCalendar">Calendar</button>
+    </div>
+    <button class="btn ghost small" id="btn-upload-slip" data-i18n="jobs.uploadSlip">📄 Upload Packing Slip</button>
+    <button class="jobs-archive-toggle" id="toggle-archived" title="Show/hide archived jobs" data-i18n="jobs.showArchived" data-i18n-attr="title:jobs.toggleArchivedTitle">📦 Show Archived</button>
+    <button class="btn primary small" id="btn-new-job" data-i18n="jobs.newJob">+ New Job</button>
+  </div>
+  <input type="file" id="packing-slip-upload" accept=".pdf" style="display:none">
+</div>
+
+<!-- Mobile tabs -->
+<div class="jobs-tabs" id="jobs-tabs" role="tablist">
+  <button class="jobs-tab active" data-status="not_started" role="tab" data-i18n="jobs.statusNotStarted">Not Started</button>
+  <button class="jobs-tab" data-status="in_production" role="tab" data-i18n="jobs.statusInProduction">In Production</button>
+  <button class="jobs-tab" data-status="done" role="tab" data-i18n="jobs.statusDone">Done</button>
+</div>
+
+<!-- List view -->
+<div id="list-container" style="padding:0 16px 24px;">
+  <div id="list-tabs" style="display:flex;gap:6px;flex-wrap:wrap;margin:12px 0;"></div>
+  <div style="display:flex;align-items:center;gap:10px;margin-bottom:10px;flex-wrap:wrap;">
+    <input type="text" id="list-search" placeholder="Search customer or invoice…" data-i18n-placeholder="jobs.searchPlaceholder" oninput="listSearchChanged(this.value)" style="flex:1;min-width:220px;max-width:340px;padding:8px 12px;border:1px solid var(--input-border);border-radius:8px;font-size:14px;">
+    <button id="list-week-btn" class="jobs-view-btn" style="border:1px solid var(--input-border);border-radius:8px;" onclick="toggleListWeek()" data-i18n="jobs.thisWeek">This Week</button>
+  </div>
+  <div style="border:1px solid var(--card-border);border-radius:12px;overflow:hidden;background:var(--card-bg);">
+    <table style="width:100%;border-collapse:collapse;">
+      <thead>
+        <tr style="background:var(--surface-2);">
+          <th onclick="sortList('invoice_number')" style="text-align:left;padding:10px 12px;font-size:11px;font-weight:700;color:var(--text-muted);text-transform:uppercase;letter-spacing:.04em;cursor:pointer;" data-i18n="jobs.colInv">INV#</th>
+          <th onclick="sortList('customer')" style="text-align:left;padding:10px 12px;font-size:11px;font-weight:700;color:var(--text-muted);text-transform:uppercase;letter-spacing:.04em;cursor:pointer;" data-i18n="jobs.colCustomer">Customer</th>
+          <th onclick="sortList('ship_date')" style="text-align:left;padding:10px 12px;font-size:11px;font-weight:700;color:var(--text-muted);text-transform:uppercase;letter-spacing:.04em;cursor:pointer;" data-i18n="jobs.colShipDate">Ship Date</th>
+          <th onclick="sortList('total_bdft')" style="text-align:right;padding:10px 12px;font-size:11px;font-weight:700;color:var(--text-muted);text-transform:uppercase;letter-spacing:.04em;cursor:pointer;" data-i18n="jobs.colBdft">BDFT</th>
+          <th style="text-align:left;padding:10px 12px;font-size:11px;font-weight:700;color:var(--text-muted);text-transform:uppercase;letter-spacing:.04em;" data-i18n="jobs.colStatus">Status</th>
+          <th style="text-align:left;padding:10px 12px;font-size:11px;font-weight:700;color:var(--text-muted);text-transform:uppercase;letter-spacing:.04em;" data-i18n="jobs.colLoading">Loading</th>
+        </tr>
+      </thead>
+      <tbody id="list-tbody"></tbody>
+    </table>
+    <div id="list-empty" style="display:none;padding:24px;text-align:center;color:var(--text-hint);font-size:14px;" data-i18n="jobs.noJobsMatch">No jobs match.</div>
+  </div>
+  <div id="list-foot" style="margin-top:8px;font-size:12px;color:var(--text-hint);"></div>
+</div>
+
+<!-- Kanban board -->
+<div class="jobs-board-scroll" id="kanban-container" style="display:none;">
+  <div class="jobs-board" id="jobs-board">
+
+    <div class="jobs-col tab-active" data-status="not_started">
+      <div class="jobs-col-header">
+        <span class="jobs-col-title" data-i18n="jobs.statusNotStarted">Not Started</span>
+        <span class="jobs-col-count" id="count-not_started">0</span>
+      </div>
+      <div class="jobs-col-body" id="col-not_started" data-status="not_started"></div>
+    </div>
+
+    <div class="jobs-col" data-status="in_production">
+      <div class="jobs-col-header">
+        <span class="jobs-col-title" data-i18n="jobs.statusInProduction">In Production</span>
+        <span class="jobs-col-count" id="count-in_production">0</span>
+      </div>
+      <div class="jobs-col-body" id="col-in_production" data-status="in_production"></div>
+    </div>
+
+    <div class="jobs-col" data-status="done">
+      <div class="jobs-col-header">
+        <span class="jobs-col-title" data-i18n="jobs.statusDone">Done</span>
+        <span class="jobs-col-count" id="count-done">0</span>
+      </div>
+      <div class="jobs-col-body" id="col-done" data-status="done"></div>
+    </div>
+
+  </div>
+</div>
+
+<!-- Calendar view -->
+<div id="calendar-container" style="display:none;padding:0 16px 24px;">
+  <div id="calendar-nav" style="display:flex;align-items:center;justify-content:center;gap:16px;padding:12px 0;">
+    <button onclick="changeMonth(-1)" style="background:none;border:1px solid var(--input-border);border-radius:8px;padding:6px 12px;cursor:pointer;font-size:16px;">←</button>
+    <h3 id="calendar-month-label" style="margin:0;font-size:18px;font-weight:700;min-width:180px;text-align:center;"></h3>
+    <button onclick="changeMonth(1)" style="background:none;border:1px solid var(--input-border);border-radius:8px;padding:6px 12px;cursor:pointer;font-size:16px;">→</button>
+    <button onclick="goToToday()" style="background:var(--ghost-bg);border:1px solid var(--input-border);border-radius:8px;padding:6px 12px;cursor:pointer;font-size:12px;font-weight:600;" data-i18n="jobs.today">Today</button>
+  </div>
+  <div id="calendar-grid"></div>
+
+  <!-- P312: day-detail modal — lists all jobs for a calendar day. Replaces the old
+       "+N more" → Kanban bounce. Reuses the shared .jobs-modal-* classes (token-driven,
+       so it is dark-mode-correct with no new CSS). -->
+  <div class="jobs-modal-overlay" id="day-jobs-modal" hidden onclick="if(event.target===this)closeDayJobsModal()" style="z-index:150;">
+    <div class="jobs-modal-panel" role="dialog" aria-modal="true" aria-labelledby="day-jobs-title">
+      <div class="jobs-modal-header">
+        <h2 id="day-jobs-title">Jobs</h2>
+        <button class="jobs-modal-close" aria-label="Close" data-i18n-attr="aria-label:jobs.close" onclick="closeDayJobsModal()">&times;</button>
+      </div>
+      <div class="jobs-modal-body" id="day-jobs-body"></div>
+    </div>
+  </div>
+</div>
+
+<div class="jobs-modal-overlay" id="diversitech-print-modal" hidden onclick="if(event.target===this)closeDiversiTechPrintModal()" style="z-index:160;">
+  <div class="jobs-modal-panel" role="dialog" aria-modal="true" aria-labelledby="diversitech-print-title" style="max-width:420px;">
+    <div class="jobs-modal-header">
+      <h2 id="diversitech-print-title" data-i18n="jobs.diversitechPrintTitle">Select Labels to Print</h2>
+      <button class="jobs-modal-close" aria-label="Close" data-i18n-attr="aria-label:jobs.close" onclick="closeDiversiTechPrintModal()">&times;</button>
+    </div>
+    <div class="jobs-modal-body">
+      <p style="font-size:13px;color:var(--text-muted);margin:0 0 12px;" data-i18n="jobs.diversitechPrintDesc">Uncheck any SKUs that don&rsquo;t need labels printed.</p>
+      <div style="display:flex;gap:12px;margin-bottom:8px;">
+        <button type="button" style="background:none;border:none;padding:0;font-size:12px;font-weight:600;color:var(--primary-bg);text-decoration:underline;cursor:pointer;" onclick="setDiversiTechPrintAll(true)" data-i18n="jobs.selectAll">Select All</button>
+        <button type="button" style="background:none;border:none;padding:0;font-size:12px;font-weight:600;color:var(--primary-bg);text-decoration:underline;cursor:pointer;" onclick="setDiversiTechPrintAll(false)" data-i18n="jobs.selectNone">Select None</button>
+      </div>
+      <div id="diversitech-print-rows" style="max-height:320px;overflow-y:auto;"></div>
+      <div id="diversitech-print-error" style="color:#ef4444;font-size:13px;margin-top:8px;" hidden></div>
+      <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:16px;">
+        <button class="btn ghost small" onclick="closeDiversiTechPrintModal()" data-i18n="jobs.cancel">Cancel</button>
+        <button class="btn small" id="diversitech-print-confirm" onclick="confirmDiversiTechPrint()" data-i18n="jobs.printLabels">Print Labels</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Offload Zone editor (lbz-parse-02) — manual zone label + delivery order editor for an
+     existing job's line items. Follows the split-days-modal / diversitech-print-modal pattern:
+     small secondary jobs-modal-overlay, rows rendered into a container div, inline error box,
+     its own Cancel/Save footer. Persists via PUT /api/jobs/:id/zones (lbz-db-01), independent of
+     the main Save Job button. -->
+<div class="jobs-modal-overlay" id="zone-editor-modal" hidden onclick="if(event.target===this)closeZoneEditorModal()" style="z-index:165;">
+  <div class="jobs-modal-panel" role="dialog" aria-modal="true" aria-labelledby="zone-editor-title" style="max-width:560px;">
+    <div class="jobs-modal-header">
+      <h2 id="zone-editor-title" data-i18n="jobs.zoneEditorTitle">Edit Offload Zones</h2>
+      <button class="jobs-modal-close" aria-label="Close" data-i18n-attr="aria-label:jobs.close" onclick="closeZoneEditorModal()">&times;</button>
+    </div>
+    <div class="jobs-modal-body">
+      <p style="font-size:13px;color:var(--muted);margin:0 0 12px;" data-i18n="jobs.zoneEditorDesc">Assign each line item to a delivery zone. Give each zone a delivery order — editing one line's order updates every line in that zone.</p>
+      <datalist id="zone-editor-labels"></datalist>
+      <div id="zone-editor-rows"></div>
+      <div id="zone-editor-error" style="color:var(--danger-bg);font-size:13px;margin-top:8px;" hidden></div>
+      <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:16px;">
+        <button class="btn ghost small" style="min-height:44px;" onclick="closeZoneEditorModal()" data-i18n="jobs.cancel">Cancel</button>
+        <button class="btn small" style="min-height:44px;" id="zone-editor-save" onclick="saveZoneEditor()" data-i18n="jobs.save">Save</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ══ Job Modal ══ -->
+<div class="jobs-modal-overlay" id="jobs-modal" hidden>
+  <div class="jobs-modal-panel" role="dialog" aria-modal="true" aria-labelledby="modal-title">
+
+    <div class="jobs-modal-header">
+      <h2 id="modal-title">New Job</h2>
+      <button class="jobs-modal-close" id="modal-close" aria-label="Close" data-i18n-attr="aria-label:jobs.close">&times;</button>
+    </div>
+
+    <div class="jobs-modal-body">
+
+      <!-- Status + View BOL (edit mode only) -->
+      <div id="status-section" hidden style="margin-bottom:16px;display:flex;align-items:flex-end;gap:12px;">
+        <div class="jobs-field" style="flex:1;margin-bottom:0;">
+          <label for="f-status" data-i18n="jobs.jobStatus">Job Status</label>
+          <select id="f-status">
+            <option value="not_started" data-i18n="jobs.statusNotStarted">Not Started</option>
+            <option value="in_production" data-i18n="jobs.statusInProduction">In Production</option>
+            <option value="done" data-i18n="jobs.statusDone">Done</option>
+          </select>
+        </div>
+        <div class="jobs-field" style="flex:1;margin-bottom:0;">
+          <label for="f-priority-level" data-i18n="jobs.priority">Priority</label>
+          <select id="f-priority-level">
+            <option value="0" data-i18n="jobs.priorityNormal">Normal</option>
+            <option value="1" data-i18n="jobs.priorityElevated">Elevated</option>
+            <option value="2" data-i18n="jobs.priorityHigh">High</option>
+            <option value="3" data-i18n="jobs.priorityCritical">Critical</option>
+          </select>
+        </div>
+        <label for="f-rush" style="flex-shrink:0;display:flex;align-items:center;gap:6px;font-size:13px;font-weight:600;margin-bottom:9px;cursor:pointer;white-space:nowrap;">
+          <input type="checkbox" id="f-rush" style="width:18px;height:18px;cursor:pointer;" />
+          <span data-i18n="jobs.rush">Rush</span>
+        </label>
+        <button id="modal-view-bol" hidden class="btn ghost small" style="flex-shrink:0;font-size:12px;margin-bottom:1px;" data-i18n="jobs.viewBol">View BOL</button>
+        <button id="modal-print-diversitech" hidden class="btn ghost small" style="flex-shrink:0;font-size:12px;margin-bottom:1px;" data-i18n="jobs.printDiversitech">🏷️ Print DiversiTech Labels</button>
+      </div>
+
+      <!-- Assigned to (P334): read-only chips always visible; add/remove is manager-only (jobs.manage) -->
+      <div id="assign-section" hidden style="margin-bottom:16px;">
+        <label style="font-size:13px;font-weight:600;display:block;margin-bottom:6px;" data-i18n="jobs.assignedTo">Assigned to</label>
+        <div id="assign-chips" style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px;"></div>
+        <div id="assign-add-wrap" hidden style="display:flex;gap:8px;">
+          <select id="assign-user-select" style="flex:1;min-height:44px;" onchange="onAssignSelectChange(this)">
+            <option value="" data-i18n="jobs.addTeamMember">Add team member…</option>
+          </select>
+        </div>
+      </div>
+
+      <!-- Shift (P356): mirrors "Assigned to" — read-only chips always visible; add/remove is manager-only (jobs.manage) -->
+      <div id="shift-section" hidden style="margin-bottom:16px;">
+        <label style="font-size:13px;font-weight:600;display:block;margin-bottom:6px;" data-i18n="jobs.shift">Shift</label>
+        <div id="shift-chips" style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px;"></div>
+        <div id="shift-add-wrap" hidden style="display:flex;gap:8px;">
+          <select id="shift-select" style="flex:1;min-height:44px;" onchange="onShiftSelectChange(this)">
+            <option value="" data-i18n="jobs.addShift">Add shift…</option>
+          </select>
+        </div>
+      </div>
+
+      <!-- Packing slip drop zone -->
+      <div id="slip-dropzone" style="border:2px dashed var(--input-border);border-radius:12px;padding:20px;text-align:center;margin-bottom:16px;transition:all 0.2s;cursor:pointer;" onclick="document.getElementById('packing-slip-upload').click()">
+        <div style="font-size:14px;color:var(--text-muted);">
+          <span style="font-size:20px;">📄</span><br>
+          <span data-i18n="jobs.dropzoneDrag">Drag &amp; drop a packing slip PDF here</span><br>
+          <span style="font-size:12px;color:var(--text-hint);" data-i18n="jobs.dropzoneClick">or click to browse</span>
+        </div>
+      </div>
+
+      <!-- Packing slip badge -->
+      <div id="slip-badge" class="jobs-slip-badge" hidden></div>
+
+      <!-- Inline packing slip viewer -->
+      <div id="slip-inline-viewer" hidden style="margin:8px 0 12px;">
+        <div id="slip-viewer-toggle" style="display:flex;align-items:center;gap:6px;cursor:pointer;user-select:none;margin-bottom:6px;">
+          <span id="slip-viewer-chevron" style="font-size:12px;transition:transform 0.2s;">&#9658;</span>
+          <span style="font-size:13px;font-weight:600;color:var(--link);" data-i18n="jobs.viewPackingSlip">View Packing Slip</span>
+        </div>
+        <div id="slip-viewer-content" hidden>
+          <iframe id="slip-viewer-iframe" style="width:100%;height:500px;border:1px solid var(--input-border);border-radius:8px;" src="about:blank"></iframe>
+        </div>
+      </div>
+
+      <!-- P381: live Holey Board chunk requirement (shown only when the order has HB line items) -->
+      <div id="holey-chunks-summary" hidden style="margin:8px 0 12px;padding:10px 12px;border:1px solid var(--input-border);border-radius:8px;">
+        <div style="display:flex;align-items:baseline;gap:8px;">
+          <span style="font-size:13px;font-weight:600;color:var(--text);" data-i18n="jobs.chunksRequired">Chunks required</span>
+          <span id="holey-chunks-count" style="font-size:18px;font-weight:700;color:var(--text);font-variant-numeric:tabular-nums;">—</span>
+          <span id="holey-chunks-meta" style="font-size:12px;color:var(--muted);"></span>
+        </div>
+        <div style="font-size:11px;color:var(--muted);margin-top:2px;" data-i18n="jobs.chunksHint">
+          48×24×50 chunk · 0.079" kerf · live estimate; the value saved on the order is authoritative.
+        </div>
+      </div>
+
+      <!-- hb-onhand-02: floor stock editor — changes only the CHUNK BREAKDOWN page, never the
+           cut list line items or Total pieces. Uses the saved order (hb_chunk_breakdown.lines),
+           so line-item edits must be saved first. -->
+      <div id="hb-onhand-section" hidden style="margin:8px 0 12px;">
+        <div id="hb-onhand-toggle" style="display:flex;align-items:center;gap:6px;cursor:pointer;user-select:none;margin-bottom:6px;">
+          <span id="hb-onhand-chevron" style="font-size:12px;transition:transform 0.2s;">&#9658;</span>
+          <span style="font-size:13px;font-weight:600;color:var(--link);" data-i18n="jobs.hbOnHandLabel">Floor stock (chunk breakdown only)</span>
+        </div>
+        <div id="hb-onhand-content" hidden>
+          <div style="font-size:11px;color:var(--muted);margin-bottom:8px;" data-i18n="jobs.hbOnHandHint">
+            Pieces and uncut chunks already on the floor. Only changes the Chunk Breakdown page — cut list quantities stay at order qty. Uses the saved order; save line-item edits first.
+          </div>
+          <div id="hb-onhand-rows"></div>
+          <div class="jobs-field" style="margin-top:8px;">
+            <label data-i18n="jobs.hbOnHandChunksLabel">Uncut chunks on hand</label>
+            <input type="number" id="hb-onhand-chunks" min="0" step="1" inputmode="numeric" style="min-height:44px;">
+          </div>
+          <div id="hb-onhand-status" style="font-size:12px;color:var(--muted);margin:8px 0;"></div>
+          <div style="display:flex;gap:8px;">
+            <button type="button" class="btn small" id="btn-hb-onhand-save" style="min-height:44px;" data-i18n="jobs.hbOnHandSave">Save floor stock</button>
+            <button type="button" class="btn ghost small" id="btn-hb-onhand-clear" style="min-height:44px;" data-i18n="jobs.hbOnHandClear">Clear</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Inline cut list viewer (P366: own dropdown link + own iframe/blob, independent of the
+           packing-slip viewer above — do not share state between the two) -->
+      <div id="cutlist-inline-viewer" hidden style="margin:8px 0 12px;">
+        <div id="cutlist-viewer-toggle" style="display:flex;align-items:center;gap:6px;cursor:pointer;user-select:none;margin-bottom:6px;">
+          <span id="cutlist-viewer-chevron" style="font-size:12px;transition:transform 0.2s;">&#9658;</span>
+          <span id="cutlist-viewer-label" style="font-size:13px;font-weight:600;color:var(--link);" data-i18n="jobs.viewCutList">View Cut List</span>
+        </div>
+        <label id="cutlist-include-chunks-wrap" style="display:none;align-items:center;gap:8px;min-height:44px;cursor:pointer;font-size:13px;color:var(--text);">
+          <input type="checkbox" id="cutlist-include-chunks" style="width:20px;height:20px;">
+          <span data-i18n="jobs.includeChunkBreakdown">Include chunk breakdown</span>
+        </label>
+        <div id="cutlist-viewer-content" hidden>
+          <iframe id="cutlist-viewer-iframe" style="width:100%;height:500px;border:1px solid var(--input-border);border-radius:8px;" src="about:blank"></iframe>
+        </div>
+      </div>
+
+      <!-- Customer & Order -->
+      <div class="jobs-form-section">
+        <p class="jobs-form-section-title" data-i18n="jobs.sectionCustomerOrder">Customer &amp; Order</p>
+        <div class="jobs-field">
+          <label for="f-customer" data-i18n="jobs.customer">Customer *</label>
+          <input type="text" id="f-customer" placeholder="Customer name" data-i18n-placeholder="jobs.customerPlaceholder">
+        </div>
+        <div class="jobs-form-group" style="grid-column: 1 / -1;">
+          <div id="ship-to-toggle" style="display:flex; align-items:center; gap:6px; cursor:pointer; user-select:none; margin-bottom:6px;">
+            <span id="ship-to-chevron" style="font-size:12px; transition:transform 0.2s;">&#9658;</span>
+            <label style="cursor:pointer; font-weight:600; font-size:13px;" data-i18n="jobs.shipToAddress">Ship-To Address</label>
+            <span id="ship-to-summary" style="font-size:12px; color:var(--muted); margin-left:4px;"></span>
+            <span id="ship-to-verify-badge" style="margin-left:4px;"></span>
+          </div>
+          <div id="ship-to-fields" hidden>
+            <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px;">
+              <div class="jobs-field">
+                <label for="f-ship-to-company" data-i18n="jobs.shipToCompany">Company</label>
+                <input type="text" id="f-ship-to-company" placeholder="Ship-to company name" data-i18n-placeholder="jobs.shipToCompanyPlaceholder">
+              </div>
+              <div class="jobs-field">
+                <label for="f-ship-to-attention" data-i18n="jobs.shipToAttention">Attention</label>
+                <input type="text" id="f-ship-to-attention" placeholder="ATTN: name" data-i18n-placeholder="jobs.shipToAttentionPlaceholder">
+              </div>
+            </div>
+            <div class="jobs-field" style="margin-top:8px;">
+              <label for="f-ship-to-street" data-i18n="jobs.shipToStreet">Street</label>
+              <input type="text" id="f-ship-to-street" placeholder="Street address" data-i18n-placeholder="jobs.shipToStreetPlaceholder">
+            </div>
+            <div style="display:grid; grid-template-columns:2fr 1fr 1fr; gap:8px; margin-top:8px;">
+              <div class="jobs-field">
+                <label for="f-ship-to-city" data-i18n="jobs.shipToCity">City</label>
+                <input type="text" id="f-ship-to-city" placeholder="City" data-i18n-placeholder="jobs.shipToCityPlaceholder">
+              </div>
+              <div class="jobs-field">
+                <label for="f-ship-to-state" data-i18n="jobs.shipToState">State</label>
+                <input type="text" id="f-ship-to-state" placeholder="ST" data-i18n-placeholder="jobs.shipToStatePlaceholder" maxlength="2" style="text-transform:uppercase;">
+              </div>
+              <div class="jobs-field">
+                <label for="f-ship-to-zip" data-i18n="jobs.shipToZip">Zip</label>
+                <input type="text" id="f-ship-to-zip" placeholder="Zip" data-i18n-placeholder="jobs.shipToZipPlaceholder" maxlength="10">
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="jobs-form-grid-2">
+          <div class="jobs-field">
+            <label for="f-po-number" data-i18n="jobs.poNumber">PO Number</label>
+            <input type="text" id="f-po-number" placeholder="PO #" data-i18n-placeholder="jobs.poPlaceholder">
+          </div>
+          <div class="jobs-field">
+            <label for="f-invoice-number" data-i18n="jobs.invoiceNumber">Invoice Number</label>
+            <input type="text" id="f-invoice-number" placeholder="INV #" data-i18n-placeholder="jobs.invoicePlaceholder">
+          </div>
+        </div>
+      </div>
+
+      <!-- Shipping -->
+      <div class="jobs-form-section">
+        <p class="jobs-form-section-title" data-i18n="jobs.sectionShipping">Shipping</p>
+        <div class="jobs-form-grid-3">
+          <div class="jobs-field">
+            <label for="f-ship-date" data-i18n="jobs.shipDate">Ship Date</label>
+            <input type="date" id="f-ship-date">
+            <span class="jobs-field-hint" id="f-ship-day-display"></span>
+          </div>
+          <div class="jobs-field">
+            <label for="f-delivery-time" data-i18n="jobs.deliveryTime">Delivery Time</label>
+            <input type="text" id="f-delivery-time" placeholder="e.g. 7:00 am &amp; HRLY" data-i18n-placeholder="jobs.deliveryTimePlaceholder">
+          </div>
+          <div class="jobs-field">
+            <label for="f-load-count" data-i18n="jobs.loadCount">Load Count</label>
+            <input type="number" id="f-load-count" value="1" min="1">
+          </div>
+        </div>
+        <div class="jobs-field">
+          <label for="f-location" data-i18n="jobs.location">Location</label>
+          <input type="text" id="f-location" placeholder="City, State" data-i18n-placeholder="jobs.locationPlaceholder">
+        </div>
+        <div class="jobs-form-grid-3">
+          <div class="jobs-field">
+            <label for="f-method" data-i18n="jobs.method">Method</label>
+            <select id="f-method">
+              <option value="" data-i18n="jobs.methodSelect">— Select —</option>
+              <option value="dry van" data-i18n="jobs.methodDryVan">Dry Van</option>
+              <option value="flatbed" data-i18n="jobs.methodFlatbed">Flatbed</option>
+              <option value="XPanda truck" data-i18n="jobs.methodXpandaTruck">XPanda Truck</option>
+              <option value="customer pickup" data-i18n="jobs.methodCustomerPickup">Customer Pickup</option>
+              <option value="hand deliver" data-i18n="jobs.methodHandDeliver">Hand Deliver</option>
+              <option value="other" data-i18n="jobs.methodOther">Other</option>
+            </select>
+          </div>
+          <div class="jobs-field">
+            <label for="f-carrier" data-i18n="jobs.carrier">Carrier</label>
+            <input type="text" id="f-carrier" placeholder="e.g. LISMA" data-i18n-placeholder="jobs.carrierPlaceholder" list="carrier-list">
+            <datalist id="carrier-list">
+              <option value="LISMA">
+              <option value="XPanda truck">
+              <option value="customer">
+            </datalist>
+          </div>
+          <div class="jobs-field">
+            <label for="f-total-bdft" data-i18n="jobs.totalBdft">Total BDFT</label>
+            <input type="number" id="f-total-bdft" value="0" min="0" step="1">
+          </div>
+        </div>
+        <div class="jobs-field">
+          <label for="f-scrap-pickup" data-i18n="jobs.scrapPickup">Scrap Pickup</label>
+          <select id="f-scrap-pickup">
+            <option value="" data-i18n="jobs.scrapNA">— N/A —</option>
+            <option value="YES" data-i18n="jobs.scrapYes">YES</option>
+            <option value="NO" data-i18n="jobs.scrapNo">NO</option>
+            <option value="N/A" data-i18n="jobs.scrapNaOpt">N/A</option>
+          </select>
+        </div>
+      </div>
+
+      <!-- Details -->
+      <div class="jobs-form-section">
+        <p class="jobs-form-section-title" data-i18n="jobs.sectionDetails">Details</p>
+        <div class="jobs-form-grid-2">
+          <div class="jobs-field">
+            <label for="f-contact-name" data-i18n="jobs.contactName">Contact Name</label>
+            <input type="text" id="f-contact-name" placeholder="Contact person" data-i18n-placeholder="jobs.contactNamePlaceholder">
+          </div>
+          <div class="jobs-field">
+            <label for="f-contact-phone" data-i18n="jobs.contactPhone">Contact Phone</label>
+            <input type="tel" id="f-contact-phone" placeholder="Phone number" data-i18n-placeholder="jobs.contactPhonePlaceholder">
+          </div>
+        </div>
+      </div>
+
+      <!-- Production Processes -->
+      <div class="jobs-form-section">
+        <p class="jobs-form-section-title" data-i18n="jobs.sectionProcesses">Production Processes</p>
+        <p style="font-size:12px;color:var(--muted);margin:0 0 10px" data-i18n="jobs.processesHint">Select which processes this job requires. Check off as completed.</p>
+        <div class="jobs-processes-grid">
+          <label class="jobs-checkbox-row" id="proc-cross-cutter-label"><input type="checkbox" id="proc-cross-cutter"> <span data-i18n="jobs.procCrossCutter">Cross Cutter</span></label>
+          <label class="jobs-checkbox-row" id="proc-hole-cutter-label"><input type="checkbox" id="proc-hole-cutter"> <span data-i18n="jobs.procHoleCutter">Hole Cutter</span></label>
+          <label class="jobs-checkbox-row" id="proc-main-line-label"><input type="checkbox" id="proc-main-line"> <span data-i18n="jobs.procMainLine">Main Line</span></label>
+          <label class="jobs-checkbox-row" id="proc-blue-line-label"><input type="checkbox" id="proc-blue-line"> <span data-i18n="jobs.procBlueLine">Blue Line</span></label>
+          <label class="jobs-checkbox-row" id="proc-laminate-label"><input type="checkbox" id="proc-laminate"> <span data-i18n="jobs.procLaminate">Laminate</span></label>
+        </div>
+      </div>
+
+      <!-- Line Items -->
+      <div class="jobs-form-section">
+        <p class="jobs-form-section-title" data-i18n="jobs.sectionLineItems">Line Items</p>
+        <div class="jobs-li-scroll">
+          <div class="jobs-li-header" style="grid-template-columns:90px 1fr 58px 88px 70px 30px;min-width:450px;">
+            <span data-i18n="jobs.colPart">Part #</span>
+            <span data-i18n="jobs.colDescription">Description</span>
+            <span data-i18n="jobs.colQty">Qty</span>
+            <span data-i18n="jobs.colDimensions">Dimensions</span>
+            <span data-i18n="jobs.colDensity">Density</span>
+            <span></span>
+          </div>
+          <div id="li-container"></div>
+        </div>
+        <div class="jobs-li-footer">
+          <button type="button" class="btn ghost small" id="btn-add-li" data-i18n="jobs.addLineItem">+ Add Line Item</button>
+          <button type="button" class="btn ghost small" id="btn-load-parts" data-i18n="jobs.fromPartsLibrary">From Parts Library</button>
+          <label class="jobs-checkbox-row" style="margin-left:auto;font-size:12px;display:inline-flex;align-items:center;gap:6px;cursor:pointer;white-space:nowrap;" title="Sales sometimes enters total board feet instead of a piece count. Uses each row's Dimensions to convert BDFT → pieces." data-i18n-attr="title:jobs.bdftConvertTitle">
+            <input type="checkbox" id="li-bdft-convert"> <span data-i18n="jobs.bdftConvertLabel">Qty entered as BDFT — convert to pieces</span>
+          </label>
+        </div>
+      </div>
+
+      <!-- Offload Zones (lbz-parse-02): existing-job manual toggle + editor. Hidden for new jobs
+           (mirrors assign-section/shift-section above) since the zones endpoint needs a saved
+           job id and persisted job_line_items rows. -->
+      <div class="jobs-form-section" id="offload-zones-section" hidden>
+        <p class="jobs-form-section-title" data-i18n="jobs.sectionOffloadZones">Offload Zones</p>
+        <label class="jobs-switch-row" for="f-offload-zones-enabled">
+          <span>
+            <span class="jobs-switch-label" data-i18n="jobs.offloadZonesLabel">Offload Zones</span>
+            <div class="jobs-switch-hint" data-i18n="jobs.offloadZonesHint">Group line items into delivery zones with an unloading order.</div>
+          </span>
+          <span class="jobs-switch">
+            <input type="checkbox" id="f-offload-zones-enabled" onchange="onOffloadZonesToggle(this.checked)">
+            <span class="jobs-switch-track"></span>
+            <span class="jobs-switch-thumb"></span>
+          </span>
+        </label>
+        <button type="button" class="btn ghost small" id="btn-edit-zones" hidden style="min-height:44px;" onclick="openZoneEditorModal(editingJobId)" data-i18n="jobs.editZones">Edit Zones</button>
+      </div>
+
+      <!-- Trailer Group (linked jobs sharing a trailer) -->
+      <div class="jobs-form-section" id="trailer-group-section" hidden>
+        <p class="jobs-form-section-title" data-i18n="jobs.sectionTrailerGroup">Trailer Group</p>
+        <p style="font-size:12px;color:var(--muted);margin:0 0 10px" data-i18n="jobs.trailerGroupHint">Link this job to another job shipping on the same trailer (same ship date required, up to 4 jobs). They'll appear as a linked set on the schedule board.</p>
+        <div class="jobs-link-area" id="trailer-group-area">
+          <div id="trailer-group-members" style="display:flex;flex-wrap:wrap;gap:6px;"></div>
+          <button type="button" class="btn ghost small" id="btn-link-trailer-group" data-i18n="jobs.linkTrailerGroup">Link to Another Job</button>
+          <button type="button" class="btn ghost small" id="btn-unlink-trailer-group" hidden data-i18n="jobs.unlinkTrailerGroup">Unlink from Trailer Group</button>
+        </div>
+      </div>
+
+      <!-- Instructions -->
+      <div class="jobs-form-section">
+        <p class="jobs-form-section-title" data-i18n="jobs.sectionInstructions">Instructions</p>
+        <div class="jobs-field">
+          <label for="f-cutting" data-i18n="jobs.cuttingInstructions">Cutting Instructions</label>
+          <textarea id="f-cutting" placeholder="Cutting-floor instructions — routing, taper notes, batch sizes…" data-i18n-placeholder="jobs.cuttingPlaceholder" rows="3"></textarea>
+        </div>
+        <div class="jobs-field">
+          <label for="f-packing" data-i18n="jobs.packingInstructions">Packing Instructions</label>
+          <textarea id="f-packing" placeholder="Floor operator instructions — labeling, load on risers, QC requirements, unloading notes…" data-i18n-placeholder="jobs.packingPlaceholder" rows="3"></textarea>
+        </div>
+        <div class="jobs-field">
+          <label for="f-notes" data-i18n="jobs.notes">Notes</label>
+          <textarea id="f-notes" placeholder="General notes, scheduling history, internal comments" data-i18n-placeholder="jobs.notesPlaceholder" rows="3"></textarea>
+        </div>
+      </div>
+
+      <p class="jobs-modal-status" id="modal-status"></p>
+
+    </div><!-- /.jobs-modal-body -->
+
+    <div class="jobs-modal-footer">
+      <button class="btn primary" id="modal-save" data-i18n="jobs.saveJob">Save Job</button>
+      <button class="btn ghost" id="modal-cancel" data-i18n="jobs.cancel">Cancel</button>
+      <button class="btn danger" id="modal-delete" hidden data-i18n="jobs.deleteJob">Delete Job</button>
+    </div>
+
+  </div>
+</div>
+
+<!-- Parts picker -->
+<div class="jobs-picker-overlay" id="parts-picker" hidden>
+  <div class="jobs-picker-panel">
+    <div class="jobs-picker-header">
+      <h3 data-i18n="jobs.selectPart">Select Part</h3>
+      <button class="jobs-modal-close" id="parts-picker-close" aria-label="Close" data-i18n-attr="aria-label:jobs.close">&times;</button>
+    </div>
+    <div class="jobs-picker-search">
+      <input type="text" id="parts-picker-search" placeholder="Search by part # or customer…" data-i18n-placeholder="jobs.searchPartOrCustomer">
+    </div>
+    <div class="jobs-picker-body" id="parts-picker-body"></div>
+  </div>
+</div>
+
+<!-- Trailer group link picker -->
+<div class="jobs-picker-overlay" id="trailer-group-picker" hidden>
+  <div class="jobs-picker-panel">
+    <div class="jobs-picker-header">
+      <h3 data-i18n="jobs.linkToJob">Link to Job</h3>
+      <button class="jobs-modal-close" id="trailer-group-picker-close" aria-label="Close" data-i18n-attr="aria-label:jobs.close">&times;</button>
+    </div>
+    <div class="jobs-picker-search">
+      <input type="text" id="trailer-group-picker-search" placeholder="Search by customer or invoice #…" data-i18n-placeholder="jobs.searchCustomerOrInvoice">
+    </div>
+    <div class="jobs-picker-body" id="trailer-group-picker-body"></div>
+  </div>
+</div>
+
+<!-- Toast -->
+<div class="jobs-toast" id="jobs-toast" aria-live="polite"></div>
+
+<script src="/jobs/packing-slip-parser.js"></script>
+<script src="/jobs/diversitech-labels.js"></script>
+<script>
+/* ═══════════════════════════════════════════
+   State
+═══════════════════════════════════════════ */
+
+function t(key, vars) { return window.I18n ? window.I18n.t(key, vars) : key; }
+
+const STATUS_ORDER  = ['not_started', 'in_production', 'done'];
+// Status display strings are translated at access time (Proxy get trap) rather than baked into
+// the object, so every existing STATUS_LABELS[x] call site keeps working unchanged.
+const STATUS_KEYS = {
+  not_started:   'statusNotStarted',
+  in_production: 'statusInProduction',
+  done:          'statusDone',
+  loading:       'statusLoading',
+  shipped:       'statusShipped',
+};
+const STATUS_LABELS = new Proxy({}, { get: (_, key) => STATUS_KEYS[key] ? t('jobs.' + STATUS_KEYS[key]) : key });
+
+// PROCESSES[].name/abbr are data values matched against the API's job.processes records
+// (see collectProcesses/toggleProcessPill) and are NOT translated — only the checkbox labels
+// in the static HTML above are. Translating these would break the match against saved data.
+const PROCESSES = [
+  { name: 'Cross Cutter', abbr: 'CC',  id: 'proc-cross-cutter' },
+  { name: 'Hole Cutter',  abbr: 'HC',  id: 'proc-hole-cutter'  },
+  { name: 'Main Line',    abbr: 'ML',  id: 'proc-main-line'    },
+  { name: 'Blue Line',    abbr: 'BL',  id: 'proc-blue-line'    },
+  { name: 'Laminate',     abbr: 'LAM', id: 'proc-laminate'     },
+];
+
+let allJobs          = [];
+let showArchived     = false;
+let currentView      = 'list';
+let listTab          = 'all';
+let listSort         = 'ship_date';
+let listDir          = 1;
+let listSearch       = '';
+let listWeekOnly     = false;
+let calendarMonth    = new Date();
+let editingJobId     = null;
+let pendingSlip      = null;
+let pendingSlipRemoved = false;
+let originalShipTo   = null; // snapshot of loaded job's ship-to fields, for edit-change detection
+let pendingDensityConflicts = 0; // lbz-parse-01: unresolved parse-review density conflicts; blocks saveJob() while > 0
+let parsedOffloadZonesEnabled = 0; // lbz-parse-01: offload_zones_enabled for the job currently loaded in the modal
+// lbz-parse-02: manual zone editor modal state (existing-job side; separate from the parse-review
+// flow above). zoneEditorSavedOk tracks whether saveZoneEditor() completed before the modal closes,
+// so closeZoneEditorModal() knows whether to run the revert callback (e.g. un-check the switch).
+let zoneEditorJobId     = null;
+let zoneEditorRevertFn  = null;
+let zoneEditorSavedOk   = false;
+let partsCache      = null;
+let draggedId       = null;
+
+/* ═══════════════════════════════════════════
+   Init
+═══════════════════════════════════════════ */
+
+document.addEventListener('DOMContentLoaded', () => {
+  const monday = getCurrentWeekMonday();
+  document.getElementById('week-filter').value = monday;
+  loadJobs({});
+
+  setupToolbar();
+  setupTabs();
+  setupBoard();
+  setupModal();
+  setupPickers();
+
+  document.addEventListener('keydown', (e) => {
+    if (e.key !== 'Escape') return;
+    const dayJobsModal = document.getElementById('day-jobs-modal');
+    if (dayJobsModal && !dayJobsModal.hidden) { closeDayJobsModal(); return; }
+    const bolModal = document.getElementById('jobs-bol-view-modal');
+    if (bolModal && !bolModal.hidden) { closeBolViewModal(); return; }
+    if (!document.getElementById('parts-picker').hidden) {
+      document.getElementById('parts-picker').hidden = true;
+    } else if (!document.getElementById('trailer-group-picker').hidden) {
+      document.getElementById('trailer-group-picker').hidden = true;
+    } else {
+      closeModal();
+    }
+  });
+});
+
+/* ═══════════════════════════════════════════
+   Date helpers
+═══════════════════════════════════════════ */
+
+function getCurrentWeekMonday() {
+  const d = new Date();
+  const day = d.getDay(); // 0=Sun
+  const diff = day === 0 ? -6 : 1 - day;
+  d.setDate(d.getDate() + diff);
+  return d.toISOString().split('T')[0];
+}
+
+function formatShipDate(dateStr) {
+  if (!dateStr) return '';
+  const d = new Date(dateStr + 'T00:00:00');
+  return `${t('jobs.dowShort' + d.getDay())} ${d.getMonth() + 1}/${d.getDate()}`;
+}
+
+// English weekday name — this is what gets PERSISTED as job.ship_day (see saveJob's payload),
+// so it must stay untranslated regardless of UI language. Use getShipDayLabel() for display.
+function getShipDay(dateStr) {
+  if (!dateStr) return '';
+  const d = new Date(dateStr + 'T00:00:00');
+  const days = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+  return days[d.getDay()];
+}
+
+// Translated weekday name for display only (f-ship-day-display). Never persisted.
+function getShipDayLabel(dateStr) {
+  if (!dateStr) return '';
+  const d = new Date(dateStr + 'T00:00:00');
+  return t('jobs.dow' + d.getDay());
+}
+
+/* ═══════════════════════════════════════════
+   API
+═══════════════════════════════════════════ */
+
+async function loadJobs(params) {
+  const q = new URLSearchParams();
+  if (params && params.week)   q.set('week',   params.week);
+  if (params && params.status) q.set('status', params.status);
+  if (showArchived) q.set('include_archived', '1');
+
+  const r = await api.get('/api/jobs?' + q.toString());
+  if (!r.ok) { showToast(t('jobs.errorLoadingJobs', { msg: r.error })); return; }
+  allJobs = r.data.jobs;
+  renderBoard(allJobs);
+}
+
+/* ═══════════════════════════════════════════
+   Rendering
+═══════════════════════════════════════════ */
+
+function renderBoard(jobs) {
+  for (const status of STATUS_ORDER) {
+    const body  = document.getElementById('col-' + status);
+    const count = document.getElementById('count-' + status);
+
+    let colJobs;
+    if (status === 'done') {
+      // Legacy loading/shipped jobs fall into Done column
+      colJobs = jobs.filter(j => j.status === 'done' || j.status === 'loading' || j.status === 'shipped');
+    } else {
+      colJobs = jobs.filter(j => j.status === status);
+    }
+
+    count.textContent = colJobs.length;
+    body.innerHTML    = '';
+
+    if (colJobs.length === 0) {
+      body.innerHTML = `<p class="jobs-empty-col">${esc(t('jobs.noJobs'))}</p>`;
+    } else {
+      for (const job of colJobs) body.appendChild(buildCard(job));
+    }
+  }
+
+  const bolJobIds = jobs
+    .filter(j => j.status === 'done' || j.status === 'loading' || j.status === 'shipped')
+    .map(j => j.id);
+  if (bolJobIds.length) fetchJobBols(bolJobIds);
+
+  if (currentView === 'calendar') renderCalendar(jobs);
+  if (currentView === 'list') renderList(jobs);
+}
+
+const STATUS_LIST_TABS = ['all', 'not_started', 'in_production', 'done', 'loading', 'shipped'];
+// Loading-indicator display meta (color + translated label), evaluated lazily at access time so
+// language switches don't require rebuilding the object. Shared by renderList() and buildCard().
+const LOADING_INDICATOR_META = {
+  not_started: { color: '#ef4444', key: 'loadingNotStarted' },
+  awaiting:    { color: '#6b7280', key: 'loadingAwaitingBay' },
+  loading:     { color: '#f59e0b', key: 'loadingInProgress' },
+  loaded:      { color: '#10b981', key: 'loadingLoaded' },
+  in_transit:  { color: '#6366f1', key: 'loadingInTransit' },
+  delivered:   { color: '#0d9488', key: 'loadingDelivered' },
+};
+function loadingIndicatorMeta(status) {
+  const m = LOADING_INDICATOR_META[status];
+  return m ? { color: m.color, label: t('jobs.' + m.key) } : null;
+}
+const LIST_LOADING = new Proxy({}, { get: (_, status) => loadingIndicatorMeta(status) });
+
+function listTabLabel(s) { return s === 'all' ? t('jobs.listTabAll') : (STATUS_LABELS[s] || s); }
+function setListTab(s)   { listTab = s; renderList(allJobs); }
+function listSearchChanged(v) { listSearch = v; renderList(allJobs); }
+function toggleListWeek() {
+  listWeekOnly = !listWeekOnly;
+  const b = document.getElementById('list-week-btn');
+  if (b) b.classList.toggle('active', listWeekOnly);
+  renderList(allJobs);
+}
+function sortList(key) {
+  if (listSort === key) listDir *= -1; else { listSort = key; listDir = 1; }
+  renderList(allJobs);
+}
+
+function listActiveJobs() { return (allJobs || []).filter(j => !j.archived_at); }
+
+function listFilteredJobs() {
+  let r = listActiveJobs();
+  if (listTab !== 'all') r = r.filter(j => j.status === listTab);
+  if (listWeekOnly) {
+    const monday = getCurrentWeekMonday();
+    const d = new Date(monday + 'T00:00:00'); d.setDate(d.getDate() + 6);
+    const sunday = d.toISOString().split('T')[0];
+    r = r.filter(j => j.ship_date && j.ship_date >= monday && j.ship_date <= sunday);
+  }
+  if (listSearch) {
+    const q = listSearch.toLowerCase();
+    r = r.filter(j =>
+      (j.customer || '').toLowerCase().includes(q) ||
+      (j.invoice_number || '').toLowerCase().includes(q));
+  }
+  r = r.slice().sort((a, b) => {
+    let x = a[listSort], y = b[listSort];
+    if (listSort === 'total_bdft') return ((Number(x) || 0) - (Number(y) || 0)) * listDir;
+    x = (x == null ? '' : String(x)); y = (y == null ? '' : String(y));
+    return x < y ? -listDir : x > y ? listDir : 0;
+  });
+  return r;
+}
+
+function renderListTabs() {
+  const el = document.getElementById('list-tabs');
+  if (!el) return;
+  const active = listActiveJobs();
+  el.innerHTML = STATUS_LIST_TABS.map(s => {
+    const n  = s === 'all' ? active.length : active.filter(j => j.status === s).length;
+    const on = listTab === s;
+    return `<button onclick="setListTab('${s}')" style="padding:6px 11px;border-radius:8px;font-size:13px;font-weight:600;cursor:pointer;white-space:nowrap;border:1px solid ${on ? 'var(--card-border)' : 'transparent'};background:${on ? 'var(--ghost-bg)' : 'transparent'};color:${on ? 'var(--text)' : 'var(--text-muted)'};">${esc(listTabLabel(s))} <span style="opacity:.6;">${n}</span></button>`;
+  }).join('');
+}
+
+function listStatusChange(jobId, newStatus) {
+  const job = (allJobs || []).find(j => j.id === jobId);
+  if (!job || job.status === newStatus) return;
+  moveCard(jobId, newStatus);
+}
+
+const PRIORITY_KEYS = ['', 'priorityElevated', 'priorityHigh', 'priorityCritical'];
+function priorityLabel(lvl) { return lvl > 0 ? t('jobs.' + PRIORITY_KEYS[lvl]) : ''; }
+
+function priorityBadge(job) {
+  if (job.priority === 'rush') {
+    return ` <span style="display:inline-block;margin-left:6px;padding:1px 7px;border-radius:999px;font-size:10px;font-weight:700;letter-spacing:.03em;background:var(--danger-bg);color:var(--danger-text);">${esc(t('jobs.rush').toUpperCase())}</span>`;
+  }
+  const lvl = Number(job.priority_level || 0);
+  if (lvl <= 0) return '';
+  return ` <span style="display:inline-block;margin-left:6px;padding:1px 7px;border-radius:999px;font-size:10px;font-weight:700;letter-spacing:.03em;background:var(--warn-bg);color:var(--warn-text);">${esc(priorityLabel(lvl))}</span>`;
+}
+
+// Ship-to address verification (Lob) status pill. `unverified` (the pre-feature/never-validated
+// default) is suppressed on cards/list to avoid noise across every legacy job — it's still shown
+// on the edit form, where there's no such noise cost. Labels translated lazily (Proxy) so every
+// existing SHIP_TO_VERIFY_STYLES[x] call site keeps working unchanged.
+const SHIP_TO_VERIFY_META = {
+  verified:      { bg: 'var(--success-bg)', text: 'var(--success-text)', key: 'shipToVerified' },
+  corrected:     { bg: 'var(--info-bg)',    text: 'var(--info-text)', border: 'var(--info-border)', key: 'shipToStandardized' },
+  kept_original: { bg: 'var(--warn-bg)',    text: 'var(--warn-text)',  border: 'var(--warn-border)', key: 'shipToKeptOriginal' },
+  unverifiable:  { bg: 'var(--warn-bg)',    text: 'var(--warn-text)',  border: 'var(--warn-border)', key: 'shipToUnverifiable' },
+  unverified:    { bg: 'var(--ghost-bg)',   text: 'var(--muted)',      border: 'var(--line)', key: 'shipToUnverified' },
+};
+function shipToVerifyMeta(status) {
+  const m = SHIP_TO_VERIFY_META[status];
+  return m ? { bg: m.bg, text: m.text, border: m.border, label: t('jobs.' + m.key) } : null;
+}
+const SHIP_TO_VERIFY_STYLES = new Proxy({}, { get: (_, status) => shipToVerifyMeta(status) });
+
+function shipToVerifiedBadge(status, showUnverified) {
+  const s = SHIP_TO_VERIFY_STYLES[status];
+  if (!s) return '';
+  if (status === 'unverified' && !showUnverified) return '';
+  const border = s.border ? `border:1px solid ${s.border};` : '';
+  return ` <span style="display:inline-block;padding:1px 7px;border-radius:999px;font-size:10px;font-weight:700;letter-spacing:.03em;background:${s.bg};color:${s.text};${border}">${s.label}</span>`;
+}
+
+// P334: read-only assignee chips (job.assignees = [{user_id, name, shift}]). Empty/absent → nothing.
+// P356: shift (per decision flag 3) shown alongside the name when the assignee's home shift is set.
+function assigneeChips(assignees) {
+  if (!Array.isArray(assignees) || !assignees.length) return '';
+  return assignees.map(a => {
+    const shiftSuffix = a.shift ? ` (${esc(shiftLabel(a.shift))})` : '';
+    return ` <span style="display:inline-block;margin-left:4px;padding:1px 7px;border-radius:999px;font-size:10px;font-weight:600;background:var(--info-bg);color:var(--info-text);border:1px solid var(--info-border);">${esc(a.name || '')}${shiftSuffix}</span>`;
+  }).join('');
+}
+
+function renderShipToVerifyBadge(status) {
+  const el = document.getElementById('ship-to-verify-badge');
+  if (el) el.innerHTML = shipToVerifiedBadge(status, true);
+}
+
+function renderList(jobs) {
+  renderListTabs();
+  const tbody = document.getElementById('list-tbody');
+  if (!tbody) return;
+  const rows = listFilteredJobs();
+  tbody.innerHTML = '';
+  for (const job of rows) {
+    const sc          = STATUS_COLORS[job.status] || STATUS_COLORS.not_started;
+    const statusLabel = STATUS_LABELS[job.status] || job.status;
+    const lo          = LIST_LOADING[job.loading_status_indicator];
+    const editable    = ['not_started', 'in_production', 'done'].includes(job.status);
+    let statusCell;
+    if (editable) {
+      const opts = ['not_started', 'in_production', 'done'].map(s =>
+        `<option value="${s}"${s === job.status ? ' selected' : ''}>${esc(STATUS_LABELS[s] || s)}</option>`).join('');
+      statusCell = `<select onclick="event.stopPropagation();" onchange="event.stopPropagation();listStatusChange('${esc(job.id)}',this.value);" style="padding:3px 22px 3px 9px;border-radius:999px;font-size:12px;font-weight:600;border:1px solid ${sc.border};background:${sc.bg};color:${sc.text};cursor:pointer;">${opts}</select>`;
+    } else {
+      statusCell = `<span style="display:inline-block;padding:2px 9px;border-radius:999px;font-size:12px;font-weight:600;background:${sc.bg};color:${sc.text};">${esc(statusLabel)}</span>`;
+    }
+    const loadStr     = job.load_count > 1 ? ` <span style="font-size:11px;color:#2563eb;font-weight:600;">&times; ${job.load_count}</span>` : '';
+    const tr = document.createElement('tr');
+    tr.style.cssText = 'border-top:1px solid var(--line);cursor:pointer;';
+    tr.onmouseover = () => { tr.style.background = 'var(--surface-2)'; };
+    tr.onmouseout  = () => { tr.style.background = ''; };
+    tr.onclick     = () => openModal(job.id);
+    tr.innerHTML = `
+      <td style="padding:9px 12px;font-size:13px;font-weight:600;">${job.invoice_number ? esc(job.invoice_number) : '—'}${loadStr}${priorityBadge(job)}${shipToVerifiedBadge(job.ship_to_verified)}${assigneeChips(job.assignees)}${job.cutting_complete ? '' : shiftChips(job.shifts)}${buildSplitBadgeHtml(job)}</td>
+      <td style="padding:9px 12px;font-size:13px;">${esc(job.customer || '')}</td>
+      <td style="padding:9px 12px;font-size:13px;color:var(--text-muted);">${esc(formatShipDate(job.ship_date)) || '—'}</td>
+      <td style="padding:9px 12px;font-size:13px;text-align:right;">${job.total_bdft ? Number(job.total_bdft).toLocaleString() : '—'}</td>
+      <td style="padding:9px 12px;">${statusCell}</td>
+      <td style="padding:9px 12px;font-size:12px;color:var(--text-muted);">${lo ? `<span style="display:inline-flex;align-items:center;gap:5px;"><span style="width:7px;height:7px;border-radius:50%;background:${lo.color};"></span>${lo.label}</span>` : '<span style="color:var(--text-hint);">—</span>'}</td>
+    `;
+    tbody.appendChild(tr);
+  }
+  document.getElementById('list-empty').style.display = rows.length ? 'none' : 'block';
+  const foot = document.getElementById('list-foot');
+  if (foot) {
+    const vars = { shown: rows.length, total: listActiveJobs().length };
+    foot.textContent = t(listWeekOnly ? 'jobs.listFootThisWeek' : 'jobs.listFoot', vars);
+  }
+}
+
+async function fetchJobBols(jobIds) {
+  const r = await api.get('/api/bols?job_ids=' + jobIds.map(encodeURIComponent).join(','));
+  if (!r.ok) return;
+  for (const b of (r.data.bols || [])) {
+    const el = document.getElementById('bol-num-' + b.job_id);
+    if (el) el.textContent = (el.dataset.hasInv ? ' | BOL #' : 'BOL #') + b.bol_number;
+    const bolBtn = document.getElementById('bol-view-btn-' + b.job_id);
+    if (bolBtn) bolBtn.hidden = false;
+  }
+}
+
+/* ═══════════════════════════════════════════
+   Calendar View
+═══════════════════════════════════════════ */
+
+const STATUS_COLORS = {
+  not_started:   { bg: '#f3f4f6', text: '#374151', border: '#9ca3af' },
+  in_production: { bg: '#fef3c7', text: '#92400e', border: '#f59e0b' },
+  done:          { bg: '#d1fae5', text: '#065f46', border: '#10b981' },
+  loading:       { bg: '#e0e7ff', text: '#3730a3', border: '#6366f1' },
+  shipped:       { bg: '#dbeafe', text: '#1e40af', border: '#3b82f6' },
+  archived:      { bg: '#f9fafb', text: '#9ca3af', border: '#d1d5db' },
+};
+
+function setView(view) {
+  currentView = view;
+  document.getElementById('view-list').classList.toggle('active', view === 'list');
+  document.getElementById('view-kanban').classList.toggle('active', view === 'kanban');
+  document.getElementById('view-calendar').classList.toggle('active', view === 'calendar');
+  document.getElementById('list-container').style.display = view === 'list' ? '' : 'none';
+  document.getElementById('kanban-container').style.display = view === 'kanban' ? '' : 'none';
+  document.getElementById('calendar-container').style.display = view === 'calendar' ? '' : 'none';
+  if (view === 'calendar' || view === 'list') loadJobs({});
+}
+
+function changeMonth(delta) {
+  calendarMonth = new Date(calendarMonth.getFullYear(), calendarMonth.getMonth() + delta, 1);
+  renderCalendar(allJobs);
+}
+
+function goToToday() {
+  calendarMonth = new Date();
+  renderCalendar(allJobs);
+}
+
+function renderCalendar(jobs) {
+  const grid  = document.getElementById('calendar-grid');
+  const label = document.getElementById('calendar-month-label');
+  if (!grid || !label) return;
+
+  const year  = calendarMonth.getFullYear();
+  const month = calendarMonth.getMonth();
+  label.textContent = `${t('jobs.month' + month)} ${year}`;
+
+  const firstDay  = new Date(year, month, 1);
+  const lastDay   = new Date(year, month + 1, 0);
+  const startDow  = firstDay.getDay();
+  const totalDays = lastDay.getDate();
+
+  const jobsByDate = {};
+  jobs.forEach(job => {
+    if (!job.ship_date) return;
+    let d = job.ship_date;
+    if (d.includes('/')) {
+      const p = d.split('/');
+      d = `${p[2]}-${p[0].padStart(2,'0')}-${p[1].padStart(2,'0')}`;
+    }
+    if (!jobsByDate[d]) jobsByDate[d] = [];
+    jobsByDate[d].push(job);
+  });
+
+  const today = new Date();
+  const todayStr = `${today.getFullYear()}-${String(today.getMonth()+1).padStart(2,'0')}-${String(today.getDate()).padStart(2,'0')}`;
+
+  let html = '<div class="cal-header-row">';
+  for (let dow = 0; dow < 7; dow++) { html += `<div class="cal-header-cell">${esc(t('jobs.dowShort' + dow))}</div>`; }
+  html += '</div><div class="cal-body">';
+
+  const totalCells = Math.ceil((startDow + totalDays) / 7) * 7;
+  let dayNum = 1;
+
+  for (let i = 0; i < totalCells; i++) {
+    if (i % 7 === 0) html += '<div class="cal-row">';
+    if (i < startDow || dayNum > totalDays) {
+      html += '<div class="cal-cell cal-cell-empty"></div>';
+    } else {
+      const dateStr   = `${year}-${String(month+1).padStart(2,'0')}-${String(dayNum).padStart(2,'0')}`;
+      const isToday   = dateStr === todayStr;
+      const isWeekend = (i % 7 === 0 || i % 7 === 6);
+      const dayJobs   = jobsByDate[dateStr] || [];
+      const maxVisible = 4;
+
+      html += `<div class="cal-cell${isToday ? ' cal-today' : ''}${isWeekend ? ' cal-weekend' : ''}">`;
+      html += `<div class="cal-day-num${isToday ? ' cal-day-today' : ''}">${dayNum}</div>`;
+
+      dayJobs.slice(0, maxVisible).forEach(job => {
+        const sc = STATUS_COLORS[job.status] || STATUS_COLORS.not_started;
+        html += `<div class="cal-pill" style="background:${sc.bg};color:${sc.text};border-left:3px solid ${sc.border};" onclick="openJobFromCalendar('${job.id}')" title="${esc(job.customer)} — ${esc(STATUS_LABELS[job.status] || job.status)}">`;
+        html += `${esc(job.customer || t('jobs.untitledJob'))}</div>`;
+      });
+
+      if (dayJobs.length > maxVisible) {
+        html += `<div class="cal-more" onclick="showDayJobs('${dateStr}')">${esc(t('jobs.moreCount', { n: dayJobs.length - maxVisible }))}</div>`;
+      }
+
+      html += '</div>';
+      dayNum++;
+    }
+    if (i % 7 === 6) html += '</div>';
+  }
+  html += '</div>';
+  grid.innerHTML = html;
+  const todayCell = grid.querySelector('.cal-today');
+  if (todayCell) {
+    const row = todayCell.closest('.cal-row');
+    if (row) row.scrollIntoView({ block: 'start', behavior: 'smooth' });
+  }
+}
+
+function openJobFromCalendar(jobId) {
+  openModal(jobId);
+}
+
+function showDayJobs(dateStr) {
+  // Gather all jobs whose ship_date normalizes to this calendar day (same normalization as
+  // renderCalendar's jobsByDate).
+  const dayJobs = (allJobs || []).filter(job => {
+    if (!job.ship_date) return false;
+    let d = job.ship_date;
+    if (d.includes('/')) {
+      const p = d.split('/');
+      d = `${p[2]}-${p[0].padStart(2,'0')}-${p[1].padStart(2,'0')}`;
+    }
+    return d === dateStr;
+  });
+
+  const dt = new Date(dateStr + 'T00:00:00');
+  const wd = t('jobs.dowShort' + dt.getDay());
+  const mo = t('jobs.monthShort' + dt.getMonth());
+  document.getElementById('day-jobs-title').textContent =
+    t('jobs.dayJobsTitle', { wd, mo, day: dt.getDate(), n: dayJobs.length });
+
+  const body = document.getElementById('day-jobs-body');
+  if (!dayJobs.length) {
+    body.innerHTML = `<p style="padding:12px;color:var(--muted);margin:0;">${esc(t('jobs.noJobsOnDay'))}</p>`;
+  } else {
+    body.innerHTML = dayJobs.map(job => {
+      const sc    = STATUS_COLORS[job.status] || STATUS_COLORS.not_started;
+      const label = (STATUS_LABELS[job.status] || job.status || '').toString();
+      return `<button type="button" class="day-jobs-row" onclick="openJobFromDayModal('${esc(job.id)}')" `
+        + `style="display:flex;align-items:flex-start;gap:10px;width:100%;text-align:left;padding:10px 12px;`
+        + `margin-bottom:6px;border:1px solid var(--card-border);border-radius:8px;background:var(--card-bg);`
+        + `color:var(--text);cursor:pointer;font-size:14px;">`
+        + `<span style="flex:0 0 auto;width:10px;height:10px;border-radius:50%;background:${sc.border};margin-top:5px;"></span>`
+        + `<span style="flex:1;overflow:hidden;">`
+        + `<span style="display:block;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${esc(job.customer || t('jobs.untitledJob'))}</span>`
+        + buildSplitBadgeHtml(job)
+        + `</span>`
+        + `<span style="flex:0 0 auto;font-size:11px;font-weight:600;padding:2px 8px;border-radius:999px;`
+        + `background:${sc.bg};color:${sc.text};">${esc(label)}</span>`
+        + `</button>`;
+    }).join('');
+  }
+
+  document.getElementById('day-jobs-modal').hidden = false;
+}
+
+function openJobFromDayModal(jobId) {
+  closeDayJobsModal();
+  openModal(jobId);
+}
+
+function closeDayJobsModal() {
+  document.getElementById('day-jobs-modal').hidden = true;
+}
+
+function esc(str) {
+  return String(str ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
+
+function buildSplitBadgeHtml(job) {
+  let splitBadge = '';
+  try {
+    const _loads = job.loads_summary ? JSON.parse(job.loads_summary) : [];
+    const _dated = _loads.filter(l => l && l.d);
+    if (_dated.length && new Set(_dated.map(l => l.d)).size > 1) {
+      const _byDay = {};
+      _dated.forEach(l => { (_byDay[l.d] = _byDay[l.d] || []).push(Number(l.n)); });
+      const _parts = Object.keys(_byDay).sort().map(d => {
+        const nums = _byDay[d].sort((a, b) => a - b).map(n => String(n).padStart(2, '0'));
+        return `${esc(formatShipDate(d))}: ${nums.join(', ')}`;
+      });
+      splitBadge += `<div class="jobs-card-split" style="font-size:11px;font-weight:600;color:var(--text-muted);margin-top:4px;border-top:1px dashed var(--input-border);padding-top:4px;">🗓️ ${_parts.join(' • ')}</div>`;
+    }
+    const _SHIPPED = new Set(['in_transit', 'delivered']);
+    const _shipped = _loads.filter(l => l && _SHIPPED.has(l.s)).length;
+    if (_loads.length > 1 && _shipped > 0 && _shipped < _loads.length) {
+      splitBadge += `<div class="jobs-card-partial" style="font-size:11px;font-weight:700;color:#f59e0b;margin-top:4px;">${esc(t('jobs.partiallyShipped', { shipped: _shipped, total: _loads.length }))}</div>`;
+    }
+  } catch (e) {}
+  return splitBadge;
+}
+
+function buildCard(job) {
+  const card = document.createElement('div');
+  card.className    = 'jobs-card';
+  card.dataset.id   = job.id;
+  card.dataset.status = job.status;
+  card.dataset.archived = job.archived_at ? '1' : '0';
+  card.draggable    = !job.archived_at && !window.matchMedia('(pointer: coarse)').matches;
+
+  const dateStr  = formatShipDate(job.ship_date);
+  const bdft     = job.total_bdft ? Number(job.total_bdft).toLocaleString() : '—';
+  const method   = job.method || '—';
+  const loadStr  = job.load_count > 1 ? ` × ${job.load_count}` : '';
+  const prev     = prevStatus(job.status);
+  const next     = nextStatus(job.status);
+
+  const procs = Array.isArray(job.processes) ? job.processes : [];
+  const procHtml = procs.length === 0 ? '' : `
+    <div class="jobs-card-processes">${procs.map(p => {
+      const def  = PROCESSES.find(d => d.name === p.name);
+      const abbr = def ? def.abbr : String(p.name).slice(0, 3).toUpperCase();
+      return `<button class="jobs-proc-pill${p.completed ? ' completed' : ''}" onclick="event.stopPropagation();toggleProcessPill('${esc(job.id)}','${esc(p.name)}')" title="${p.completed ? '✓ ' : ''}${esc(p.name)}">${p.completed ? '✓ ' : ''}${esc(abbr)}</button>`;
+    }).join('')}</div>`;
+
+  const slipIcon = job.packing_slip_filename
+    ? ` <span class="jobs-card-slip" onclick="event.stopPropagation();window.open('/api/jobs/${encodeURIComponent(job.id)}/packing-slip','_blank')" title="${esc(t('jobs.viewPackingSlipTitle', { filename: job.packing_slip_filename }))}">📄</span>`
+    : '';
+  const shipmentIcon = job.has_shipment
+    ? ` <span class="jobs-card-shipment" title="${esc(t('jobs.shipmentExistsTitle'))}">🚚</span>`
+    : '';
+  const trailerBadge = job.assigned_trailers
+    ? `<div class="jobs-card-trailer" title="${esc(t('jobs.trailerAssignedTitle', { n: job.assigned_trailers }))}">${esc(t('jobs.trailerAssigned'))}</div>`
+    : '';
+  const splitBadge = buildSplitBadgeHtml(job);
+  const zonedBadge = buildOffloadZonesBadgeHtml(job); // lbz-parse-02
+  const _ls = job.loading_status_indicator;
+  const _loadMeta = _ls && LIST_LOADING[_ls];
+  const loadingBadge = _loadMeta
+    ? `<div class="jobs-card-loading" style="font-size:11px;font-weight:700;color:${_loadMeta.color};margin-top:4px;">● ${esc(_loadMeta.label)}</div>`
+    : '';
+
+  card.innerHTML = `
+    <div class="jobs-card-top">
+      <div class="jobs-card-customer">${esc(job.customer)}${slipIcon}${shipmentIcon}</div>
+    </div>
+    <div class="jobs-card-inv">
+      ${job.invoice_number ? esc(job.invoice_number) : ''}<span class="jobs-bol-number" id="bol-num-${job.id}"${job.invoice_number ? ' data-has-inv="1"' : ''}></span>
+    </div>
+    ${dateStr             ? `<div class="jobs-card-date">${esc(dateStr)}</div>` : ''}
+    ${job.location        ? `<div class="jobs-card-location">${esc(job.location)}</div>` : ''}
+    <div class="jobs-card-meta">
+      <span>${esc(method)}${esc(loadStr)}</span>
+      <span>${bdft} BDFT</span>
+    </div>
+    ${procHtml}
+    ${trailerBadge}
+    ${loadingBadge}
+    ${splitBadge}
+    ${zonedBadge}
+    ${shipToVerifiedBadge(job.ship_to_verified) ? `<div style="margin-top:4px;">${shipToVerifiedBadge(job.ship_to_verified)}</div>` : ''}
+    <button id="bol-view-btn-${esc(job.id)}" class="jobs-bol-view-btn" hidden onclick="event.stopPropagation();viewBolForJob('${esc(job.id)}')">${esc(t('jobs.viewBol'))}</button>
+    ${(job.status === 'shipped' && !job.archived_at) ? `<button class="jobs-archive-btn" style="width:100%;margin-top:4px;" onclick="event.stopPropagation();archiveJob('${esc(job.id)}','${esc(job.customer)}')" title="${esc(t('jobs.archiveTitle'))}">${esc(t('jobs.archive'))}</button>` : ''}
+    ${job.archived_at ? `<button class="jobs-archive-btn" style="width:100%;margin-top:4px;" onclick="event.stopPropagation();unarchiveJob('${esc(job.id)}')" title="${esc(t('jobs.unarchiveTitle'))}">${esc(t('jobs.unarchive'))}</button>` : ''}
+    <div class="jobs-card-actions">
+      ${prev
+        ? `<button class="jobs-arrow-btn" data-dir="prev" data-id="${esc(job.id)}" title="${esc(t('jobs.moveTo', { status: STATUS_LABELS[prev] }))}">←</button>`
+        : '<span></span>'}
+      <span></span>
+      ${next
+        ? `<button class="jobs-arrow-btn" data-dir="next" data-id="${esc(job.id)}" title="${esc(t('jobs.moveTo', { status: STATUS_LABELS[next] }))}">→</button>`
+        : '<span></span>'}
+    </div>
+  `;
+
+  return card;
+}
+
+function prevStatus(s) {
+  const i = STATUS_ORDER.indexOf(s);
+  return i > 0 ? STATUS_ORDER[i - 1] : null;
+}
+
+function nextStatus(s) {
+  const i = STATUS_ORDER.indexOf(s);
+  return i < STATUS_ORDER.length - 1 ? STATUS_ORDER[i + 1] : null;
+}
+
+async function archiveJob(jobId, customerName) {
+  const r = await api.put('/api/jobs', { id: jobId, archived_at: new Date().toISOString() });
+  if (r.ok) {
+    const card = document.querySelector(`.jobs-card[data-id="${jobId}"]`);
+    if (card) {
+      card.style.transition = 'opacity 0.3s, transform 0.3s';
+      card.style.opacity = '0';
+      card.style.transform = 'scale(0.95)';
+      setTimeout(() => {
+        allJobs = allJobs.filter(j => j.id !== jobId);
+        renderBoard(allJobs);
+      }, 300);
+    } else {
+      allJobs = allJobs.filter(j => j.id !== jobId);
+      renderBoard(allJobs);
+    }
+    showArchiveToast(customerName || t('jobs.untitledJob'));
+  }
+}
+
+async function unarchiveJob(jobId) {
+  const r = await api.put('/api/jobs', { id: jobId, archived_at: null });
+  if (r.ok) {
+    const job = allJobs.find(j => j.id === jobId);
+    if (job) job.archived_at = null;
+    renderBoard(allJobs);
+  }
+}
+
+function showArchiveToast(customerName) {
+  const existing = document.getElementById('archive-toast');
+  if (existing) existing.remove();
+
+  const toast = document.createElement('div');
+  toast.id = 'archive-toast';
+  toast.style.cssText = `
+    position:fixed;bottom:24px;left:50%;transform:translateX(-50%);
+    background:#1e293b;color:#fff;padding:12px 24px;border-radius:10px;
+    font-size:14px;font-weight:500;box-shadow:0 4px 16px rgba(0,0,0,0.15);
+    z-index:10000;display:flex;align-items:center;gap:8px;
+    animation:toastSlideUp 0.3s ease-out;
+  `;
+  toast.innerHTML = `<span style="color:#34d399;">✓</span><span>${t('jobs.archivedToast', { customer: customerName })}</span>`;
+  document.body.appendChild(toast);
+
+  setTimeout(() => {
+    toast.style.transition = 'opacity 0.3s, transform 0.3s';
+    toast.style.opacity = '0';
+    toast.style.transform = 'translateX(-50%) translateY(10px)';
+    setTimeout(() => toast.remove(), 300);
+  }, 3000);
+}
+
+/* ═══════════════════════════════════════════
+   Toolbar
+═══════════════════════════════════════════ */
+
+function setupToolbar() {
+  document.getElementById('btn-new-job').addEventListener('click', () => openModal(null));
+
+  const uploadInput = document.getElementById('packing-slip-upload');
+  document.getElementById('btn-upload-slip').addEventListener('click', () => uploadInput.click());
+
+  uploadInput.addEventListener('change', async () => {
+    const file = uploadInput.files[0];
+    uploadInput.value = '';
+    if (!file) return;
+    if (!file.name.toLowerCase().endsWith('.pdf')) {
+      showToast(t('jobs.pleaseUploadPdf'));
+      return;
+    }
+
+    const btn = document.getElementById('btn-upload-slip');
+    btn.disabled    = true;
+    btn.textContent = t('jobs.uploadSlipParsing');
+
+    const base64 = await new Promise((resolve) => {
+      const reader = new FileReader();
+      reader.onload = (e) => {
+        const dataUrl = e.target.result;
+        resolve(dataUrl.split(',')[1] || '');
+      };
+      reader.readAsDataURL(file);
+    });
+
+    let parseResult = { success: false };
+    if (window.PackingSlipParser) {
+      parseResult = await window.PackingSlipParser.parse(file);
+    }
+
+    btn.disabled    = false;
+    btn.textContent = t('jobs.uploadSlip');
+
+    pendingSlip = {
+      pdf:      base64,
+      filename: file.name,
+      invoice:  (parseResult.success && parseResult.data?.invoice_number) || '',
+    };
+
+    openModal(null);
+
+    if (parseResult.success && parseResult.data) {
+      prefillForm(parseResult.data);
+      showSlipBadge(pendingSlip.invoice, pendingSlip.filename, false, null);
+    } else {
+      const errMsg = parseResult.error ? ': ' + parseResult.error : '';
+      showToast(t('jobs.couldNotParseSlip', { err: errMsg }));
+      showSlipBadge('', pendingSlip.filename, false, null);
+    }
+  });
+
+  document.getElementById('btn-load-week').addEventListener('click', () => {
+    const v = document.getElementById('week-filter').value;
+    loadJobs(v ? { week: v } : { week: getCurrentWeekMonday() });
+  });
+
+  document.getElementById('btn-all-jobs').addEventListener('click', () => loadJobs({}));
+
+  document.getElementById('week-filter').addEventListener('change', (e) => {
+    if (e.target.value) loadJobs({ week: e.target.value });
+  });
+
+  document.getElementById('toggle-archived').addEventListener('click', () => {
+    showArchived = !showArchived;
+    const btn = document.getElementById('toggle-archived');
+    btn.classList.toggle('active', showArchived);
+    btn.textContent = showArchived ? t('jobs.hideArchived') : t('jobs.showArchived');
+    const v = document.getElementById('week-filter').value;
+    loadJobs(v ? { week: v } : {});
+  });
+}
+
+/* ═══════════════════════════════════════════
+   Mobile tabs
+═══════════════════════════════════════════ */
+
+function setupTabs() {
+  document.getElementById('jobs-tabs').addEventListener('click', (e) => {
+    const tab = e.target.closest('.jobs-tab');
+    if (!tab) return;
+    const status = tab.dataset.status;
+
+    document.querySelectorAll('.jobs-tab').forEach(t => t.classList.remove('active'));
+    tab.classList.add('active');
+
+    document.querySelectorAll('.jobs-col').forEach(col => {
+      col.classList.toggle('tab-active', col.dataset.status === status);
+    });
+  });
+}
+
+/* ═══════════════════════════════════════════
+   Board — click & drag
+═══════════════════════════════════════════ */
+
+function setupBoard() {
+  const board = document.getElementById('jobs-board');
+
+  // Click delegation
+  board.addEventListener('click', (e) => {
+    if (e.target.closest('.jobs-arrow-btn')) {
+      const btn = e.target.closest('.jobs-arrow-btn');
+      e.stopPropagation();
+      handleArrow(btn.dataset.id, btn.dataset.dir);
+      return;
+    }
+    const card = e.target.closest('.jobs-card');
+    if (card) openModal(card.dataset.id);
+  });
+
+  // Drag
+  board.addEventListener('dragstart', (e) => {
+    if (window.__readOnlyMode) return;
+    const card = e.target.closest('.jobs-card');
+    if (!card) return;
+    draggedId = card.dataset.id;
+    card.classList.add('dragging');
+    e.dataTransfer.effectAllowed = 'move';
+  });
+
+  board.addEventListener('dragend', () => {
+    draggedId = null;
+    document.querySelectorAll('.jobs-card.dragging').forEach(c => c.classList.remove('dragging'));
+    document.querySelectorAll('.jobs-col-body.drag-over').forEach(b => b.classList.remove('drag-over'));
+  });
+
+  board.addEventListener('dragover', (e) => {
+    const body = e.target.closest('.jobs-col-body');
+    if (body && draggedId) {
+      e.preventDefault();
+      document.querySelectorAll('.jobs-col-body').forEach(b => b.classList.remove('drag-over'));
+      body.classList.add('drag-over');
+    }
+  });
+
+  board.addEventListener('dragleave', (e) => {
+    if (!e.currentTarget.contains(e.relatedTarget)) {
+      document.querySelectorAll('.jobs-col-body').forEach(b => b.classList.remove('drag-over'));
+    }
+  });
+
+  board.addEventListener('drop', async (e) => {
+    if (window.__readOnlyMode) return;
+    e.preventDefault();
+    const body = e.target.closest('.jobs-col-body');
+    body && body.classList.remove('drag-over');
+    if (!body || !draggedId) return;
+    const newStatus = body.dataset.status;
+    const job = allJobs.find(j => j.id === draggedId);
+    if (job && job.status !== newStatus) await moveCard(draggedId, newStatus);
+  });
+}
+
+async function handleArrow(jobId, dir) {
+  const job = allJobs.find(j => j.id === jobId);
+  if (!job) return;
+  const newStatus = dir === 'next' ? nextStatus(job.status) : prevStatus(job.status);
+  if (newStatus) await moveCard(jobId, newStatus);
+}
+
+async function moveCard(jobId, newStatus) {
+  const job = allJobs.find(j => j.id === jobId);
+  if (!job) return;
+  const oldStatus = job.status;
+  job.status = newStatus;
+  renderBoard(allJobs);
+
+  const r = await api.put('/api/jobs', { id: jobId, status: newStatus });
+  if (!r.ok) {
+    job.status = oldStatus;
+    renderBoard(allJobs);
+    showToast(t('jobs.errorPrefix', { msg: r.error || t('jobs.couldNotMoveJob') }));
+  }
+}
+
+/* ═══════════════════════════════════════════
+   Modal — open / close / populate
+═══════════════════════════════════════════ */
+
+function setupModal() {
+  document.getElementById('modal-close').addEventListener('click', closeModal);
+  document.getElementById('modal-cancel').addEventListener('click', closeModal);
+  document.getElementById('modal-save').addEventListener('click', saveJob);
+  document.getElementById('modal-delete').addEventListener('click', confirmDelete);
+  document.getElementById('modal-view-bol').addEventListener('click', () => viewBolForJob(editingJobId));
+  document.getElementById('modal-print-diversitech').addEventListener('click', () => openDiversiTechPrintModal(editingJobId));
+
+  document.getElementById('f-ship-date').addEventListener('change', (e) => {
+    document.getElementById('f-ship-day-display').textContent = getShipDayLabel(e.target.value);
+  });
+
+  document.getElementById('btn-add-li').addEventListener('click', () => addLineItemRow());
+  (function wireHoleyPreview(){
+    const host = document.getElementById('li-container');
+    let t = null;
+    const kick = () => { clearTimeout(t); t = setTimeout(updateHoleyChunkPreview, 250); };
+    if (host) host.addEventListener('input', kick);
+    document.getElementById('btn-add-li').addEventListener('click', kick);
+  })();
+  const bdftConvertEl = document.getElementById('li-bdft-convert');
+  if (bdftConvertEl) bdftConvertEl.addEventListener('change', (e) => toggleBdftConvert(e.target.checked));
+  document.getElementById('btn-load-parts').addEventListener('click', openPartsPicker);
+  document.getElementById('btn-link-trailer-group').addEventListener('click', openTrailerGroupPicker);
+  document.getElementById('btn-unlink-trailer-group').addEventListener('click', unlinkTrailerGroup);
+
+  document.getElementById('slip-viewer-toggle').addEventListener('click', () => {
+    const content = document.getElementById('slip-viewer-content');
+    const chevron = document.getElementById('slip-viewer-chevron');
+    const isHidden = content.hidden;
+    content.hidden = !isHidden;
+    chevron.style.transform = isHidden ? 'rotate(90deg)' : '';
+  });
+
+  // cutlist-01: toggling the chunk-breakdown opt-in invalidates the cached cut list (same pattern
+  // as the HB floor-stock save) and rebuilds immediately if the viewer is open. If it's collapsed,
+  // re-arm the lazy-load listener so the next expand rebuilds (openModal's {once:true} listener
+  // may already have been consumed).
+  document.getElementById('cutlist-include-chunks').addEventListener('change', () => {
+    document.getElementById('cutlist-viewer-iframe').src = 'about:blank';
+    if (_cutListBlobUrl) { try { URL.revokeObjectURL(_cutListBlobUrl); } catch {} _cutListBlobUrl = null; }
+    if (!document.getElementById('cutlist-viewer-content').hidden) {
+      loadCutListIntoViewer();
+    } else {
+      // Stable function reference, so repeated toggles while collapsed register only one listener.
+      document.getElementById('cutlist-viewer-toggle').addEventListener('click', loadCutListIntoViewer, { once: true });
+    }
+  });
+
+  document.getElementById('cutlist-viewer-toggle').addEventListener('click', () => {
+    const content = document.getElementById('cutlist-viewer-content');
+    const chevron = document.getElementById('cutlist-viewer-chevron');
+    const isHidden = content.hidden;
+    content.hidden = !isHidden;
+    chevron.style.transform = isHidden ? 'rotate(90deg)' : '';
+  });
+
+  document.getElementById('hb-onhand-toggle').addEventListener('click', () => {
+    const content = document.getElementById('hb-onhand-content');
+    const chevron = document.getElementById('hb-onhand-chevron');
+    const isHidden = content.hidden;
+    content.hidden = !isHidden;
+    chevron.style.transform = isHidden ? 'rotate(90deg)' : '';
+  });
+  document.getElementById('btn-hb-onhand-save').addEventListener('click', saveHbOnHand);
+  document.getElementById('btn-hb-onhand-clear').addEventListener('click', clearHbOnHand);
+
+  const dropzone = document.getElementById('slip-dropzone');
+  dropzone.addEventListener('dragover', (e) => {
+    e.preventDefault();
+    dropzone.style.borderColor = '#3b82f6';
+    dropzone.style.backgroundColor = '#eff6ff';
+  });
+  dropzone.addEventListener('dragleave', (e) => {
+    e.preventDefault();
+    dropzone.style.borderColor = '';
+    dropzone.style.backgroundColor = '';
+  });
+  dropzone.addEventListener('drop', (e) => {
+    e.preventDefault();
+    dropzone.style.borderColor = '';
+    dropzone.style.backgroundColor = '';
+    const files = e.dataTransfer.files;
+    if (files.length && files[0].type === 'application/pdf') {
+      const input = document.getElementById('packing-slip-upload');
+      const dt = new DataTransfer();
+      dt.items.add(files[0]);
+      input.files = dt.files;
+      input.dispatchEvent(new Event('change', { bubbles: true }));
+    }
+  });
+}
+
+function openDiversiTechPrintModal(jobId) {
+  const job = allJobs.find(j => j.id === jobId);
+  if (!job) return;
+  const lineItems = Array.isArray(job.line_items) ? job.line_items : [];
+  if (!lineItems.length) {
+    alert('This job has no line items to print labels for.');
+    return;
+  }
+  const rows = document.getElementById('diversitech-print-rows');
+  const err  = document.getElementById('diversitech-print-error');
+  err.hidden = true;
+  rows.innerHTML = lineItems.map((li, idx) => {
+    const label = diversiTechProductLabel(li) || t('jobs.untitledJob');
+    const qty = Number(li.quantity) || 0;
+    return `<label style="display:flex;align-items:center;gap:8px;padding:6px 0;font-size:13px;cursor:pointer;">
+      <input type="checkbox" data-idx="${idx}" checked style="width:18px;height:18px;cursor:pointer;flex-shrink:0;" />
+      <span>${esc(label)} — ${esc(t('jobs.colQty'))}: ${qty}</span>
+    </label>`;
+  }).join('');
+  const modal = document.getElementById('diversitech-print-modal');
+  modal.dataset.jobId = jobId;
+  const confirmBtn = document.getElementById('diversitech-print-confirm');
+  confirmBtn.disabled = false;
+  confirmBtn.textContent = t('jobs.printLabels');
+  modal.hidden = false;
+}
+
+function closeDiversiTechPrintModal() {
+  document.getElementById('diversitech-print-modal').hidden = true;
+}
+
+function setDiversiTechPrintAll(checked) {
+  document.querySelectorAll('#diversitech-print-rows input[type="checkbox"]').forEach(cb => { cb.checked = checked; });
+}
+
+async function confirmDiversiTechPrint() {
+  const modal = document.getElementById('diversitech-print-modal');
+  const jobId = modal.dataset.jobId;
+  const job = allJobs.find(j => j.id === jobId);
+  const err = document.getElementById('diversitech-print-error');
+  const btn = document.getElementById('diversitech-print-confirm');
+  err.hidden = true;
+  if (!job) { closeDiversiTechPrintModal(); return; }
+  const lineItems = Array.isArray(job.line_items) ? job.line_items : [];
+  const checkedIdx = new Set(
+    Array.prototype.map.call(
+      modal.querySelectorAll('input[type="checkbox"]:checked'),
+      cb => Number(cb.dataset.idx)
+    )
+  );
+  const selected = lineItems.filter((li, idx) => checkedIdx.has(idx));
+  if (!selected.length) {
+    err.textContent = t('jobs.diversitechNoneSelected');
+    err.hidden = false;
+    return;
+  }
+  const originalLabel = btn.textContent;
+  btn.disabled = true;
+  btn.textContent = t('jobs.generatingLabels');
+  try {
+    await printDiversiTechLabels(jobId, selected);
+    closeDiversiTechPrintModal();
+  } finally {
+    btn.disabled = false;
+    btn.textContent = originalLabel;
+  }
+}
+
+function openModal(jobId) {
+  editingJobId     = jobId;
+
+  clearForm();
+
+  const isNew = !jobId;
+  document.getElementById('modal-title').textContent  = isNew ? t('jobs.modalTitleNew') : t('jobs.modalTitleEdit');
+  document.getElementById('modal-delete').hidden      = isNew;
+
+  if (!isNew) {
+    const job = allJobs.find(j => j.id === jobId);
+    if (job) populateForm(job);
+  }
+
+  const curJob = isNew ? null : allJobs.find(j => j.id === jobId);
+  const editableStatus = curJob && ['not_started','in_production','done'].includes(curJob.status);
+  document.getElementById('status-section').hidden = !editableStatus;
+  document.getElementById('modal-view-bol').hidden = true;
+  document.getElementById('modal-print-diversitech').hidden = !(curJob && curJob.customer && curJob.customer.startsWith('DiversiTech'));
+  document.getElementById('cutlist-inline-viewer').hidden = isNew;
+  // cutlist-01: opt-in checkbox starts unchecked; shown only when this job has a chunk breakdown.
+  document.getElementById('cutlist-include-chunks').checked = false;
+  document.getElementById('cutlist-include-chunks-wrap').style.display = (curJob && curJob.hb_chunk_breakdown) ? 'flex' : 'none';
+  updateHoleyChunkPreview();
+  renderHbOnHandSection(isNew ? null : allJobs.find(j => j.id === jobId));
+  if (!isNew) {
+    document.getElementById('cutlist-viewer-toggle').addEventListener('click', function loadCutList() {
+      loadCutListIntoViewer();
+    }, { once: true });
+  }
+  {
+    const _u = window.__xpandaUser;
+    const _canManageAssign = _u && (_u.isAdministrator || _u.permissions?.['jobs.manage']?.edit);
+    const _job = allJobs.find(j => j.id === jobId);
+    const assignSection = document.getElementById('assign-section');
+    if (assignSection) {
+      assignSection.hidden = isNew;
+      if (!isNew && _job) setupAssignSection(_job, _canManageAssign);
+    }
+    const shiftSection = document.getElementById('shift-section');
+    if (shiftSection) {
+      shiftSection.hidden = isNew;
+      if (!isNew && _job) setupShiftSection(_job, _canManageAssign);
+    }
+    // lbz-parse-02: offload-zones toggle + editor — existing-job only, same reasoning as
+    // assign/shift above (the /zones endpoint needs a saved job id + persisted line items).
+    const offloadZonesSection = document.getElementById('offload-zones-section');
+    if (offloadZonesSection) {
+      offloadZonesSection.hidden = isNew;
+      if (!isNew && _job) refreshOffloadZonesUI(_job);
+    }
+  }
+  if (!isNew) {
+    api.get('/api/bols?job_id=' + jobId).then(r => {
+      if (r.ok && r.data?.bols?.length > 0) {
+        const btn = document.getElementById('modal-view-bol');
+        if (btn) btn.hidden = false;
+      }
+    }).catch(() => {});
+  }
+
+  document.getElementById('jobs-modal').hidden = false;
+  document.getElementById('f-customer').focus();
+}
+
+function closeModal() {
+  document.getElementById('jobs-modal').hidden = true;
+  editingJobId       = null;
+  pendingSlip        = null;
+  pendingSlipRemoved = false;
+}
+
+/* ═══════════════════════════════════════════
+   Job Assignments (P334) — manager-only add/remove, chips always visible
+═══════════════════════════════════════════ */
+
+let _assignableUsersCache = null;
+
+async function fetchAssignableUsers() {
+  if (_assignableUsersCache) return _assignableUsersCache;
+  try {
+    const r = await api.get('/api/assignable-users');
+    _assignableUsersCache = (r.ok && r.data?.users) ? r.data.users : [];
+  } catch (e) {
+    _assignableUsersCache = [];
+  }
+  return _assignableUsersCache;
+}
+
+function renderAssignChips(assignees, canManage) {
+  const wrap = document.getElementById('assign-chips');
+  if (!wrap) return;
+  if (!Array.isArray(assignees) || !assignees.length) {
+    wrap.innerHTML = `<span style="font-size:12px;color:var(--text-hint);">${esc(t('jobs.noOneAssigned'))}</span>`;
+    return;
+  }
+  wrap.innerHTML = assignees.map(a => `
+    <span style="display:inline-flex;align-items:center;gap:4px;padding:3px 9px;border-radius:999px;font-size:12px;font-weight:600;background:var(--info-bg);color:var(--info-text);border:1px solid var(--info-border);">
+      ${esc(a.name || '')}${a.shift ? ` (${esc(shiftLabel(a.shift))})` : ''}
+      ${canManage ? `<button type="button" onclick="removeAssignee('${esc(a.user_id)}')" title="${esc(t('jobs.slipRemove'))}" style="border:none;background:none;cursor:pointer;color:inherit;font-weight:700;font-size:13px;padding:0;line-height:1;">&times;</button>` : ''}
+    </span>
+  `).join('');
+}
+
+async function setupAssignSection(job, canManage) {
+  renderAssignChips(job.assignees, canManage);
+  const addWrap = document.getElementById('assign-add-wrap');
+  if (addWrap) addWrap.hidden = !canManage;
+  if (!canManage) return;
+
+  const users = await fetchAssignableUsers();
+  const select = document.getElementById('assign-user-select');
+  if (!select) return;
+  const assignedIds = new Set((job.assignees || []).map(a => a.user_id));
+  select.innerHTML = `<option value="">${esc(t('jobs.addTeamMember'))}</option>` +
+    users.filter(u => !assignedIds.has(u.id))
+      .map(u => `<option value="${esc(u.id)}">${esc(u.name || u.username || '')}</option>`).join('');
+}
+
+function onAssignSelectChange(select) {
+  const userId = select.value;
+  if (!userId) return;
+  select.value = '';
+  addAssignee(userId);
+}
+
+async function addAssignee(userId) {
+  if (!userId || !editingJobId) return;
+  try {
+    const r = await api.post(`/api/jobs/${encodeURIComponent(editingJobId)}/assignments`, { user_id: userId });
+    if (!r.ok) { showToast(r.error || t('jobs.failedToAssign')); return; }
+    await refreshAssignments();
+  } catch (e) {
+    showToast(t('jobs.failedToAssign'));
+  }
+}
+
+async function removeAssignee(userId) {
+  if (!userId || !editingJobId) return;
+  try {
+    const r = await api.del(`/api/jobs/${encodeURIComponent(editingJobId)}/assignments/${encodeURIComponent(userId)}`);
+    if (!r.ok) { showToast(r.error || t('jobs.failedToUnassign')); return; }
+    await refreshAssignments();
+  } catch (e) {
+    showToast(t('jobs.failedToUnassign'));
+  }
+}
+
+async function refreshAssignments() {
+  if (!editingJobId) return;
+  try {
+    const r = await api.get(`/api/jobs/${encodeURIComponent(editingJobId)}/assignments`);
+    const assignees = (r.ok && r.data?.assignees) ? r.data.assignees : [];
+    const job = allJobs.find(j => j.id === editingJobId);
+    if (job) job.assignees = assignees;
+    const _u = window.__xpandaUser;
+    const canManage = _u && (_u.isAdministrator || _u.permissions?.['jobs.manage']?.edit);
+    setupAssignSection(job || { assignees }, canManage);
+    renderBoard(allJobs);
+  } catch (e) {}
+}
+
+/* ═══════════════════════════════════════════
+   Job Shift assignment (P356) — mirrors P334 assignments above
+═══════════════════════════════════════════ */
+
+// SHIFT_KEYS holds the raw shift codes (used by Object.keys() below to build the <select>
+// options) mapped to their catalog key; shiftLabel() resolves the translated display text.
+const SHIFT_KEYS = { '1st': 'shift1st', '2nd': 'shift2nd', '3rd': 'shift3rd' };
+function shiftLabel(s) { return SHIFT_KEYS[s] ? t('jobs.' + SHIFT_KEYS[s]) : s; }
+
+function shiftChips(shifts) {
+  if (!Array.isArray(shifts) || !shifts.length) return '';
+  return shifts.map(s => ` <span style="display:inline-block;margin-left:4px;padding:1px 7px;border-radius:999px;font-size:10px;font-weight:600;background:var(--info-bg);color:var(--info-text);border:1px solid var(--info-border);">${esc(shiftLabel(s))}</span>`).join('');
+}
+
+function renderShiftChips(shifts, canManage) {
+  const wrap = document.getElementById('shift-chips');
+  if (!wrap) return;
+  if (!Array.isArray(shifts) || !shifts.length) {
+    wrap.innerHTML = `<span style="font-size:12px;color:var(--text-hint);">${esc(t('jobs.noShiftAssigned'))}</span>`;
+    return;
+  }
+  wrap.innerHTML = shifts.map(s => `
+    <span style="display:inline-flex;align-items:center;gap:4px;padding:3px 9px;border-radius:999px;font-size:12px;font-weight:600;background:var(--info-bg);color:var(--info-text);border:1px solid var(--info-border);">
+      ${esc(shiftLabel(s))}
+      ${canManage ? `<button type="button" onclick="removeShift('${esc(s)}')" title="${esc(t('jobs.slipRemove'))}" style="border:none;background:none;cursor:pointer;color:inherit;font-weight:700;font-size:13px;padding:0;line-height:1;">&times;</button>` : ''}
+    </span>
+  `).join('');
+}
+
+function setupShiftSection(job, canManage) {
+  renderShiftChips(job.shifts, canManage);
+  const addWrap = document.getElementById('shift-add-wrap');
+  if (addWrap) addWrap.hidden = !canManage;
+  if (!canManage) return;
+
+  const select = document.getElementById('shift-select');
+  if (!select) return;
+  const assigned = new Set(job.shifts || []);
+  select.innerHTML = `<option value="">${esc(t('jobs.addShift'))}</option>` +
+    Object.keys(SHIFT_KEYS).filter(s => !assigned.has(s))
+      .map(s => `<option value="${esc(s)}">${esc(shiftLabel(s))}</option>`).join('');
+}
+
+function onShiftSelectChange(select) {
+  const shift = select.value;
+  if (!shift) return;
+  select.value = '';
+  addShift(shift);
+}
+
+async function addShift(shift) {
+  if (!shift || !editingJobId) return;
+  try {
+    const r = await api.post(`/api/jobs/${encodeURIComponent(editingJobId)}/shifts`, { shift });
+    if (!r.ok) { showToast(r.error || t('jobs.failedToAssignShift')); return; }
+    await refreshShifts();
+  } catch (e) {
+    showToast(t('jobs.failedToAssignShift'));
+  }
+}
+
+async function removeShift(shift) {
+  if (!shift || !editingJobId) return;
+  try {
+    const r = await api.del(`/api/jobs/${encodeURIComponent(editingJobId)}/shifts/${encodeURIComponent(shift)}`);
+    if (!r.ok) { showToast(r.error || t('jobs.failedToUnassignShift')); return; }
+    await refreshShifts();
+  } catch (e) {
+    showToast(t('jobs.failedToUnassignShift'));
+  }
+}
+
+async function refreshShifts() {
+  if (!editingJobId) return;
+  try {
+    const r = await api.get(`/api/jobs/${encodeURIComponent(editingJobId)}/shifts`);
+    const shifts = (r.ok && r.data?.shifts) ? r.data.shifts : [];
+    const job = allJobs.find(j => j.id === editingJobId);
+    if (job) job.shifts = shifts;
+    const _u = window.__xpandaUser;
+    const canManage = _u && (_u.isAdministrator || _u.permissions?.['jobs.manage']?.edit);
+    setupShiftSection(job || { shifts }, canManage);
+    renderBoard(allJobs);
+  } catch (e) {}
+}
+
+async function getPartsLibrary() {
+  if (partsCache) return partsCache;
+  const r = await api.get('/api/parts');
+  if (!r.ok) return [];
+  partsCache = r.data.parts || [];
+  return partsCache;
+}
+
+function parseDimensionValues(dimStr) {
+  if (!dimStr) return null;
+  let s = dimStr.replace(/[“”„‟""]/g, '"').replace(/[×xX]/g, 'x');
+  const parts = s.split(/\s*x\s*/i);
+  if (parts.length < 2) return null;
+
+  function parseInches(str) {
+    str = str.replace(/["'\s]/g, '').trim();
+    const mixed = str.match(/^(\d+)-(\d+)\/(\d+)$/);
+    if (mixed) return parseInt(mixed[1]) + parseInt(mixed[2]) / parseInt(mixed[3]);
+    const frac = str.match(/^(\d+)\/(\d+)$/);
+    if (frac) return parseInt(frac[1]) / parseInt(frac[2]);
+    const num = parseFloat(str);
+    return isNaN(num) ? null : num;
+  }
+
+  const length = parseInches(parts[0]);
+  const width = parseInches(parts[1]);
+  const height = parts.length >= 3 ? parseInches(parts[2]) : null;
+  if (length === null || width === null) return null;
+  return { length, width, height: height || width };
+}
+
+// Float-representation guard only (e.g. 12.0000000001) — dimension matching below is exact, no
+// physical tolerance. See the Pass 2 comment for why.
+const DIM_EPS = 1e-6;
+
+function matchLineItemToPart(lineItem, partsLibrary) {
+  const desc = (lineItem.description || '').toLowerCase();
+  const cat = (lineItem.category || '').toLowerCase();
+  const dims = lineItem.dimensions || '';
+  const parsedDims = parseDimensionValues(dims);
+
+  // Pass 1: Exact part_number match
+  const partNumPatterns = desc.match(/\b([A-Z]{1,4}[\-]?\d{2,6}[\-]?\d{0,4})\b/gi) || [];
+  for (const candidate of partNumPatterns) {
+    const match = partsLibrary.find(p => p.part_number.toLowerCase() === candidate.toLowerCase());
+    if (match) return { part: match, method: 'part_number' };
+  }
+  const catPartNums = cat.match(/\b([A-Z]{1,4}[\-]?\d{2,6}[\-]?\d{0,4})\b/gi) || [];
+  for (const candidate of catPartNums) {
+    const match = partsLibrary.find(p => p.part_number.toLowerCase() === candidate.toLowerCase());
+    if (match) return { part: match, method: 'part_number' };
+  }
+
+  // Pass 2: Exact dimension match. Intentionally zero tolerance — a ± window previously let a
+  // different catalog SKU that merely fell within it outrank the customer's actual part, pulling
+  // the wrong part onto real orders. DIM_EPS below guards only float-representation noise.
+  if (parsedDims) {
+    const dimMatches = partsLibrary.filter(p =>
+      Math.abs(p.length_in - parsedDims.length) <= DIM_EPS &&
+      Math.abs(p.width_in - parsedDims.width) <= DIM_EPS &&
+      Math.abs(p.height_in - parsedDims.height) <= DIM_EPS
+    );
+    if (dimMatches.length === 1) {
+      return { part: dimMatches[0], method: 'dimensions' };
+    }
+    if (dimMatches.length > 1) {
+      const narrowed = dimMatches.find(p => {
+        const pDesc = (p.name + ' ' + p.part_number + ' ' + p.customer + ' ' + p.density_material).toLowerCase();
+        if (desc.includes('holey board') || desc.includes('insulperm') || cat.includes('holey board')) {
+          return p.category === 'Holey Board';
+        }
+        if (desc.includes('laminate') || cat.includes('laminate')) {
+          return pDesc.includes('laminate') || p.category === 'Sheets';
+        }
+        if (desc.includes('plug')) { return pDesc.includes('plug'); }
+        if (desc.includes('notch')) { return pDesc.includes('notch'); }
+        return false;
+      });
+      if (narrowed) return { part: narrowed, method: 'dimensions+keyword' };
+      return null; // tied on dimensions, no keyword signal — don't guess
+    }
+  }
+
+  // Pass 3b: Holey Board by thickness (footprint-agnostic). HB is always 48x24 and the
+  // catalog is keyed by height_in, so a trailing thickness alone identifies the SKU. Prefer
+  // the parser-supplied lineItem.thickness; fall back to deriving it from the item text
+  // (parenthetical footprints stripped) so paren-wrapped slips still match. Match on
+  // height_in only — the printed footprint is often 24"x48" (reversed vs catalog).
+  {
+    const isHB = desc.includes('holey board') || desc.includes('insulperm') || /\bHB\b/i.test(desc) ||
+                 cat.includes('holey board') || /\bHB\b/i.test(cat);
+    let thickness = (typeof lineItem.thickness === 'number') ? lineItem.thickness : null;
+    if (isHB && thickness == null) {
+      const src = (dims + ' ' + desc + ' ' + cat).replace(/\([^)]*\)/g, ' ');
+      const tm = [...src.matchAll(/(\d+(?:\.\d+)?)\s*["\u201C\u201D\u2033]/g)];
+      if (tm.length) thickness = parseFloat(tm[tm.length - 1][1]);
+    }
+    if (isHB && thickness != null && !isNaN(thickness)) {
+      const hbByThk = partsLibrary.filter(p =>
+        p.category === 'Holey Board' && Math.abs(p.height_in - thickness) <= DIM_EPS
+      );
+      if (hbByThk.length) {
+        const pref = hbByThk.find(p => {
+          const h = (p.name + ' ' + p.part_number + ' ' + p.customer + ' ' + p.density_material).toLowerCase();
+          if (desc.includes('siplast') || cat.includes('siplast')) return h.includes('siplast');
+          if (desc.includes('1.0') || cat.includes('1.0')) return h.includes('1.0');
+          return false;
+        });
+        return { part: (pref || hbByThk[0]), method: 'holey_board_thickness' };
+      }
+    }
+  }
+
+  // Pass 3: Holey Board by height
+  if ((desc.includes('holey board') || desc.includes('insulperm') || /\bHB\b/i.test(desc) ||
+       cat.includes('holey board') || /\bHB\b/i.test(cat)) && parsedDims) {
+    const hbMatch = partsLibrary.find(p =>
+      p.category === 'Holey Board' &&
+      Math.abs(p.height_in - parsedDims.height) <= DIM_EPS &&
+      Math.abs(p.length_in - parsedDims.length) <= DIM_EPS &&
+      Math.abs(p.width_in - parsedDims.width) <= DIM_EPS
+    );
+    if (hbMatch) return { part: hbMatch, method: 'holey_board_height' };
+  }
+
+  return null;
+}
+
+async function prefillForm(data) {
+  const highlight = (el) => {
+    if (!el) return;
+    el.classList.remove('slip-prefilled');
+    void el.offsetWidth;
+    el.classList.add('slip-prefilled');
+  };
+  const set = (id, v) => {
+    const el = document.getElementById(id);
+    if (!el || !v) return;
+    el.value = v;
+    highlight(el);
+  };
+
+  if (data.ship_to?.company)   set('f-customer',           data.ship_to.company);
+  if (data.ship_to?.company)   set('f-ship-to-company',    data.ship_to.company);
+  if (data.ship_to?.attention) set('f-ship-to-attention',  data.ship_to.attention);
+  if (data.ship_to?.street)    set('f-ship-to-street',     data.ship_to.street);
+  if (data.ship_to?.city)      set('f-ship-to-city',       data.ship_to.city);
+  if (data.ship_to?.state)     set('f-ship-to-state',      data.ship_to.state);
+  if (data.ship_to?.zip)       set('f-ship-to-zip',        data.ship_to.zip);
+  if (data.ship_to?.city || data.ship_to?.state) {
+    const loc = [data.ship_to.city, data.ship_to.state].filter(Boolean).join(', ');
+    set('f-location', loc);
+  }
+  if (data.ship_to?.street || data.ship_to?.city) {
+    document.getElementById('ship-to-fields').hidden = false;
+    document.getElementById('ship-to-chevron').style.transform = 'rotate(90deg)';
+  }
+  updateShipToSummary();
+  if (data.po_number)         set('f-po-number',      data.po_number);
+  if (data.invoice_number)    set('f-invoice-number', data.invoice_number);
+  if (data.contact_name)      set('f-contact-name',   data.contact_name);
+  if (data.contact_phone)     set('f-contact-phone',  data.contact_phone);
+
+  if (data.ship_date) {
+    const parts = data.ship_date.split('/');
+    if (parts.length === 3) {
+      const iso = `${parts[2]}-${parts[0].padStart(2,'0')}-${parts[1].padStart(2,'0')}`;
+      const dateEl = document.getElementById('f-ship-date');
+      if (dateEl) {
+        dateEl.value = iso;
+        document.getElementById('f-ship-day-display').textContent = getShipDayLabel(iso);
+        highlight(dateEl);
+      }
+    }
+  }
+
+  if (Array.isArray(data.line_items) && data.line_items.length) {
+    const partsLibrary = await getPartsLibrary();
+    const matchedLineItems = data.line_items.map(li => {
+      const result = matchLineItemToPart(li, partsLibrary);
+      if (result) {
+        const _pd = result.part;
+        const _num = (v) => (v == null || isNaN(v)) ? null : String(parseFloat(v));
+        const _partDims = [_num(_pd.length_in), _num(_pd.width_in), _num(_pd.height_in)].every(Boolean)
+          ? `${_num(_pd.length_in)}" x ${_num(_pd.width_in)}" x ${_num(_pd.height_in)}"`
+          : '';
+        return { ...li, part_id: result.part.id, part_number: result.part.part_number, matched_part_name: result.part.name || result.part.part_number, match_method: result.method, _partDims };
+      }
+      return { ...li, part_id: null, match_method: 'none' };
+    });
+
+    document.getElementById('li-container').innerHTML = '';
+    pendingDensityConflicts = 0;
+    parsedOffloadZonesEnabled = data.offload_zones_enabled ? 1 : 0;
+    renderOffloadZoneWarnings(data.offload_warnings);
+
+    // lbz-parse-01: group in delivery order (offload_seq ascending; lines with no zone last,
+    // in their original parse order). Display grouping only — collectLineItems() still reads
+    // rows in DOM order, and zone data isn't sent to the backend by this prompt.
+    const zoned   = matchedLineItems.filter(li => li.zone_label);
+    const unzoned = matchedLineItems.filter(li => !li.zone_label);
+    zoned.sort((a, b) => (a.offload_seq ?? 999) - (b.offload_seq ?? 999));
+    const ordered = [...zoned, ...unzoned];
+
+    let lastZoneLabel;
+    for (const li of ordered) {
+      if (li.zone_label !== lastZoneLabel) {
+        lastZoneLabel = li.zone_label;
+        if (li.zone_label) addOffloadZoneHeader(li.zone_label, li.offload_seq);
+      }
+
+      const descParts = [li.description];
+      if (li.label) descParts.push('– ' + li.label);
+      const desc = descParts.filter(Boolean).join(' ').trim();
+      const row = addLineItemRow({
+        part_id:     li.part_id,
+        part_number: li.part_number || '',
+        description: desc,
+        quantity:    li.quantity ?? 1,
+        dimensions:  li.dimensions || li._partDims || '',
+        qty_unit:    li.qty_unit || 'pcs',
+        offload_seq: li.offload_seq,
+        zone_label:  li.zone_label,
+        zone_bdft:   li.zone_bdft,
+      });
+      row.querySelectorAll('input').forEach(inp => highlight(inp));
+
+      const badge = document.createElement('div');
+      badge.style.cssText = 'font-size:11px;font-weight:600;margin:-4px 0 6px;padding-left:96px;min-width:380px;';
+      if (li.part_id) {
+        badge.style.color = '#059669';
+        badge.textContent = t('jobs.matchedPart', { part: li.part_number });
+      } else {
+        badge.style.color = '#d97706';
+        badge.textContent = t('jobs.noMatchNewPart');
+      }
+      document.getElementById('li-container').appendChild(badge);
+      row.querySelector('.jobs-li-remove').addEventListener('click', () => badge.remove());
+
+      if (li.density_conflict) addDensityConflictResolver(row, li.density_conflict);
+      if (li.facer_missing) addFacerMissingWarning(row);
+    }
+  }
+}
+
+function showSlipBadge(invoice, filename, isExisting, jobId) {
+  const badge = document.getElementById('slip-badge');
+  const invLine = invoice
+    ? esc(t('jobs.slipCreatedFrom', { inv: invoice }))
+    : esc(t('jobs.slipAttached'));
+  badge.innerHTML = `
+    <div class="jobs-slip-badge-info">
+      <div class="jobs-slip-badge-title">${invLine}</div>
+      <div class="jobs-slip-badge-file">&#128206; ${esc(filename || t('jobs.slipUnknownFile'))}</div>
+    </div>
+    <div class="jobs-slip-badge-actions">
+      <button type="button" class="jobs-slip-remove" id="slip-remove-btn">${esc(isExisting ? t('jobs.slipRemoveAttachment') : t('jobs.slipRemove'))}</button>
+    </div>
+  `;
+  badge.hidden = false;
+
+  if (isExisting && jobId) {
+    document.getElementById('slip-inline-viewer').hidden = false;
+    document.getElementById('slip-viewer-toggle').addEventListener('click', function loadSlip() {
+      const iframe = document.getElementById('slip-viewer-iframe');
+      if (iframe.src === 'about:blank' || !iframe.src.includes('/packing-slip')) {
+        iframe.src = '/api/jobs/' + encodeURIComponent(jobId) + '/packing-slip';
+      }
+    }, { once: true });
+  }
+
+  document.getElementById('slip-remove-btn').addEventListener('click', () => {
+    if (isExisting) pendingSlipRemoved = true;
+    pendingSlip = null;
+    hideSlipBadge();
+    document.getElementById('slip-inline-viewer').hidden = true;
+    document.getElementById('slip-dropzone').hidden = false;
+  });
+
+  document.getElementById('slip-dropzone').hidden = true;
+}
+
+function hideSlipBadge() {
+  const badge = document.getElementById('slip-badge');
+  badge.hidden   = true;
+  badge.innerHTML = '';
+}
+
+function updateShipToSummary() {
+  const city  = document.getElementById('f-ship-to-city').value.trim();
+  const state = document.getElementById('f-ship-to-state').value.trim();
+  const el    = document.getElementById('ship-to-summary');
+  if (el) el.textContent = (city || state) ? [city, state].filter(Boolean).join(', ') : '';
+}
+
+document.getElementById('ship-to-toggle').addEventListener('click', () => {
+  const fields  = document.getElementById('ship-to-fields');
+  const chevron = document.getElementById('ship-to-chevron');
+  const isHidden = fields.hidden;
+  fields.hidden = !isHidden;
+  chevron.style.transform = isHidden ? 'rotate(90deg)' : '';
+});
+
+document.getElementById('f-ship-to-city').addEventListener('input', updateShipToSummary);
+document.getElementById('f-ship-to-state').addEventListener('input', updateShipToSummary);
+
+function clearForm() {
+  const textIds = [
+    'f-customer', 'f-po-number', 'f-invoice-number',
+    'f-ship-date', 'f-delivery-time', 'f-location', 'f-carrier',
+    'f-contact-name', 'f-contact-phone',
+    'f-cutting', 'f-packing', 'f-notes',
+    'f-ship-to-company', 'f-ship-to-attention', 'f-ship-to-street',
+    'f-ship-to-city', 'f-ship-to-state', 'f-ship-to-zip',
+  ];
+  textIds.forEach(id => { const el = document.getElementById(id); if (el) el.value = ''; });
+  document.getElementById('ship-to-fields').hidden = true;
+  document.getElementById('ship-to-chevron').style.transform = '';
+  document.getElementById('ship-to-summary').textContent = '';
+  originalShipTo = null;
+  renderShipToVerifyBadge(null);
+
+  document.getElementById('f-ship-day-display').textContent = '';
+  document.getElementById('f-method').value       = '';
+  document.getElementById('f-scrap-pickup').value = '';
+  document.getElementById('f-load-count').value   = '1';
+  document.getElementById('f-total-bdft').value   = '0';
+  document.getElementById('li-container').innerHTML = '';
+  pendingDensityConflicts = 0;
+  parsedOffloadZonesEnabled = 0;
+  // lbz-parse-02: reset the existing-job zone toggle/button; openModal() re-shows and
+  // re-populates offload-zones-section afterward for edit mode only.
+  const _ofzCb = document.getElementById('f-offload-zones-enabled');
+  if (_ofzCb) _ofzCb.checked = false;
+  const _ofzBtn = document.getElementById('btn-edit-zones');
+  if (_ofzBtn) _ofzBtn.hidden = true;
+
+  document.getElementById('slip-inline-viewer').hidden = true;
+  document.getElementById('slip-viewer-content').hidden = true;
+  document.getElementById('slip-viewer-chevron').style.transform = '';
+  document.getElementById('slip-viewer-iframe').src = 'about:blank';
+  document.getElementById('slip-dropzone').hidden = false;
+
+  document.getElementById('holey-chunks-summary').hidden = true;
+  document.getElementById('cutlist-inline-viewer').hidden = true;
+  document.getElementById('cutlist-viewer-content').hidden = true;
+  // cutlist-01: chunk-breakdown opt-in resets to unchecked + hidden with the rest of the viewer.
+  document.getElementById('cutlist-include-chunks').checked = false;
+  document.getElementById('cutlist-include-chunks-wrap').style.display = 'none';
+  document.getElementById('cutlist-viewer-chevron').style.transform = '';
+  document.getElementById('cutlist-viewer-iframe').src = 'about:blank';
+  if (_cutListBlobUrl) { try { URL.revokeObjectURL(_cutListBlobUrl); } catch {} _cutListBlobUrl = null; }
+
+  document.getElementById('hb-onhand-section').hidden = true;
+  document.getElementById('hb-onhand-content').hidden = true;
+  document.getElementById('hb-onhand-chevron').style.transform = '';
+  document.getElementById('hb-onhand-rows').innerHTML = '';
+  document.getElementById('hb-onhand-chunks').value = '';
+  document.getElementById('hb-onhand-status').textContent = '';
+
+  clearTrailerGroup();
+  hideSlipBadge();
+  setModalStatus('');
+
+  PROCESSES.forEach(def => {
+    const el    = document.getElementById(def.id);
+    const label = document.getElementById(def.id + '-label');
+    if (el)    el.checked = false;
+    if (label) label.style.textDecoration = '';
+  });
+}
+
+function populateForm(job) {
+  const set = (id, v) => { const el = document.getElementById(id); if (el) el.value = v ?? ''; };
+
+  set('f-customer',       job.customer);
+  set('f-po-number',      job.po_number);
+  set('f-invoice-number', job.invoice_number);
+  set('f-ship-date',      job.ship_date);
+  set('f-delivery-time',  job.delivery_time);
+  set('f-location',       job.location);
+  set('f-method',         job.method);
+  set('f-carrier',        job.carrier);
+  set('f-load-count',     job.load_count ?? 1);
+  set('f-total-bdft',     job.total_bdft  ?? 0);
+  set('f-scrap-pickup',   job.scrap_pickup);
+  set('f-status',         job.status || 'not_started');
+  set('f-priority-level', String(job.priority_level ?? 0));
+  const rushEl = document.getElementById('f-rush');
+  if (rushEl) rushEl.checked = (job.priority === 'rush');
+  set('f-contact-name',   job.contact_name);
+  set('f-contact-phone',  job.contact_phone);
+  set('f-cutting',        job.cutting_instructions);
+  set('f-packing',        job.packing_instructions);
+  set('f-notes',          job.notes);
+
+  set('f-ship-to-company',   job.ship_to_company);
+  set('f-ship-to-attention', job.ship_to_attention);
+  set('f-ship-to-street',    job.ship_to_street);
+  set('f-ship-to-city',      job.ship_to_city);
+  set('f-ship-to-state',     job.ship_to_state);
+  set('f-ship-to-zip',       job.ship_to_zip);
+  updateShipToSummary();
+  if (job.ship_to_street || job.ship_to_city) {
+    document.getElementById('ship-to-fields').hidden = false;
+    document.getElementById('ship-to-chevron').style.transform = 'rotate(90deg)';
+  }
+
+  originalShipTo = {
+    company:   (job.ship_to_company   || '').trim(),
+    attention: (job.ship_to_attention || '').trim(),
+    street:    (job.ship_to_street    || '').trim(),
+    street2:   (job.ship_to_street2   || '').trim(),
+    city:      (job.ship_to_city      || '').trim(),
+    state:     (job.ship_to_state     || '').trim(),
+    zip:       (job.ship_to_zip       || '').trim(),
+  };
+  renderShipToVerifyBadge(job.ship_to_verified);
+
+  document.getElementById('f-ship-day-display').textContent = getShipDayLabel(job.ship_date);
+
+  document.getElementById('li-container').innerHTML = '';
+  if (Array.isArray(job.line_items)) {
+    job.line_items.forEach(li => addLineItemRow({ ...li, density: li.density ?? '' }));
+  }
+  // lbz-parse-01: preserve the existing job's zone flag across unrelated edits — saveJob() now
+  // always sends offload_zones_enabled, so without this an edit-and-save on a zoned job would
+  // silently clear it back to 0.
+  parsedOffloadZonesEnabled = job.offload_zones_enabled ? 1 : 0;
+
+  renderTrailerGroupSection(job);
+
+  if (job.packing_slip_filename) {
+    showSlipBadge(job.packing_slip_invoice || '', job.packing_slip_filename, true, job.id);
+  }
+
+  PROCESSES.forEach(def => {
+    const el    = document.getElementById(def.id);
+    const label = document.getElementById(def.id + '-label');
+    if (!el) return;
+    const proc = (job.processes || []).find(p => p.name === def.name);
+    el.checked = !!proc;
+    if (label) label.style.textDecoration = (proc && proc.completed) ? 'line-through' : '';
+  });
+}
+
+function setModalStatus(msg, isError) {
+  const el = document.getElementById('modal-status');
+  el.textContent = msg;
+  el.className   = 'jobs-modal-status' + (isError ? ' error' : '');
+}
+
+/* ═══════════════════════════════════════════
+   Line items
+═══════════════════════════════════════════ */
+
+// Board-foot → piece conversion for the job-entry line items.
+// BDFT per piece = (L × W × H) / 144 (inches). Needs all three dims; returns null otherwise.
+function liBdftPerPiece(dimStr) {
+  if (!dimStr) return null;
+  const parts = String(dimStr).replace(/[“”„‟""]/g, '"').split(/\s*[x×X]\s*/i);
+  if (parts.length < 3) return null;
+  const num = (s) => {
+    s = String(s).replace(/["'\s]/g, '').trim();
+    let m = s.match(/^(\d+)-(\d+)\/(\d+)$/); if (m) return +m[1] + (+m[2] / +m[3]);
+    m = s.match(/^(\d+)\/(\d+)$/);           if (m) return +m[1] / +m[2];
+    const n = parseFloat(s); return isNaN(n) ? null : n;
+  };
+  const L = num(parts[0]), W = num(parts[1]), H = num(parts[2]);
+  if ([L, W, H].some(v => v == null || v <= 0)) return null;
+  return (L * W * H) / 144;
+}
+
+// Toggle: on → convert each convertible row's Qty (interpreted as total BDFT) to pieces,
+// stashing the original on the row; off → restore originals. Rows without 3 dims or a Qty
+// are left untouched.
+function toggleBdftConvert(on) {
+  document.querySelectorAll('#li-container .jobs-li-row').forEach(row => {
+    const qtyEl = row.querySelector('.li-qty');
+    if (!qtyEl) return;
+    if (on) {
+      const bpp  = liBdftPerPiece(row.querySelector('.li-dims') ? row.querySelector('.li-dims').value : '');
+      const bdft = parseFloat(qtyEl.value);
+      if (bpp && bdft > 0) {
+        row.dataset.bdftOrig = qtyEl.value;
+        qtyEl.value = Math.round(bdft / bpp);
+      }
+    } else if (row.dataset.bdftOrig != null) {
+      qtyEl.value = row.dataset.bdftOrig;
+      delete row.dataset.bdftOrig;
+    }
+  });
+}
+
+function addLineItemRow(data) {
+  const isBdft = data?.qty_unit === 'bdft';
+  const row = document.createElement('div');
+  row.className = 'jobs-li-row';
+  row.style.gridTemplateColumns = '90px 1fr 58px 88px 70px 30px';
+  row.dataset.partId = data?.part_id ?? '';
+  // cutting-ids-01: carry the saved job_line_items.id so a save keeps ids (and cutting progress)
+  // stable. Manually-added and parsed rows have none and fall through to server-side matching.
+  row.dataset.liId = data?.id ?? '';
+  // lbz-parse-01: carry offload-zone fields through on the row so collectLineItems() can put
+  // them back on the save payload — round-trips both a fresh parse and an existing zoned job
+  // loaded via populateForm() (job_line_items already has these columns from lbz-db-01).
+  if (data?.offload_seq != null) row.dataset.offloadSeq = String(data.offload_seq);
+  if (data?.zone_label)          row.dataset.zoneLabel  = data.zone_label;
+  if (data?.zone_bdft != null)   row.dataset.zoneBdft   = String(data.zone_bdft);
+  row.innerHTML = `
+    <input type="text"   class="li-part" placeholder="Part #"      value="${esc(data?.part_number  ?? '')}">
+    <input type="text"   class="li-desc" placeholder="Description" value="${esc(data?.description  ?? '')}">
+    <span style="display:flex;align-items:center;gap:4px;">
+      <input type="number" class="li-qty"  placeholder="Qty" value="${data?.quantity ?? ''}" min="0" step="any" style="flex:1;">
+      ${isBdft ? '<span style="font-size:10px;font-weight:700;background:var(--warn-bg);color:var(--warn-text);border:1px solid var(--warn-border);border-radius:3px;padding:1px 4px;white-space:nowrap;">BDFT</span>' : ''}
+    </span>
+    <input type="text"   class="li-dims" placeholder="Dims"        value="${esc(data?.dimensions   ?? '')}">
+    <input type="text"   class="li-density" placeholder="Density"  value="${esc(data?.density ?? '1.0 RC')}">
+    <button type="button" class="jobs-li-remove" title="Remove">&times;</button>
+  `;
+  row.querySelector('.jobs-li-remove').addEventListener('click', () => row.remove());
+  document.getElementById('li-container').appendChild(row);
+  return row;
+}
+
+// P381: live Holey Board chunk preview. Resolves each line-item part_number against the parts
+// library (category 'Holey Board' → thickness = height_in), posts {thickness,qty} to the
+// compute-only preview endpoint, renders chunks-required + a short summary. Best-effort; the
+// value saved on the order (P379) is authoritative.
+let _holeyPreviewSeq = 0;
+async function updateHoleyChunkPreview() {
+  const box = document.getElementById('holey-chunks-summary');
+  const countEl = document.getElementById('holey-chunks-count');
+  const metaEl  = document.getElementById('holey-chunks-meta');
+  if (!box) return;
+
+  let catalog = partsCache;
+  if (!catalog) { try { catalog = await getPartsLibrary(); } catch { catalog = []; } }
+  const byNum = new Map((catalog || []).map(p => [String(p.part_number || '').trim(), p]));
+
+  const items = [];
+  document.querySelectorAll('#li-container .jobs-li-row').forEach(row => {
+    const partEl = row.querySelector('.li-part');
+    const qtyEl  = row.querySelector('.li-qty');
+    if (!partEl || !qtyEl) return;
+    const p = byNum.get(String(partEl.value || '').trim());
+    const qty = parseInt(qtyEl.value, 10);
+    if (p && p.category === 'Holey Board' && Number(p.height_in) > 0 && qty >= 1) {
+      items.push({ thickness: Number(p.height_in), qty });
+    }
+  });
+
+  if (!items.length) { box.hidden = true; return; }
+
+  const seq = ++_holeyPreviewSeq;
+  try {
+    const r = await api.post('/api/holey-chunks/preview', { items });
+    if (seq !== _holeyPreviewSeq) return;   // drop stale responses
+    if (!r.ok) throw new Error(r.error || 'preview failed');
+    const d = r.data;
+    box.hidden = false;
+    countEl.textContent = d.chunks_required ?? '—';
+    metaEl.textContent = t('jobs.boardsAvgFill', { n: d.total_boards, pct: d.avg_util });
+  } catch {
+    if (seq !== _holeyPreviewSeq) return;
+    box.hidden = false; countEl.textContent = '—'; metaEl.textContent = t('jobs.previewUnavailable');
+  }
+}
+
+// hb-onhand-02: floor stock editor (changes only the CHUNK BREAKDOWN page — cut list qty is
+// untouched). Reads the saved `hb_chunk_breakdown.lines`/`.net` and `hb_on_hand`, both written
+// server-side by computeAndPersistHoleyChunks (hb-onhand-01). Uses the saved order, so line-item
+// edits must be saved first — there is no live re-nest against unsaved form state here.
+function renderHbOnHandSection(job) {
+  const section  = document.getElementById('hb-onhand-section');
+  const rowsEl   = document.getElementById('hb-onhand-rows');
+  const chunksEl = document.getElementById('hb-onhand-chunks');
+  const statusEl = document.getElementById('hb-onhand-status');
+
+  let parsed = null;
+  if (job && job.hb_chunk_breakdown) {
+    try { parsed = JSON.parse(job.hb_chunk_breakdown); } catch {}
+  }
+  const lines = (parsed && Array.isArray(parsed.lines)) ? parsed.lines : [];
+
+  if (!job || !lines.length) {
+    section.hidden = true;
+    return;
+  }
+  section.hidden = false;
+
+  let onHand = null;
+  if (job.hb_on_hand) {
+    try { onHand = JSON.parse(job.hb_on_hand); } catch {}
+  }
+  const pcsStored = (onHand && onHand.pcs && typeof onHand.pcs === 'object') ? onHand.pcs : {};
+
+  rowsEl.innerHTML = lines.map(line => {
+    const orderQty = Number(line.qty) || 0;
+    const stored = pcsStored[line.part_id];
+    const val = (stored !== undefined && stored !== null) ? esc(String(stored)) : '';
+    return `<div class="hb-onhand-row" data-part-id="${esc(line.part_id)}" style="display:flex;align-items:center;gap:8px;margin-bottom:6px;">
+      <span style="flex:1;font-size:13px;color:var(--text);">${esc(line.part_number || '')} (${esc(String(line.thickness))}")</span>
+      <span style="font-size:12px;color:var(--muted);white-space:nowrap;">${esc(t('jobs.hbOnHandOrderQty', { qty: orderQty }))}</span>
+      <input type="number" class="hb-onhand-pcs-input" min="0" max="${orderQty}" step="1" inputmode="numeric" value="${val}" style="width:80px;min-height:44px;">
+    </div>`;
+  }).join('');
+
+  chunksEl.value = (onHand && onHand.chunks !== undefined && onHand.chunks !== null) ? onHand.chunks : '';
+
+  if (parsed && parsed.net) {
+    statusEl.textContent = t('jobs.hbOnHandStatus', {
+      order: parsed.net.order_chunks_required,
+      net: parsed.net.chunks_required,
+      onHand: parsed.net.chunks_on_hand,
+      toCut: parsed.net.chunks_to_cut,
+    });
+  } else {
+    statusEl.textContent = t('jobs.hbOnHandNoFloorStock');
+  }
+}
+
+function collectHbOnHandPayload() {
+  const pcs = {};
+  document.querySelectorAll('#hb-onhand-rows .hb-onhand-row').forEach(row => {
+    const partId = row.dataset.partId;
+    const input = row.querySelector('.hb-onhand-pcs-input');
+    const n = parseInt(input.value, 10);
+    if (partId && Number.isFinite(n) && n > 0) pcs[partId] = n;
+  });
+  const chunksRaw = parseInt(document.getElementById('hb-onhand-chunks').value, 10);
+  const chunks = Number.isFinite(chunksRaw) && chunksRaw > 0 ? chunksRaw : 0;
+  return { pcs, chunks };
+}
+
+async function saveHbOnHand() {
+  if (!editingJobId) return;
+  const btn = document.getElementById('btn-hb-onhand-save');
+  btn.disabled = true;
+  try {
+    const payload = collectHbOnHandPayload();
+    const r = await api.put(`/api/jobs/${encodeURIComponent(editingJobId)}/hb-on-hand`, payload);
+    if (!r.ok) {
+      showToast(r.error || t('jobs.saveFailed'));
+      return;
+    }
+    const job = allJobs.find(j => j.id === editingJobId);
+    if (job && r.data?.job) {
+      job.hb_on_hand = r.data.job.hb_on_hand;
+      job.hb_chunks_required = r.data.job.hb_chunks_required;
+      job.hb_chunk_breakdown = r.data.job.hb_chunk_breakdown;
+    }
+    renderHbOnHandSection(job);
+    // Invalidate the cut-list viewer so the PDF rebuilds with the new breakdown.
+    document.getElementById('cutlist-viewer-iframe').src = 'about:blank';
+    if (_cutListBlobUrl) { try { URL.revokeObjectURL(_cutListBlobUrl); } catch {} _cutListBlobUrl = null; }
+    if (!document.getElementById('cutlist-viewer-content').hidden) {
+      loadCutListIntoViewer();
+    }
+    document.getElementById('cutlist-include-chunks-wrap').style.display = (job && job.hb_chunk_breakdown) ? 'flex' : 'none';
+    showToast(t('jobs.hbOnHandSaved'));
+  } catch {
+    showToast(t('jobs.saveFailed'));
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+async function clearHbOnHand() {
+  if (!editingJobId) return;
+  if (!confirm(t('jobs.hbOnHandClearConfirm'))) return;
+  const btn = document.getElementById('btn-hb-onhand-clear');
+  btn.disabled = true;
+  try {
+    const r = await api.put(`/api/jobs/${encodeURIComponent(editingJobId)}/hb-on-hand`, { pcs: {}, chunks: 0 });
+    if (!r.ok) {
+      showToast(r.error || t('jobs.saveFailed'));
+      return;
+    }
+    const job = allJobs.find(j => j.id === editingJobId);
+    if (job && r.data?.job) {
+      job.hb_on_hand = r.data.job.hb_on_hand;
+      job.hb_chunks_required = r.data.job.hb_chunks_required;
+      job.hb_chunk_breakdown = r.data.job.hb_chunk_breakdown;
+    }
+    renderHbOnHandSection(job);
+    document.getElementById('cutlist-viewer-iframe').src = 'about:blank';
+    if (_cutListBlobUrl) { try { URL.revokeObjectURL(_cutListBlobUrl); } catch {} _cutListBlobUrl = null; }
+    if (!document.getElementById('cutlist-viewer-content').hidden) {
+      loadCutListIntoViewer();
+    }
+    document.getElementById('cutlist-include-chunks-wrap').style.display = (job && job.hb_chunk_breakdown) ? 'flex' : 'none';
+    showToast(t('jobs.hbOnHandCleared'));
+  } catch {
+    showToast(t('jobs.saveFailed'));
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+function collectLineItems() {
+  return Array.from(document.querySelectorAll('#li-container .jobs-li-row'))
+    .map((row, i) => {
+      const li = {
+        id:          row.dataset.liId || undefined,
+        part_id:     row.dataset.partId || null,
+        part_number: row.querySelector('.li-part').value.trim(),
+        description: row.querySelector('.li-desc').value.trim(),
+        quantity:    Number(row.querySelector('.li-qty').value) || 0, // chg-02: same as v2 (parseInt dropped 12.5 → 12)
+        dimensions:  row.querySelector('.li-dims').value.trim(),
+        density:     row.querySelector('.li-density').value.trim(),
+        sort_order:  i,
+      };
+      // lbz-parse-01: pass offload-zone fields through unchanged when the row carries them
+      // (from a parsed slip or a loaded zoned job); manually-added rows carry none of these.
+      if (row.dataset.offloadSeq !== undefined) li.offload_seq = parseInt(row.dataset.offloadSeq, 10);
+      if (row.dataset.zoneLabel)                li.zone_label  = row.dataset.zoneLabel;
+      if (row.dataset.zoneBdft !== undefined)   li.zone_bdft   = parseInt(row.dataset.zoneBdft, 10);
+      return li;
+    })
+    .filter(li => li.description || li.part_number);
+}
+
+/* ═══════════════════════════════════════════
+   Offload zones — parse-review display (lbz-parse-01)
+   Groups parsed line items under zone headers in delivery order and surfaces the parser's
+   checksum / missing-ordinal / density-conflict warnings. Display only — the toggle + manual
+   zone editor + PUT /api/jobs/:id/zones persistence is lbz-parse-02.
+═══════════════════════════════════════════ */
+
+function renderOffloadZoneWarnings(warnings) {
+  if (!Array.isArray(warnings) || !warnings.length) return;
+  const box = document.createElement('div');
+  box.style.cssText = 'font-size:12px;font-weight:600;margin:0 0 10px;padding:8px 10px;background:var(--warn-bg);color:var(--warn-text);border:1px solid var(--warn-border);border-radius:6px;';
+  box.innerHTML = warnings.map(w => {
+    if (w.type === 'checksum_mismatch') {
+      return esc(t('jobs.offloadChecksumWarning', { label: w.zone_label || '', expected: w.expected_bdft, computed: w.computed_bdft }));
+    }
+    if (w.type === 'missing_ordinal') {
+      return esc(t('jobs.offloadMissingOrdinalWarning', { label: w.zone_label || '' }));
+    }
+    return '';
+  }).filter(Boolean).map(line => `<div>${line}</div>`).join('');
+  document.getElementById('li-container').appendChild(box);
+}
+
+function addOffloadZoneHeader(label, seq) {
+  const header = document.createElement('div');
+  header.style.cssText = 'font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.4px;color:var(--muted);margin:14px 0 6px;padding-bottom:4px;border-bottom:1px solid var(--line);';
+  header.textContent = t('jobs.offloadZoneGroup', { n: seq ?? '—', label });
+  document.getElementById('li-container').appendChild(header);
+}
+
+/* ═══════════════════════════════════════════
+   Offload zones — existing-job toggle + manual editor (lbz-parse-02)
+   Job-detail side companion to the parse-review display above. Operates on an already-saved
+   job's job_line_items (from allJobs, already carrying offload_seq/zone_label/zone_bdft per
+   lbz-db-01) and persists via PUT /api/jobs/:id/zones — independent of the main Save Job button,
+   same pattern as the Assigned-to / Shift sections' own endpoints.
+═══════════════════════════════════════════ */
+
+// "Zoned · N" job-card badge — N is the count of distinct zone labels in use, not line-item count.
+function buildOffloadZonesBadgeHtml(job) {
+  if (!job || !job.offload_zones_enabled) return '';
+  const items = Array.isArray(job.line_items) ? job.line_items : [];
+  const n = new Set(items.map(li => (li.zone_label || '').trim()).filter(Boolean)).size;
+  if (!n) return '';
+  return `<div class="jobs-card-zoned" title="${esc(t('jobs.offloadZonesLabel'))}">${esc(t('jobs.zonedBadge', { n }))}</div>`;
+}
+
+// collectLineItems() (used by the main Save Job button) reads offload_seq/zone_label/zone_bdft
+// off each li-container row's dataset, not off the `job` object — see addLineItemRow(). The zones
+// endpoint updates `job.line_items` directly without touching those DOM rows, so without this a
+// "Save Job" click right after a zone toggle/edit would resend line_items missing the zone fields
+// and the main PUT handler would overwrite job_line_items, silently erasing what was just saved.
+// Rows and lineItems correspond positionally: populateForm() built the rows from this same
+// job.line_items in this same (sort_order) sequence, and the /zones endpoint never reorders lines.
+function syncLineItemZoneDatasets(lineItems) {
+  if (!Array.isArray(lineItems)) return;
+  const rows = document.querySelectorAll('#li-container .jobs-li-row');
+  rows.forEach((row, i) => {
+    const li = lineItems[i];
+    if (!li) return;
+    if (li.offload_seq != null) row.dataset.offloadSeq = String(li.offload_seq); else delete row.dataset.offloadSeq;
+    if (li.zone_label)          row.dataset.zoneLabel  = li.zone_label;          else delete row.dataset.zoneLabel;
+    if (li.zone_bdft != null)   row.dataset.zoneBdft   = String(li.zone_bdft);   else delete row.dataset.zoneBdft;
+  });
+}
+
+// Syncs the modal's switch + "Edit Zones" button to a job object's current state. Called from
+// openModal() (edit mode only) and after every toggle/save/revert so the UI always reflects the
+// last-known-good persisted value, never an optimistic guess.
+function refreshOffloadZonesUI(job) {
+  const cb = document.getElementById('f-offload-zones-enabled');
+  const editBtn = document.getElementById('btn-edit-zones');
+  const enabled = !!(job && job.offload_zones_enabled);
+  if (cb) cb.checked = enabled;
+  if (editBtn) editBtn.hidden = !enabled;
+  // The dedicated /zones endpoint persists immediately, independent of the main Save Job button —
+  // but saveJob() always sends offload_zones_enabled from this module var (lbz-parse-01). Keep it
+  // in sync here so a later "Save Job" click (e.g. after just toggling zones) doesn't stomp the
+  // just-persisted value back to whatever it was when the modal was opened.
+  parsedOffloadZonesEnabled = enabled ? 1 : 0;
+}
+
+// Validates a list of { zone_label, offload_seq } — every line needs a non-empty label, every
+// label needs a numeric order, and those per-label orders must be contiguous starting at 1.
+// offload_seq may arrive as a DB integer, a string from an <input>, or null/undefined/'' —
+// Number(null) is 0 (finite!), so null/''/undefined must be caught before the isFinite check
+// (same pitfall as the worker's nullableInt() — see _worker.js/routes/jobs.js).
+// Returns null when valid, or a translated error string.
+function validateZoneRows(rows) {
+  if (!Array.isArray(rows) || !rows.length) return t('jobs.zoneErrorNoLines');
+  const orderByLabel = new Map();
+  const labelsInOrder = [];
+  for (const r of rows) {
+    const label = (r.zone_label || '').toString().trim();
+    if (!label) return t('jobs.zoneErrorMissingZone');
+    const raw = r.offload_seq;
+    if (raw === null || raw === undefined || raw === '') return t('jobs.zoneErrorMissingOrder');
+    const order = Number(raw);
+    if (!Number.isFinite(order)) return t('jobs.zoneErrorMissingOrder');
+    if (!orderByLabel.has(label)) {
+      orderByLabel.set(label, order);
+      labelsInOrder.push(label);
+    } else if (orderByLabel.get(label) !== order) {
+      return t('jobs.zoneErrorInconsistentOrder');
+    }
+  }
+  const orders = labelsInOrder.map(l => orderByLabel.get(l)).sort((a, b) => a - b);
+  for (let i = 0; i < orders.length; i++) {
+    if (orders[i] !== i + 1) return t('jobs.zoneErrorNotContiguous');
+  }
+  return null;
+}
+
+// Switch onchange handler. Turning OFF always just persists enabled:0 with items:[] (job_line_items
+// zone columns are left untouched — "keeps zone data, just not applied"). Turning ON persists
+// directly ONLY when the job's current line items already pass validateZoneRows(); otherwise (no
+// zone data, or incomplete/inconsistent data) it opens the manual editor instead, and reverts the
+// switch if that editor is cancelled without saving.
+async function onOffloadZonesToggle(checked) {
+  if (!editingJobId) return;
+  const job = allJobs.find(j => j.id === editingJobId);
+  if (!job) return;
+
+  if (checked) {
+    const items = Array.isArray(job.line_items) ? job.line_items : [];
+    const rowsForValidation = items.map(li => ({ zone_label: li.zone_label, offload_seq: li.offload_seq }));
+    if (validateZoneRows(rowsForValidation)) {
+      openZoneEditorModal(editingJobId, { onCancelRevert: () => refreshOffloadZonesUI(job) });
+      return;
+    }
+  }
+
+  try {
+    const r = await api.put(`/api/jobs/${encodeURIComponent(editingJobId)}/zones`, { enabled: checked, items: [] });
+    if (!r.ok) {
+      showToast(r.error || t('jobs.saveFailed'));
+      refreshOffloadZonesUI(job);
+      return;
+    }
+    if (r.data?.job) {
+      job.offload_zones_enabled = r.data.job.offload_zones_enabled;
+      job.line_items = r.data.job.line_items;
+      syncLineItemZoneDatasets(job.line_items);
+    }
+    refreshOffloadZonesUI(job);
+    renderBoard(allJobs);
+  } catch (e) {
+    showToast(t('jobs.saveFailed'));
+    refreshOffloadZonesUI(job);
+  }
+}
+
+// Opens the manual zone editor for jobId. opts.onCancelRevert (optional) runs if the modal is
+// dismissed (backdrop click, × button, or Cancel) without a successful save — used by
+// onOffloadZonesToggle() to un-check the switch when the auto-opened editor is abandoned. When
+// reopened via the "Edit Zones" button (already enabled), no revert callback is passed since the
+// switch's on-state doesn't depend on this particular edit session.
+function openZoneEditorModal(jobId, opts) {
+  const job = allJobs.find(j => j.id === jobId);
+  if (!job) return;
+  const items = Array.isArray(job.line_items) ? job.line_items : [];
+  if (!items.length) {
+    showToast(t('jobs.zoneErrorNoLines'));
+    if (opts && opts.onCancelRevert) opts.onCancelRevert();
+    return;
+  }
+
+  zoneEditorJobId    = jobId;
+  zoneEditorRevertFn = (opts && opts.onCancelRevert) || null;
+  zoneEditorSavedOk  = false;
+
+  const labels = Array.from(new Set(items.map(li => (li.zone_label || '').trim()).filter(Boolean)));
+  document.getElementById('zone-editor-labels').innerHTML =
+    labels.map(l => `<option value="${esc(l)}">`).join('');
+
+  const rows = document.getElementById('zone-editor-rows');
+  rows.innerHTML = items.map(li => {
+    const desc  = li.description || li.part_number || t('jobs.untitledJob');
+    const qty   = li.quantity ?? '';
+    const label = li.zone_label || '';
+    const order = (li.offload_seq ?? '');
+    return `<div class="zone-editor-row" data-li-id="${esc(li.id || '')}" style="display:flex;align-items:center;gap:8px;padding:8px 0;border-bottom:1px solid var(--line);">
+      <div style="flex:2;min-width:0;">
+        <div style="font-size:13px;font-weight:600;color:var(--text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${esc(desc)}</div>
+        <div style="font-size:11px;color:var(--muted);">${esc(t('jobs.colQty'))}: ${esc(String(qty))}</div>
+      </div>
+      <input type="text" class="zone-label-input" list="zone-editor-labels" value="${esc(label)}" placeholder="${esc(t('jobs.zoneLabelPlaceholder'))}" style="flex:1;min-width:0;min-height:44px;padding:8px;border:1px solid var(--input-border);border-radius:8px;font-size:14px;background:var(--card-bg);color:var(--text);" oninput="onZoneLabelInput(this)">
+      <input type="number" class="zone-order-input" min="1" step="1" value="${esc(String(order))}" placeholder="${esc(t('jobs.zoneOrderPlaceholder'))}" style="width:70px;min-height:44px;padding:8px;border:1px solid var(--input-border);border-radius:8px;font-size:14px;text-align:center;background:var(--card-bg);color:var(--text);" oninput="onZoneOrderInput(this)">
+    </div>`;
+  }).join('');
+
+  document.getElementById('zone-editor-error').hidden = true;
+  document.getElementById('zone-editor-modal').hidden = false;
+}
+
+// Single close path for backdrop click, ×, and Cancel — all revert unless saveZoneEditor() just
+// set zoneEditorSavedOk.
+function closeZoneEditorModal() {
+  document.getElementById('zone-editor-modal').hidden = true;
+  if (!zoneEditorSavedOk && zoneEditorRevertFn) zoneEditorRevertFn();
+  zoneEditorJobId    = null;
+  zoneEditorRevertFn = null;
+  zoneEditorSavedOk  = false;
+}
+
+// Editing a row's zone label: if another row already uses that label with an order set, adopt
+// that order (keeps the group's order consistent without making the user re-type it). A brand-new
+// label is left with no order — the user fills that in, and onZoneOrderInput() below then
+// propagates it to every other row sharing the label.
+function onZoneLabelInput(input) {
+  const row = input.closest('.zone-editor-row');
+  if (!row) return;
+  const label = input.value.trim();
+  const orderInput = row.querySelector('.zone-order-input');
+  if (!label || !orderInput) return;
+  const rows = document.querySelectorAll('#zone-editor-rows .zone-editor-row');
+  for (const r of rows) {
+    if (r === row) continue;
+    const li = r.querySelector('.zone-label-input');
+    const oi = r.querySelector('.zone-order-input');
+    if (li && oi && li.value.trim() === label && oi.value !== '') {
+      orderInput.value = oi.value;
+      return;
+    }
+  }
+}
+
+// Editing a row's delivery order propagates to every other row currently sharing that row's zone
+// label — delivery order is a property of the zone, not the individual line.
+function onZoneOrderInput(input) {
+  const row = input.closest('.zone-editor-row');
+  if (!row) return;
+  const labelInput = row.querySelector('.zone-label-input');
+  const label = labelInput ? labelInput.value.trim() : '';
+  if (!label) return;
+  const val = input.value;
+  document.querySelectorAll('#zone-editor-rows .zone-editor-row').forEach(r => {
+    if (r === row) return;
+    const li = r.querySelector('.zone-label-input');
+    if (li && li.value.trim() === label) {
+      const oi = r.querySelector('.zone-order-input');
+      if (oi) oi.value = val;
+    }
+  });
+}
+
+function collectZoneEditorRows() {
+  return Array.prototype.map.call(document.querySelectorAll('#zone-editor-rows .zone-editor-row'), row => ({
+    id:          row.dataset.liId,
+    zone_label:  row.querySelector('.zone-label-input').value.trim(),
+    offload_seq: row.querySelector('.zone-order-input').value,
+  }));
+}
+
+async function saveZoneEditor() {
+  const err = document.getElementById('zone-editor-error');
+  const btn = document.getElementById('zone-editor-save');
+  err.hidden = true;
+
+  const rows = collectZoneEditorRows();
+  const validationError = validateZoneRows(rows);
+  if (validationError) {
+    err.textContent = validationError;
+    err.hidden = false;
+    return;
+  }
+
+  btn.disabled = true;
+  try {
+    const r = await api.put(`/api/jobs/${encodeURIComponent(zoneEditorJobId)}/zones`, {
+      enabled: true,
+      items: rows.map(row => ({ id: row.id, zone_label: row.zone_label, offload_seq: Number(row.offload_seq) })),
+    });
+    if (!r.ok) {
+      err.textContent = r.error || t('jobs.saveFailed');
+      err.hidden = false;
+      btn.disabled = false;
+      return;
+    }
+    const job = allJobs.find(j => j.id === zoneEditorJobId);
+    if (job && r.data?.job) {
+      job.offload_zones_enabled = r.data.job.offload_zones_enabled;
+      job.line_items = r.data.job.line_items;
+      syncLineItemZoneDatasets(job.line_items);
+    }
+    zoneEditorSavedOk = true;
+    if (job) refreshOffloadZonesUI(job);
+    renderBoard(allJobs);
+    closeZoneEditorModal();
+  } catch (e) {
+    err.textContent = t('jobs.saveFailed');
+    err.hidden = false;
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+// Renders the category-density-vs-description-density choice for a parsed line and blocks
+// saveJob() (via the pendingDensityConflicts counter) until the user picks one.
+// slip-parse-01: non-blocking amber note when a laminate line has no facer spec on the slip.
+// Cleared on row removal or once the user starts typing in the description.
+function addFacerMissingWarning(row) {
+  const box = document.createElement('div');
+  box.style.cssText = 'font-size:11px;font-weight:600;margin:-4px 0 10px;padding:6px 10px;padding-left:96px;border-radius:6px;background:var(--warn-bg);color:var(--warn-text);border:1px solid var(--warn-border);';
+  box.textContent = t('jobs.facerMissingWarning');
+  row.insertAdjacentElement('afterend', box);
+  row.querySelector('.jobs-li-remove').addEventListener('click', () => box.remove());
+  const desc = row.querySelector('.li-desc');
+  if (desc) desc.addEventListener('input', () => box.remove(), { once: true });
+}
+
+function addDensityConflictResolver(row, conflict) {
+  pendingDensityConflicts++;
+
+  const box = document.createElement('div');
+  box.style.cssText = 'font-size:11px;font-weight:600;margin:-4px 0 10px;padding:6px 10px;padding-left:96px;background:var(--danger-bg);color:var(--danger-text);border-radius:6px;display:flex;align-items:center;gap:10px;flex-wrap:wrap;';
+
+  const label = document.createElement('span');
+  label.textContent = t('jobs.densityConflictWarning', {
+    cat: conflict.category_density.toFixed(1), desc: conflict.description_density.toFixed(1),
+  });
+  box.appendChild(label);
+
+  const densityInput = row.querySelector('.li-density');
+  let resolved = false;
+  const resolve = (value) => {
+    if (resolved) return;
+    resolved = true;
+    densityInput.value = `${value.toFixed(1)} RC`;
+    box.remove();
+    pendingDensityConflicts = Math.max(0, pendingDensityConflicts - 1);
+  };
+
+  [conflict.category_density, conflict.description_density].forEach(value => {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'btn';
+    btn.style.cssText = 'min-height:44px;padding:4px 12px;';
+    btn.textContent = t('jobs.densityConflictChoose', { density: value.toFixed(1) });
+    btn.addEventListener('click', () => resolve(value));
+    box.appendChild(btn);
+  });
+
+  row.insertAdjacentElement('afterend', box);
+  row.querySelector('.jobs-li-remove').addEventListener('click', () => {
+    box.remove();
+    if (!resolved) pendingDensityConflicts = Math.max(0, pendingDensityConflicts - 1);
+  });
+}
+
+/* ═══════════════════════════════════════════
+   Cut List PDF (P329)
+═══════════════════════════════════════════ */
+
+// Renders a raw "LxWxH" (or "LxW") line-item dims string as "L × W × H in",
+// blanking whichever slot is missing rather than guessing — mirrors the
+// data-edge handling the prompt calls out ("76 × 38 × in").
+function formatCutListDims(dimStr) {
+  if (!dimStr || !String(dimStr).trim()) return '';
+  // Packing-slip-matched rows store dims with inch marks (e.g. 76" x 38" x 12"); parts-picker
+  // rows don't. Strip marks/quotes so both render the same "L × W × H in" shape.
+  const [l = '', w = '', h = ''] = String(dimStr).replace(/[×xX]/g, 'x').split(/\s*x\s*/i)
+    .map(p => p.replace(/["'\s]/g, ''));
+  return `${[l, w, h].join(' × ').trimEnd()} in`;
+}
+
+function formatCutListAddress(job) {
+  return [
+    job.ship_to_company,
+    job.ship_to_attention,
+    job.ship_to_street,
+    job.ship_to_street2,
+    [job.ship_to_city, job.ship_to_state, job.ship_to_zip].filter(Boolean).join(', '),
+  ].filter(v => v && String(v).trim());
+}
+
+async function buildCutListPdf(job, opts = {}) {
+  const { PDFDocument, StandardFonts, rgb } = PDFLib;
+  const doc  = await PDFDocument.create();
+  const font     = await doc.embedFont(StandardFonts.Helvetica);
+  const fontBold = await doc.embedFont(StandardFonts.HelveticaBold);
+  const black = rgb(0.06, 0.09, 0.16);
+  const gray  = rgb(0.45, 0.48, 0.52);
+  const rule  = rgb(0.82, 0.84, 0.87);
+  const margin = 40;
+  const pageW  = 612;
+  const pageH  = 792; // US Letter portrait (points)
+  const right  = pageW - margin;
+  const colDensityX = 300;
+  const colDimsX    = 380;
+
+  // P395: rows are now placed by measured height (see renderRow / rowHeight) and page-break when the
+  // next row won't fit, replacing the old fixed ROWS_PAGE_1/ROWS_PAGE_CONT capacity constants.
+  const MIN_Y_FOR_TOTAL = 70; // below this, push the total-pieces block to its own trailing page
+  const LH_PART = 13; // line height for wrapped part-label lines (size 11)
+  const LH_DESC = 11; // line height for wrapped description lines (size 9)
+
+  const drawRight = (page, text, size, f, color, yPos) => {
+    page.drawText(text, { x: right - f.widthOfTextAtSize(text, size), y: yPos, size, font: f, color });
+  };
+  const hr = (page, yPos) => page.drawLine({ start: { x: margin, y: yPos }, end: { x: right, y: yPos }, thickness: 1, color: rule });
+
+  // P395: word-wrap helper. Splits `text` into lines that each fit within maxWidth at the given
+  // font/size, measured with widthOfTextAtSize. Honors embedded newlines and hard-breaks any single
+  // token wider than the column so nothing can run past the edge. Returns [] for empty input.
+  const wrapText = (text, f, size, maxWidth) => {
+    const s = String(text ?? '');
+    if (!s.trim()) return [];
+    const lines = [];
+    for (const rawLine of s.split('\n')) {
+      const words = rawLine.split(/\s+/).filter(Boolean);
+      if (!words.length) continue;
+      let line = '';
+      for (const w of words) {
+        if (f.widthOfTextAtSize(w, size) <= maxWidth) {
+          const trial = line ? line + ' ' + w : w;
+          if (f.widthOfTextAtSize(trial, size) <= maxWidth) { line = trial; }
+          else { if (line) lines.push(line); line = w; }
+        } else {
+          // token longer than the column: flush current line, then hard-break by characters
+          if (line) { lines.push(line); line = ''; }
+          let chunk = '';
+          for (const ch of w) {
+            if (chunk && f.widthOfTextAtSize(chunk + ch, size) > maxWidth) { lines.push(chunk); chunk = ch; }
+            else { chunk += ch; }
+          }
+          line = chunk;
+        }
+      }
+      if (line) lines.push(line);
+    }
+    return lines;
+  };
+
+  let logoImg = null;
+  try {
+    const logoBytes = await fetch('/logo/xpanda.png').then(r => r.arrayBuffer());
+    logoImg = await doc.embedPng(logoBytes);
+  } catch (e) {
+    console.error('Cut list: logo embed failed', e);
+  }
+
+  const drawColumnHeader = (page, yStart) => {
+    let y = yStart;
+    page.drawText('ITEM',       { x: margin,     y, size: 9, font: fontBold, color: gray });
+    page.drawText('DENSITY',    { x: colDensityX, y, size: 9, font: fontBold, color: gray });
+    page.drawText('DIMENSIONS', { x: colDimsX,    y, size: 9, font: fontBold, color: gray });
+    drawRight(page, 'QTY', 9, fontBold, gray, y);
+    y -= 8;
+    hr(page, y);
+    y -= 17;
+    return y;
+  };
+
+  // Page 1: unchanged full header — logo, title block, customer/ship-to address.
+  const drawPage1Header = (page) => {
+    let y = pageH - margin;
+    if (logoImg) {
+      const logoH = 34;
+      const logoW = logoImg.width * (logoH / logoImg.height);
+      page.drawImage(logoImg, { x: margin, y: y - logoH, width: logoW, height: logoH });
+    }
+    drawRight(page, 'Cut list', 18, fontBold, black, y - 15);
+    drawRight(page, `Inv #${job.invoice_number || ''}`, 11, font, gray, y - 33);
+    drawRight(page, `Ship date: ${formatShipDate(job.ship_date)}`, 11, font, gray, y - 47);
+    drawRight(page, `Ship Via: ${job.carrier || ''}`, 11, font, gray, y - 61);
+    y -= 76;
+    hr(page, y);
+    y -= 18;
+    page.drawText('CUSTOMER', { x: margin, y, size: 9, font: fontBold, color: gray });
+    y -= 15;
+    page.drawText(job.customer || '', { x: margin, y, size: 12, font: fontBold, color: black });
+    y -= 16;
+    for (const line of formatCutListAddress(job)) {
+      page.drawText(line, { x: margin, y, size: 10, font, color: gray });
+      y -= 13;
+    }
+    y -= 6;
+    hr(page, y);
+    y -= 18;
+    // cutlist-01: operator sign-off block (page 1 only). English-only, like the rest of this printed
+    // document (the Cut List PDF is excluded from i18n by design — see BACKLOG i18n sweep notes).
+    page.drawText('Have all quantities been cut and dimensions verified?', { x: margin, y, size: 11, font: fontBold, color: black });
+    y -= 26;
+    const soInitLabel = 'Operator initials:';
+    page.drawText(soInitLabel, { x: margin, y, size: 10, font, color: black });
+    const soInitX = margin + font.widthOfTextAtSize(soInitLabel, 10) + 6;
+    page.drawLine({ start: { x: soInitX, y: y - 2 }, end: { x: soInitX + 90, y: y - 2 }, thickness: 0.75, color: black });
+    const soDateLabel = 'Date:';
+    const soDateLabelX = soInitX + 90 + 30;
+    page.drawText(soDateLabel, { x: soDateLabelX, y, size: 10, font, color: black });
+    const soDateX = soDateLabelX + font.widthOfTextAtSize(soDateLabel, 10) + 6;
+    page.drawLine({ start: { x: soDateX, y: y - 2 }, end: { x: soDateX + 110, y: y - 2 }, thickness: 0.75, color: black });
+    y -= 14;
+    hr(page, y);
+    y -= 18;
+    return drawColumnHeader(page, y);
+  };
+
+  // Page 2+: compact single-line header — no logo, no customer block.
+  const drawContTitle = (page) => {
+    const y = pageH - margin;
+    page.drawText(`Cut list — Inv #${job.invoice_number || ''} (cont.)`, { x: margin, y: y - 13, size: 13, font: fontBold, color: black });
+    return y - 30;
+  };
+  const drawContHeader = (page) => {
+    const y = drawContTitle(page);
+    hr(page, y);
+    return drawColumnHeader(page, y - 18);
+  };
+
+  // P395: renders a row with wrapped part-label + wrapped description. Pass page=null to MEASURE only
+  // (draws nothing) so pagination can decide page-breaks with the exact geometry it will draw.
+  // Returns the y after the row.
+  const renderRow = (page, li, yStart) => {
+    let y = yStart;
+    const partLabel = (li.part_number && String(li.part_number).trim()) || 'Foam';
+    const partLines = wrapText(partLabel, fontBold, 11, colDensityX - margin - 8);
+    const plines = partLines.length ? partLines : [partLabel];
+    const dlines = li.description ? wrapText(li.description, font, 9, right - margin) : [];
+    if (page) {
+      // density / dims / qty align to the first part line
+      page.drawText(li.density ? String(li.density) : '', { x: colDensityX, y, size: 10, font, color: black });
+      page.drawText(formatCutListDims(li.dimensions), { x: colDimsX, y, size: 10, font, color: black });
+      drawRight(page, String(Number(li.quantity) || 0), 10, font, black, y);
+    }
+    for (const pl of plines) {
+      if (page) page.drawText(pl, { x: margin, y, size: 11, font: fontBold, color: black });
+      y -= LH_PART;
+    }
+    if (dlines.length) {
+      y -= 4;
+      for (const dl of dlines) {
+        if (page) page.drawText(dl, { x: margin, y, size: 9, font, color: gray });
+        y -= LH_DESC;
+      }
+    }
+    y -= 9; // trailing gap before the row separator
+    return y;
+  };
+  // Height of a row = how far renderRow moves y down from a zero baseline (measure-only pass).
+  const rowHeight = (li) => -renderRow(null, li, 0);
+
+  const drawTotal = (page, yStart, totalQty) => {
+    let y = yStart - 3;
+    hr(page, y);
+    y -= 16;
+    page.drawText('Total pieces', { x: colDimsX, y, size: 10, font: fontBold, color: black });
+    drawRight(page, String(totalQty), 11, fontBold, black, y);
+  };
+
+  const items = Array.isArray(job.line_items) ? job.line_items : [];
+  const totalQty = items.reduce((sum, li) => sum + (Number(li.quantity) || 0), 0);
+
+  const BOTTOM = margin + 6; // lowest y a row is allowed to occupy
+  let page = doc.addPage([pageW, pageH]);
+  let pageCount = 1;
+  let y = drawPage1Header(page);
+  let isFirstRowOnPage = true;
+  for (const li of items) {
+    if (y - rowHeight(li) < BOTTOM) {
+      page = doc.addPage([pageW, pageH]);
+      pageCount += 1;
+      y = drawContHeader(page);
+      isFirstRowOnPage = true;
+    }
+    if (!isFirstRowOnPage) hr(page, y + 8);
+    y = renderRow(page, li, y);
+    isFirstRowOnPage = false;
+  }
+  let lastPage = page;
+  let lastY = y;
+
+  if (lastY >= MIN_Y_FOR_TOTAL) {
+    drawTotal(lastPage, lastY, totalQty);
+  } else {
+    const page = doc.addPage([pageW, pageH]);
+    const y = drawContTitle(page);
+    drawTotal(page, y, totalQty);
+  }
+
+  // P386 / hb-onhand-02: Holey Board chunk breakdown — GROUPED by identical chunk composition
+  // (recipe → count), replacing the per-chunk listing that produced one row per chunk (e.g. 339
+  // rows for Inv 4272). When `parsed.net` is present (floor stock recorded on the job), the page
+  // prints the NETTED plan instead — only the pieces/chunks still needing cutting, with a FLOOR
+  // STOCK sub-block showing what's already on hand. Absent `net`, this is byte-identical to the
+  // pre-hb-onhand-02 output (same guard, same text, same coordinates).
+  // cutlist-01: chunk breakdown is opt-in — printed only when the caller passes includeChunkBreakdown: true.
+  if (job.hb_chunk_breakdown && opts.includeChunkBreakdown === true) {
+    let parsed = null;
+    try { parsed = JSON.parse(job.hb_chunk_breakdown); } catch (e) {}
+
+    // Groups a per-chunk `boards[]` breakdown array by identical composition (recipe → count),
+    // in first-seen order. Shared by the order-plan render (below) and the netted-plan render.
+    const groupChunkBreakdown = (breakdown) => {
+      const groups = new Map();
+      breakdown.forEach((ch, i) => {
+        const tally = {};
+        for (const t of ch.boards) { const k = String(t); tally[k] = (tally[k] || 0) + 1; }
+        const sig = Object.keys(tally).map(Number).sort((a, b) => b - a)
+          .map(k => `${tally[String(k)]}× ${k}"`).join('   +   ');
+        const g = groups.get(sig);
+        if (g) g.count++; else groups.set(sig, { count: 1, sig, order: i });
+      });
+      return Array.from(groups.values()).sort((a, b) => a.order - b.order);
+    };
+
+    // Draws the CHUNKS / CUT EACH INTO table for `rows` (grouped chunks) starting at (page, y).
+    // Returns the page/y it ended on, so a caller can keep drawing below it.
+    const drawChunkTable = (page, yStart, rows) => {
+      let p = page;
+      let y = yStart;
+      p.drawText('CHUNKS', { x: margin, y, size: 9, font: fontBold, color: gray });
+      p.drawText('CUT EACH INTO', { x: margin + 70, y, size: 9, font: fontBold, color: gray });
+      y -= 16;
+      const sigMaxW = right - (margin + 70);
+      for (const r of rows) {
+        const sigLines = wrapText(r.sig, font, 10, sigMaxW);
+        const sl = sigLines.length ? sigLines : [''];
+        const need = sl.length * 14;
+        if (y - need < margin + 6) { p = doc.addPage([pageW, pageH]); y = pageH - margin; }
+        p.drawText(`${r.count}×`, { x: margin, y, size: 11, font: fontBold, color: black });
+        let sy = y;
+        for (const line of sl) { p.drawText(line, { x: margin + 70, y: sy, size: 10, font, color: black }); sy -= 14; }
+        y -= need;
+      }
+      return { page: p, y };
+    };
+
+    if (parsed && !parsed.net && Array.isArray(parsed.breakdown) && parsed.breakdown.length) {
+      const rows = groupChunkBreakdown(parsed.breakdown);
+
+      let p = doc.addPage([pageW, pageH]);
+      let y = pageH - margin;
+      p.drawText('CHUNK BREAKDOWN', { x: margin, y, size: 12, font: fontBold, color: black });
+      y -= 6; hr(p, y); y -= 18;
+      p.drawText(`${parsed.chunks_required} chunk${parsed.chunks_required === 1 ? '' : 's'} · 48×24×${parsed.height}" · ${parsed.kerf}" kerf · ${parsed.avg_util}% avg fill`,
+        { x: margin, y, size: 10, font, color: gray });
+      y -= 8; hr(p, y); y -= 18;
+      drawChunkTable(p, y, rows);
+    } else if (parsed && parsed.net) {
+      const net = parsed.net;
+
+      let p = doc.addPage([pageW, pageH]);
+      let y = pageH - margin;
+      p.drawText('CHUNK BREAKDOWN — FLOOR STOCK APPLIED', { x: margin, y, size: 12, font: fontBold, color: black });
+      y -= 6; hr(p, y); y -= 18;
+      p.drawText(`${net.chunks_required} chunk${net.chunks_required === 1 ? '' : 's'} · 48×24×${net.height}" · ${net.kerf}" kerf · ${net.avg_util}% avg fill`,
+        { x: margin, y, size: 10, font, color: gray });
+      y -= 8; hr(p, y); y -= 18;
+
+      p.drawText('FLOOR STOCK', { x: margin, y, size: 9, font: fontBold, color: gray });
+      y -= 16;
+      for (const pc of (net.pcs || [])) {
+        const line = `${pc.part_number || ''}  (${pc.thickness}")   order ${pc.order_qty} · on hand ${pc.on_hand} · cut ${pc.to_cut}`;
+        if (y - 14 < margin + 6) { p = doc.addPage([pageW, pageH]); y = pageH - margin; }
+        p.drawText(line, { x: margin, y, size: 10, font, color: black });
+        y -= 14;
+      }
+      if (net.chunks_on_hand > 0) {
+        const line = `Uncut chunks on hand: ${net.chunks_on_hand}  ->  new chunks to cut: ${net.chunks_to_cut}`;
+        if (y - 14 < margin + 6) { p = doc.addPage([pageW, pageH]); y = pageH - margin; }
+        p.drawText(line, { x: margin, y, size: 10, font, color: black });
+        y -= 14;
+      }
+      {
+        const line = `Order without floor stock: ${net.order_chunks_required} chunks`;
+        if (y - 14 < margin + 6) { p = doc.addPage([pageW, pageH]); y = pageH - margin; }
+        p.drawText(line, { x: margin, y, size: 10, font, color: gray });
+        y -= 14;
+      }
+
+      if (y - 8 < margin + 6) { p = doc.addPage([pageW, pageH]); y = pageH - margin; }
+      hr(p, y); y -= 18;
+
+      if (Array.isArray(net.breakdown) && net.breakdown.length) {
+        const rows = groupChunkBreakdown(net.breakdown);
+        drawChunkTable(p, y, rows);
+      } else {
+        if (y - 14 < margin + 6) { p = doc.addPage([pageW, pageH]); y = pageH - margin; }
+        p.drawText('All holey board pieces are covered by floor stock — no chunks to cut.',
+          { x: margin, y, size: 10, font, color: black });
+      }
+    }
+  }
+
+  return await doc.save();
+}
+
+let _cutListBlobUrl = null;
+
+// P366: lazily builds the cut-list PDF into its own inline viewer/iframe, wired via the
+// cutlist-viewer-toggle {once:true} listener in openModal() — mirrors the packing-slip
+// viewer's lazy-load pattern (showSlipBadge's loadSlip). The generic cutlist-viewer-toggle
+// click listener (registered once at DOMContentLoaded) handles expanding/collapsing
+// #cutlist-viewer-content; this only needs to populate the iframe src on first open.
+// Guarded against re-entry (a modal reopened without ever clicking the toggle stacks a second
+// {once:true} listener) the same way showSlipBadge's loadSlip guards on iframe.src.
+async function loadCutListIntoViewer() {
+  if (_cutListBlobUrl) return;
+  const job = allJobs.find(j => j.id === editingJobId);
+  if (!job) return;
+  const label = document.getElementById('cutlist-viewer-label');
+  label.textContent = t('jobs.generatingCutList');
+  try {
+    const pdfBytes = await buildCutListPdf(job, { includeChunkBreakdown: document.getElementById('cutlist-include-chunks').checked });
+    const blob = new Blob([pdfBytes], { type: 'application/pdf' });
+    if (_cutListBlobUrl) { try { URL.revokeObjectURL(_cutListBlobUrl); } catch {} }
+    _cutListBlobUrl = URL.createObjectURL(blob);
+    document.getElementById('cutlist-viewer-iframe').src = _cutListBlobUrl;
+  } catch (e) {
+    console.error('Cut list PDF failed:', e);
+    showToast(t('jobs.couldNotGenerateCutList'));
+  } finally {
+    label.textContent = t('jobs.viewCutList');
+  }
+}
+
+/* ═══════════════════════════════════════════
+   Trailer group (linked jobs sharing a trailer)
+   trailer_group_id is a self-grouping id — NOT bols.bol_group_id (that's the inverse
+   relation: one job split across several trailers/BOLs). Link/unlink fire immediately
+   against the API (not deferred to Save Job) since they mutate a second job's row too.
+═══════════════════════════════════════════ */
+
+let trailerGroupCandidates = [];
+let trailerGroupMemberIds  = [];
+
+// jb-16: most stops per trailer group. The server is authoritative (409 group_full).
+const MAX_TRAILER_GROUP_JOBS = 4;
+
+function trailerGroupSize(groupId) {
+  return (allJobs || []).filter(j => j.trailer_group_id === groupId).length;
+}
+
+// data-i18n moves with the label so a language switch keeps the right text.
+function setTrailerGroupLinkBtn(i18nKey, hidden) {
+  const linkBtn = document.getElementById('btn-link-trailer-group');
+  linkBtn.setAttribute('data-i18n', i18nKey);
+  linkBtn.textContent = t(i18nKey);
+  linkBtn.hidden = hidden;
+}
+
+function clearTrailerGroup() {
+  document.getElementById('trailer-group-section').hidden = true;
+  document.getElementById('trailer-group-members').innerHTML = '';
+  setTrailerGroupLinkBtn('jobs.linkTrailerGroup', false);
+  document.getElementById('btn-unlink-trailer-group').hidden = true;
+  trailerGroupMemberIds = [];
+}
+
+function renderTrailerGroupSection(job) {
+  const section = document.getElementById('trailer-group-section');
+  if (!job || job.archived_at) { clearTrailerGroup(); return; }
+  section.hidden = false;
+
+  const membersWrap = document.getElementById('trailer-group-members');
+  const unlinkBtn    = document.getElementById('btn-unlink-trailer-group');
+
+  if (!job.trailer_group_id) {
+    membersWrap.innerHTML = '';
+    setTrailerGroupLinkBtn('jobs.linkTrailerGroup', false);
+    unlinkBtn.hidden = true;
+    trailerGroupMemberIds = [];
+    return;
+  }
+
+  setTrailerGroupLinkBtn('jobs.addToTrailerGroup', trailerGroupSize(job.trailer_group_id) >= MAX_TRAILER_GROUP_JOBS);
+  unlinkBtn.hidden = false;
+  membersWrap.innerHTML = `<span style="font-size:12px;color:var(--muted);">${esc(t('jobs.loadingGroup'))}</span>`;
+
+  api.get('/api/jobs/' + encodeURIComponent(job.id) + '/group').then(r => {
+    if (editingJobId !== job.id) return;
+    if (!r.ok) { membersWrap.innerHTML = ''; return; }
+    const members = r.data.members || [];
+    trailerGroupMemberIds = members.map(m => m.id);
+    setTrailerGroupLinkBtn('jobs.addToTrailerGroup', members.length >= MAX_TRAILER_GROUP_JOBS);
+    const others = members.filter(m => m.id !== job.id);
+    if (others.length === 0) { membersWrap.innerHTML = ''; return; }
+    // stops-03: read-only stops (set on the v2 board). Members arrive in stop order (unset last).
+    const self = members.find(m => m.id === job.id);
+    membersWrap.innerHTML = others.map(m =>
+      `<span class="jobs-link-badge" title="${esc(m.customer || '')}">🚛 ${esc(m.invoice_number || m.customer || t('jobs.untitledJob'))}${m.trailer_stop ? ' · ' + esc(stopText(m.trailer_stop)) : ''}</span>`
+    ).join('') +
+      `<div style="flex-basis:100%;font-size:12px;color:var(--muted);margin-top:4px;">` +
+      (self && self.trailer_stop ? `${esc(t('jobs.thisOrderStop', { stop: stopText(self.trailer_stop) }))} · ` : '') +
+      `${esc(t('jobs.setStopsOnV2'))}</div>`;
+  }).catch(() => { membersWrap.innerHTML = ''; });
+}
+
+// stops-03: "2nd Stop" / "2.ª parada" / "2yèm arè" — the ordinal pieces are passed as vars and each
+// language's jobs.stopNth string uses the ones it needs (mirrors lib/trailerStops.ts stopLabel for en).
+function stopText(n) {
+  const mod100 = n % 100, mod10 = n % 10;
+  let sfx = 'th';
+  if (mod100 < 11 || mod100 > 13) sfx = mod10 === 1 ? 'st' : mod10 === 2 ? 'nd' : mod10 === 3 ? 'rd' : 'th';
+  return t('jobs.stopNth', { n, sfx, ye: n === 1 ? 'ye' : 'yèm' });
+}
+
+async function openTrailerGroupPicker() {
+  if (!editingJobId) return;
+  const job = allJobs.find(j => j.id === editingJobId);
+  if (!job) return;
+
+  document.getElementById('trailer-group-picker-search').value = '';
+  document.getElementById('trailer-group-picker').hidden = false;
+
+  trailerGroupCandidates = (allJobs || []).filter(j =>
+    j.id !== job.id &&
+    !j.archived_at &&
+    (j.ship_date || '') === (job.ship_date || '') &&
+    (!j.trailer_group_id ||
+      (!job.trailer_group_id && trailerGroupSize(j.trailer_group_id) < MAX_TRAILER_GROUP_JOBS))
+  );
+
+  renderTrailerGroupPickerList(trailerGroupCandidates);
+}
+
+function filterTrailerGroupPicker() {
+  const q = document.getElementById('trailer-group-picker-search').value.toLowerCase();
+  const filtered = q
+    ? trailerGroupCandidates.filter(j =>
+        (j.customer || '').toLowerCase().includes(q) || (j.invoice_number || '').toLowerCase().includes(q))
+    : trailerGroupCandidates;
+  renderTrailerGroupPickerList(filtered);
+}
+
+function renderTrailerGroupPickerList(candidates) {
+  const body = document.getElementById('trailer-group-picker-body');
+  if (!candidates.length) {
+    body.innerHTML = `<p style="padding:12px;color:var(--muted)">${esc(t('jobs.noEligibleJobs'))}</p>`;
+    return;
+  }
+  body.innerHTML = '';
+  for (const j of candidates) {
+    const item = document.createElement('div');
+    item.className = 'jobs-picker-item';
+    item.innerHTML = `
+      <div style="font-weight:600;">${esc(j.customer || t('jobs.untitledJob'))}</div>
+      <div class="jobs-picker-item-sub">${esc(j.invoice_number || '—')} · ${esc(formatShipDate(j.ship_date))}</div>
+    `;
+    item.addEventListener('click', () => linkTrailerGroup(j.id));
+    body.appendChild(item);
+  }
+}
+
+async function linkTrailerGroup(targetJobId) {
+  document.getElementById('trailer-group-picker').hidden = true;
+  setModalStatus(t('jobs.linkingEllipsis'));
+  const r = await api.put('/api/jobs', { id: editingJobId, trailer_group_id: targetJobId });
+  if (!r.ok) {
+    setModalStatus(r.data?.error || r.error || t('jobs.couldNotLinkJob'), true);
+    return;
+  }
+  setModalStatus('');
+  const idx = allJobs.findIndex(j => j.id === editingJobId);
+  if (idx !== -1) allJobs[idx] = r.data.job;
+  const targetIdx = allJobs.findIndex(j => j.id === targetJobId);
+  if (targetIdx !== -1) allJobs[targetIdx] = { ...allJobs[targetIdx], trailer_group_id: r.data.job.trailer_group_id };
+  showToast(t('jobs.jobsLinked'));
+  renderTrailerGroupSection(r.data.job);
+}
+
+async function unlinkTrailerGroup() {
+  if (!editingJobId) return;
+  setModalStatus(t('jobs.unlinkingEllipsis'));
+  const priorMembers = trailerGroupMemberIds.slice();
+  const r = await api.put('/api/jobs', { id: editingJobId, trailer_group_id: null });
+  if (!r.ok) {
+    setModalStatus(r.error || t('jobs.couldNotUnlinkJob'), true);
+    return;
+  }
+  setModalStatus('');
+  const idx = allJobs.findIndex(j => j.id === editingJobId);
+  if (idx !== -1) allJobs[idx] = r.data.job;
+  // A group of exactly 2 (self + 1 other) means the server also cleared the other member
+  // (never leave a group of one) — mirror that locally so the cache doesn't go stale.
+  if (priorMembers.length === 2) {
+    const otherId = priorMembers.find(mid => mid !== editingJobId);
+    const otherIdx = allJobs.findIndex(j => j.id === otherId);
+    if (otherIdx !== -1) allJobs[otherIdx] = { ...allJobs[otherIdx], trailer_group_id: null };
+  }
+  showToast(t('jobs.jobUnlinked'));
+  renderTrailerGroupSection(r.data.job);
+}
+
+/* ═══════════════════════════════════════════
+   Ship-to address verification (Lob)
+═══════════════════════════════════════════ */
+
+// True when creating (no snapshot yet) or any ship-to field differs from the loaded job.
+function shipToChanged(current) {
+  if (!originalShipTo) return true;
+  const curCompany   = document.getElementById('f-ship-to-company').value.trim();
+  const curAttention = document.getElementById('f-ship-to-attention').value.trim();
+  return (
+    curCompany     !== originalShipTo.company   ||
+    curAttention   !== originalShipTo.attention ||
+    current.street !== originalShipTo.street    ||
+    current.city   !== originalShipTo.city      ||
+    current.state  !== originalShipTo.state     ||
+    current.zip    !== originalShipTo.zip
+  );
+}
+
+// Fail-open: any non-ok response or network error is treated as unverifiable so entry is never blocked.
+async function validateShipToAddress(fields) {
+  const r = await api.post('/api/address/validate', fields);
+  if (!r.ok || !r.data || !r.data.data) return { status: 'unverifiable' };
+  return r.data.data;
+}
+
+function formatAddressLines(a) {
+  const lines = [
+    [a.street, a.street2].filter(Boolean).join(' '),
+    [a.city, a.state, a.zip].filter(Boolean).join(', '),
+  ].filter(Boolean);
+  return lines.map(esc).join('<br>') || '<span style="color:var(--text-hint);">—</span>';
+}
+
+// Resolves 'use_suggested' or 'keep_original' once the operator picks a button.
+function openAddressCorrectionModal(entered, standardized) {
+  return new Promise((resolve) => {
+    const modal = document.getElementById('address-correct-modal');
+    document.getElementById('addr-correct-entered').innerHTML      = formatAddressLines(entered);
+    document.getElementById('addr-correct-standardized').innerHTML = formatAddressLines(standardized);
+
+    const useBtn  = document.getElementById('addr-correct-use');
+    const keepBtn = document.getElementById('addr-correct-keep');
+
+    const finish = (choice) => {
+      modal.hidden = true;
+      useBtn.removeEventListener('click', onUse);
+      keepBtn.removeEventListener('click', onKeep);
+      resolve(choice);
+    };
+    const onUse  = () => finish('use_suggested');
+    const onKeep = () => finish('keep_original');
+
+    useBtn.addEventListener('click', onUse);
+    keepBtn.addEventListener('click', onKeep);
+    modal.hidden = false;
+  });
+}
+
+/* ═══════════════════════════════════════════
+   Save / Delete
+═══════════════════════════════════════════ */
+
+async function saveJob() {
+  if (pendingDensityConflicts > 0) {
+    setModalStatus(t('jobs.densityConflictBlockedCreate'), true);
+    return;
+  }
+
+  const customer = document.getElementById('f-customer').value.trim();
+  if (!customer) {
+    setModalStatus(t('jobs.customerRequired'), true);
+    document.getElementById('f-customer').focus();
+    return;
+  }
+
+  // ord-line-01: every live order needs Main Line or Blue Line (the only lines the floor runs).
+  // Mirrors the server rule in _worker.js/routes/jobs.js: shipped/archived jobs are exempt on edit.
+  const editingJob = editingJobId ? allJobs.find(j => j.id === editingJobId) : null;
+  const lineRuleApplies = !editingJobId || !editingJob || (!editingJob.archived_at && editingJob.status !== 'shipped');
+  if (lineRuleApplies
+      && !document.getElementById('proc-main-line').checked
+      && !document.getElementById('proc-blue-line').checked) {
+    setModalStatus('Pick Main Line or Blue Line — without one the order never reaches the cutting floor.', true);
+    document.getElementById('proc-main-line').focus();
+    return;
+  }
+
+  const shipDate = document.getElementById('f-ship-date').value;
+
+  const loadCountVal = parseInt(document.getElementById('f-load-count').value, 10) || 1;
+  if (loadCountVal > 10 && !confirm(t('jobs.moreThan10Trailers'))) {
+    return;
+  }
+
+  const payload = {
+    customer,
+    po_number:            document.getElementById('f-po-number').value.trim(),
+    invoice_number:       document.getElementById('f-invoice-number').value.trim(),
+    ship_date:            shipDate,
+    ship_day:             getShipDay(shipDate),
+    delivery_time:        document.getElementById('f-delivery-time').value.trim(),
+    location:             document.getElementById('f-location').value.trim(),
+    method:               document.getElementById('f-method').value,
+    carrier:              document.getElementById('f-carrier').value.trim(),
+    load_count:           parseInt(document.getElementById('f-load-count').value,  10) || 1,
+    total_bdft:           parseFloat(document.getElementById('f-total-bdft').value)    || 0,
+    scrap_pickup:         document.getElementById('f-scrap-pickup').value,
+    contact_name:         document.getElementById('f-contact-name').value.trim(),
+    contact_phone:        document.getElementById('f-contact-phone').value.trim(),
+    cutting_instructions: document.getElementById('f-cutting').value.trim(),
+    packing_instructions: document.getElementById('f-packing').value.trim(),
+    notes:                document.getElementById('f-notes').value.trim(),
+    offload_zones_enabled: parsedOffloadZonesEnabled,
+    line_items:           collectLineItems(),
+    processes:            collectProcesses(),
+    ship_to_company:      document.getElementById('f-ship-to-company').value.trim(),
+    ship_to_attention:    document.getElementById('f-ship-to-attention').value.trim(),
+    ship_to_street:       document.getElementById('f-ship-to-street').value.trim(),
+    ship_to_city:         document.getElementById('f-ship-to-city').value.trim(),
+    ship_to_state:        document.getElementById('f-ship-to-state').value.trim(),
+    ship_to_zip:          document.getElementById('f-ship-to-zip').value.trim(),
+  };
+
+  if (pendingSlip) {
+    payload.source                = 'packing_slip';
+    payload.packing_slip_pdf      = pendingSlip.pdf;
+    payload.packing_slip_filename = pendingSlip.filename;
+    payload.packing_slip_invoice  = pendingSlip.invoice;
+  } else if (pendingSlipRemoved) {
+    payload.source                = 'manual';
+    payload.packing_slip_pdf      = null;
+    payload.packing_slip_filename = '';
+    payload.packing_slip_invoice  = '';
+  }
+
+  // ── Ship-to address verification (Lob) ────────────────────────────────────
+  // Fires once per save: on create, or on edit only when a ship-to field changed
+  // vs. the loaded job (status is persisted, so unchanged addresses don't re-fire).
+  const shipToFields = {
+    street:  payload.ship_to_street,
+    street2: originalShipTo?.street2 || '',
+    city:    payload.ship_to_city,
+    state:   payload.ship_to_state,
+    zip:     payload.ship_to_zip,
+  };
+  const hasShipToAddress   = !!(shipToFields.street && shipToFields.city && shipToFields.state && shipToFields.zip);
+  const shouldValidateShipTo = hasShipToAddress && (!editingJobId || shipToChanged(shipToFields));
+
+  if (shouldValidateShipTo) {
+    setModalStatus(t('jobs.verifyingShipTo'));
+    const result = await validateShipToAddress(shipToFields);
+    let finalStatus = result.status;
+
+    if (result.status === 'corrected' && result.standardized) {
+      const choice = await openAddressCorrectionModal(shipToFields, result.standardized);
+      if (choice === 'use_suggested') {
+        payload.ship_to_street  = result.standardized.street  || payload.ship_to_street;
+        payload.ship_to_street2 = result.standardized.street2 || '';
+        payload.ship_to_city    = result.standardized.city    || payload.ship_to_city;
+        payload.ship_to_state   = result.standardized.state   || payload.ship_to_state;
+        payload.ship_to_zip     = result.standardized.zip     || payload.ship_to_zip;
+        finalStatus = 'corrected';
+      } else {
+        finalStatus = 'kept_original';
+      }
+    } else if (result.status === 'unverifiable') {
+      console.warn('Address verification diagnostic:', {
+        status: result.status, reason: result.reason, deliverability: result.deliverability,
+        key_mode: result.key_mode, error_detail: result.error_detail,
+      });
+      if (result.reason === 'lob_error') {
+        showToast(t('jobs.addressServiceUnavailable'));
+      } else {
+        showToast(t('jobs.addressNotFound'));
+      }
+    }
+
+    payload.ship_to_verified     = finalStatus;
+    payload.ship_to_standardized = result.standardized || null;
+    payload.ship_to_verified_at  = new Date().toISOString();
+    setModalStatus('');
+  }
+
+  const btn = document.getElementById('modal-save');
+  btn.disabled    = true;
+  btn.textContent = t('jobs.savingEllipsis');
+  setModalStatus('');
+
+  try {
+    if (editingJobId) {
+      payload.id = editingJobId;
+      if (!document.getElementById('status-section').hidden) {
+        payload.status = document.getElementById('f-status').value;
+        payload.priority_level = Number(document.getElementById('f-priority-level').value);
+        payload.priority = document.getElementById('f-rush').checked ? 'rush' : 'normal';
+      }
+    }
+
+    const r = editingJobId
+      ? await api.put('/api/jobs', payload)
+      : await api.post('/api/jobs', payload);
+
+    if (!r.ok) {
+      setModalStatus(r.error || t('jobs.saveFailed'), true);
+      return;
+    }
+
+    if (editingJobId) {
+      const idx = allJobs.findIndex(j => j.id === editingJobId);
+      if (idx !== -1) allJobs[idx] = r.data.job;
+      else allJobs.unshift(r.data.job);
+    } else {
+      allJobs.unshift(r.data.job);
+    }
+
+    renderBoard(allJobs);
+    closeModal();
+    showToast(editingJobId ? t('jobs.jobUpdated') : t('jobs.jobCreated'));
+  } catch {
+    setModalStatus(t('jobs.networkError'), true);
+  } finally {
+    btn.disabled    = false;
+    btn.textContent = t('jobs.saveJob');
+  }
+}
+
+async function confirmDelete() {
+  if (!editingJobId) return;
+  const job  = allJobs.find(j => j.id === editingJobId);
+  const name = job ? job.customer : t('jobs.untitledJob');
+  if (!confirm(t('jobs.deleteJobConfirm', { name }))) return;
+
+  const r = await api.raw('/api/jobs', { method: 'DELETE', body: { id: editingJobId } });
+  if (!r.ok) { showToast(t('jobs.errorPrefix', { msg: r.error || t('jobs.deleteFailed') })); return; }
+
+  allJobs = allJobs.filter(j => j.id !== editingJobId);
+  renderBoard(allJobs);
+  closeModal();
+  showToast(t('jobs.jobDeleted'));
+}
+
+/* ═══════════════════════════════════════════
+   Pickers
+═══════════════════════════════════════════ */
+
+function setupPickers() {
+  // Parts
+  document.getElementById('parts-picker-close').addEventListener('click', () => {
+    document.getElementById('parts-picker').hidden = true;
+  });
+  document.getElementById('parts-picker').addEventListener('click', (e) => {
+    if (e.target === document.getElementById('parts-picker'))
+      document.getElementById('parts-picker').hidden = true;
+  });
+  document.getElementById('parts-picker-search').addEventListener('input', filterParts);
+
+  // Trailer group
+  document.getElementById('trailer-group-picker-close').addEventListener('click', () => {
+    document.getElementById('trailer-group-picker').hidden = true;
+  });
+  document.getElementById('trailer-group-picker').addEventListener('click', (e) => {
+    if (e.target === document.getElementById('trailer-group-picker'))
+      document.getElementById('trailer-group-picker').hidden = true;
+  });
+  document.getElementById('trailer-group-picker-search').addEventListener('input', filterTrailerGroupPicker);
+}
+
+let partsAll = [];
+
+async function openPartsPicker() {
+  const body = document.getElementById('parts-picker-body');
+  document.getElementById('parts-picker-search').value = '';
+  body.innerHTML = `<p style="padding:12px;color:var(--muted)">${esc(t('jobs.loadingEllipsis'))}</p>`;
+  document.getElementById('parts-picker').hidden = false;
+
+  if (!partsCache) {
+    const r = await api.get('/api/parts');
+    if (!r.ok) {
+      body.innerHTML = `<p style="padding:12px;color:var(--muted)">${esc(t('jobs.failedToLoadParts'))}</p>`;
+      return;
+    }
+    partsCache = r.data.parts || [];
+  }
+
+  partsAll = partsCache;
+  renderPartsList(partsAll);
+}
+
+function filterParts() {
+  const q = document.getElementById('parts-picker-search').value.toLowerCase();
+  renderPartsList(partsAll.filter(p =>
+    (p.part_number || '').toLowerCase().includes(q) ||
+    (p.customer    || '').toLowerCase().includes(q)
+  ));
+}
+
+function renderPartsList(parts) {
+  const body = document.getElementById('parts-picker-body');
+  if (!parts.length) {
+    body.innerHTML = `<p style="padding:12px;color:var(--muted)">${esc(t('jobs.noPartsFound'))}</p>`;
+    return;
+  }
+  body.innerHTML = '';
+  for (const p of parts) {
+    const item = document.createElement('div');
+    item.className = 'jobs-picker-item';
+    item.innerHTML = `
+      <div style="font-weight:600;">${esc(p.part_number)}</div>
+      <div class="jobs-picker-item-sub">${esc(p.customer)} · ${esc(p.density_material)} · ${p.length_in}×${p.width_in}×${p.height_in}</div>
+    `;
+    item.addEventListener('click', () => {
+      addLineItemRow({
+        part_id:     p.id,
+        part_number: p.part_number,
+        description: `${p.density_material} ${p.length_in}×${p.width_in}×${p.height_in}`,
+        quantity:    1,
+        dimensions:  `${p.length_in}×${p.width_in}×${p.height_in}`,
+      });
+      document.getElementById('parts-picker').hidden = true;
+    });
+    body.appendChild(item);
+  }
+}
+
+/* ═══════════════════════════════════════════
+   Process pills
+═══════════════════════════════════════════ */
+
+function collectProcesses() {
+  const existing = editingJobId
+    ? (allJobs.find(j => j.id === editingJobId)?.processes || [])
+    : [];
+  return PROCESSES
+    .filter(def => document.getElementById(def.id)?.checked)
+    .map(def => {
+      const prev = existing.find(p => p.name === def.name);
+      return { name: def.name, completed: prev ? !!prev.completed : false };
+    });
+}
+
+async function toggleProcessPill(jobId, processName) {
+  const job = allJobs.find(j => j.id === jobId);
+  if (!job) return;
+  const procs = (Array.isArray(job.processes) ? job.processes : []).map(p => ({ ...p }));
+  const proc  = procs.find(p => p.name === processName);
+  if (!proc) return;
+  proc.completed = !proc.completed;
+  job.processes  = procs;
+  renderBoard(allJobs);
+  const r = await api.put('/api/jobs', { id: jobId, processes: procs });
+  if (!r.ok) {
+    proc.completed = !proc.completed;
+    job.processes  = procs;
+    renderBoard(allJobs);
+    showToast(t('jobs.errorPrefix', { msg: r.error || t('jobs.couldNotUpdateProcess') }));
+  }
+}
+
+/* ═══════════════════════════════════════════
+   Toast
+═══════════════════════════════════════════ */
+
+function showToast(msg) {
+  const t = document.getElementById('jobs-toast');
+  t.textContent = msg;
+  t.classList.add('visible');
+  clearTimeout(t._t);
+  t._t = setTimeout(() => t.classList.remove('visible'), 3200);
+}
+
+function getUser() {
+  return new Promise(resolve => {
+    if (window.__xpandaUser !== undefined) return resolve(window.__xpandaUser);
+    let attempts = 0;
+    const check = setInterval(() => {
+      if (window.__xpandaUser !== undefined || ++attempts > 20) {
+        clearInterval(check);
+        resolve(window.__xpandaUser || null);
+      }
+    }, 50);
+  });
+}
+
+/* ═══════════════════════════════════════════
+   BOL Viewer (job board)
+═══════════════════════════════════════════ */
+
+let _jobBolBlobUrl = null;
+let _jobBolFilename = 'BOL.pdf';
+
+async function viewBolForJob(jobId) {
+  if (!jobId) return;
+  try {
+    const { ok, data } = await api.get('/api/bols?job_id=' + encodeURIComponent(jobId));
+    if (!ok || !data?.bols?.length) { alert(t('jobs.noBolFound')); return; }
+    const bol = data.bols[data.bols.length - 1];
+    if (!window.BolShared) { alert(t('jobs.bolViewerNotReady')); return; }
+    const result = await BolShared.generatePdf([bol], { previewOnly: true });
+    if (_jobBolBlobUrl) { try { URL.revokeObjectURL(_jobBolBlobUrl); } catch {} }
+    _jobBolBlobUrl = result.blobUrl;
+    _jobBolFilename = `BOL_${bol.bol_number || bol.id}.pdf`;
+    document.getElementById('jobs-bol-view-iframe').src = _jobBolBlobUrl;
+    document.getElementById('jobs-bol-view-modal').hidden = false;
+  } catch (e) {
+    console.error('viewBolForJob failed:', e);
+    alert(t('jobs.failedToLoadBol'));
+  }
+}
+
+function closeBolViewModal() {
+  document.getElementById('jobs-bol-view-modal').hidden = true;
+  document.getElementById('jobs-bol-view-iframe').src = '';
+  if (_jobBolBlobUrl) { try { URL.revokeObjectURL(_jobBolBlobUrl); } catch {} _jobBolBlobUrl = null; }
+}
+
+function downloadBolFromViewer() {
+  if (!_jobBolBlobUrl) return;
+  const a = document.createElement('a');
+  a.href = _jobBolBlobUrl;
+  a.download = _jobBolFilename;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+}
+
+async function gateJobsWrite() {
+  try {
+    const user = await getUser();
+    if (!user || user.isAdministrator) return;
+
+    const perms = user.permissions || {};
+    if (perms['jobs']?.edit) return;
+
+    document.querySelectorAll('#btn-new-job, #btn-upload-slip, #modal-delete').forEach(el => el.style.display = 'none');
+    window.__readOnlyMode = true;
+  } catch {}
+}
+gateJobsWrite();
+</script>
+
+<!-- BOL viewer modal (job board) -->
+<div id="jobs-bol-view-modal" class="jobs-modal-overlay" hidden onclick="if(event.target===this)closeBolViewModal()" style="z-index:1100;">
+  <div style="background:var(--card-bg);border-radius:12px;max-width:95vw;width:95vw;max-height:95vh;height:95vh;display:flex;flex-direction:column;overflow:hidden;">
+    <div style="padding:10px 16px;border-bottom:1px solid var(--line);display:flex;justify-content:space-between;align-items:center;flex-shrink:0;">
+      <h3 style="margin:0;font-size:16px;font-weight:700;" data-i18n="jobs.billOfLading">Bill of Lading</h3>
+      <div style="display:flex;gap:8px;align-items:center;">
+        <button onclick="downloadBolFromViewer()" class="btn ghost small" data-i18n="jobs.download">Download</button>
+        <button onclick="closeBolViewModal()" aria-label="Close" data-i18n-attr="aria-label:jobs.close" style="background:none;border:none;font-size:24px;cursor:pointer;color:var(--muted);padding:0;line-height:1;">×</button>
+      </div>
+    </div>
+    <iframe id="jobs-bol-view-iframe" style="flex:1;width:100%;border:none;background:#525659;"></iframe>
+  </div>
+</div>
+
+<!-- Ship-to address verification: correction modal (Lob standardized vs entered) -->
+<div class="jobs-modal-overlay" id="address-correct-modal" hidden style="z-index:200;">
+  <div class="jobs-modal-panel" style="max-width:520px;" role="dialog" aria-modal="true" aria-labelledby="addr-correct-title">
+    <div class="jobs-modal-header">
+      <h2 id="addr-correct-title" style="font-size:16px;" data-i18n="jobs.verifyShipToAddress">Verify Ship-To Address</h2>
+    </div>
+    <div class="jobs-modal-body">
+      <p style="font-size:13px;color:var(--muted);margin:0 0 14px;" data-i18n="jobs.addressVerifyDesc">
+        The carrier's address verification suggests a standardized version of this address.
+      </p>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:14px;">
+        <div>
+          <p style="font-size:11px;font-weight:700;text-transform:uppercase;color:var(--muted);margin:0 0 4px;" data-i18n="jobs.entered">Entered</p>
+          <p id="addr-correct-entered" style="font-size:13px;line-height:1.5;margin:0;"></p>
+        </div>
+        <div>
+          <p style="font-size:11px;font-weight:700;text-transform:uppercase;color:var(--muted);margin:0 0 4px;" data-i18n="jobs.standardized">Standardized</p>
+          <p id="addr-correct-standardized" style="font-size:13px;line-height:1.5;margin:0;"></p>
+        </div>
+      </div>
+    </div>
+    <div class="jobs-modal-footer">
+      <button class="btn primary" id="addr-correct-use" data-i18n="jobs.useSuggested">Use suggested</button>
+      <button class="btn ghost" id="addr-correct-keep" data-i18n="jobs.keepOriginal">Keep original</button>
+    </div>
+  </div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf-lib/1.17.1/pdf-lib.min.js"></script>
+<script src="/logistics/bol-shared.js?v=320"></script>
+
+</body>
+</html>

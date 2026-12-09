@@ -15,31 +15,11 @@
 > **Rollout order is not decided**, so the sub-sections below are inventory, not sequence. A legacy page is
 > retired only after its v2 replacement has run on the floor without fallback use.
 
-### Job Board — legacy `jobs/index.html` (Classic Board) → `/v2/board` · ACTIVE TESTING, no retirement date
+### Job Board — legacy `jobs/index.html` (Classic Board) → `/v2/board` · CLASSIC RETIRED (jb-09)
 
-- [ ] **jb-09 — retire the legacy job board** once the floor has run on `/v2/board` without needing
-  Classic Board: remove `jobs/index.html`, `jobs-header.js`, `jobs-i18n.js`, `jobs-shared.css`,
-  `diversitech-labels.js`, `packing-slip-parser.js` + test page (confirm each is unreferenced first), the
-  home card's Classic Board button, the `shared-header.js` `/jobs/` active-state clause, the legacy
-  `GET /api/jobs` auto-archive sweep (v2 runs it since jb-01). (`routes/quickbooks.js` is already gone.) Keep every
-  `/api/jobs*` worker route — v2 calls them.
-- [ ] Blocker: qb-03 (QB review queue) is now built on `/v2/board`; see QuickBooks Intake (v2).
-- [ ] [Job Board] **P364 follow-up — legacy BOL viewer modal (`jobs-bol-view-modal`) has no explicit Print
-  button.** It only has Download (relies on the browser's native in-frame PDF toolbar for print).
-  P364 gave the v2 shared `PdfViewer` explicit Download + Print controls instead of relying on that
-  native toolbar (unreliable on tablets); the legacy BOL modal is now the odd one out. Low priority
-  — add an explicit Print button (`iframe.contentWindow.print()`, same pattern as v2) if it comes up
-  on the floor.
-- [ ] [Job Board] **P272 follow-up — unarchiving a legacy `status='archived'` row leaves it in a limbo state.**
-  Manual Unarchive now only clears `archived_at`, never writes `status` (P272, by design — a job's
-  real status should be restored exactly as it was). But for the finite legacy population backfilled
-  by P271 (real prior status unrecoverable), `status` is still literally the string `'archived'` —
-  unarchiving one of these clears `archived_at` but leaves `status='archived'`, which isn't a real
-  Kanban/list status (won't render in any Kanban column, shows a raw "archived" label in List view,
-  isn't in the editable-status set). Not destructive, and the legacy population shrinks over time as
-  new archives stop hitting this path — but if it comes up in practice, the fix is a small one-time
-  prompt (e.g. force such rows to a sane default like `'done'` on unarchive, with a toast explaining
-  why).
+- [x] **jb-09 — Classic Job Board retired.** `jobs/index.html` is a redirect stub to `/v2/board`; the originals
+  are in `jobs/_archived/` (reference only). Every `/api/jobs*` worker route stays — v2 calls them. Shipped
+  items in CHANGELOG → Job Board.
 
 ### Job Board redesign (jbr) · DONE (jbr-01 → jbr-05, shipped items in CHANGELOG → Job Board)
 
@@ -50,8 +30,6 @@ Series from the approved canvas ("v2 Home + Nav redesign" → Job Board page, 20
 - [ ] **Board rows: show shift (1st/2nd) next to crew** — needs `shifts` in `GET /v2/api/board` (jbr-04 left it out; no API change in that prompt).
 - [ ] **jbr-05 follow-up — dead `JobQuickEdit`.** No caller passes `OrderDetailModal`'s `quickEdit` prop, so
   `JobQuickEdit` never renders; remove the prop and the component (check `JobAssigneeChips` / `JobShiftChips` comments).
-- [ ] **Retire Classic Job Board (`jobs/index.html`).** Waiting on Willian Santos / Kevin Quintana trying the new
-  board. Pattern: lbr-11 (stubs + `_archived/`, keep `bol-shared.js`). Detailed file list: jb-09 above.
 - [ ] **jbr-01 follow-up — Steve: real print check.** Headless tests stub `print()`. On the floor PC and an iPad,
   tap **Print cut list** in the panel: the dialog must show the cut list, and printing must still work if the
   dialog stays open past ~1 s (the hidden frame is removed 1 s after `afterprint`, or 60 s at the latest).
@@ -179,7 +157,6 @@ Scope doc: `claude/change-warnings-scope.md` (Claude project). Sticky banners, n
 - [ ] Port the remaining legacy `/api/*` routes v2 still calls (`/api/jobs*`, `/api/auth*`, `/api/parts`,
   `/api/loading-assignments*`, `/api/load-builder-skus`, `/api/combos`, `/api/address`, `/api/assignable-users`,
   `/api/public`), then retire `_worker.js` and the Pages project.
-- [ ] **bol-print-01 follow-up — fontkit missing on two legacy BOL pages.** `jobs/index.html` and `logistics/loading.html` call `BolShared.generatePdf` but don't load `@pdf-lib/fontkit`, so their BOLs take the unembedded-Helvetica fallback (and have never drawn the cursive signature). Add the same fontkit `<script>` the other logistics pages use. *(dock-04: `logistics/loading.html` is now a redirect stub, so only `jobs/index.html` remains.)*
 
 ---
 
@@ -376,8 +353,8 @@ Scope doc: `claude/change-warnings-scope.md` (Claude project). Sticky banners, n
 ## Orders (v2)
 
 > **Status:** Orders/Production-board rework built (Phase 1 P337–P340 order entry, Phase 2 P341–P344
-> production board). jb-08 re-linked `/v2/board` and it is **live on the home card**, with a Classic Board
-> fallback. Both boards are in **active testing**; legacy retirement (jb-09) has no date. Reuses `jobs` +
+> production board). jb-08 re-linked `/v2/board` and it is **live on the home card**; jb-09 retired the
+> Classic board (`jobs/` is a redirect stub). Reuses `jobs` +
 > `job_line_items`; no new schema.
 
 - [ ] **Delete the `/v2/orders/desk` redirect** (`cutting-pilot/src/app/orders/desk/page.tsx`) after ~30 days of no hits. The desk has been `/v2/orders` since ord-dash-04 (2026-12-04).
@@ -397,8 +374,6 @@ Scope doc: `claude/change-warnings-scope.md` (Claude project). Sticky banners, n
 - [ ] **board-prints-01 follow-up — Sweep orphaned `job-prints/` R2 objects for deleted jobs.** Legacy
   `DELETE /api/jobs` drops the `job_prints` rows but leaves their `BOL_PHOTOS` objects under
   `job-prints/<jobId>/`. Add a sweep (or delete the prefix inline once the job delete moves to v2).
-- [ ] **ord-dims-01 follow-up — Classic Job Board parity for the blank-dims rule** (`jobs/index.html` `saveJob()`
-  plus legacy `/api/jobs` POST/PUT), if Classic stays in use. v2 order entry and the edit modal enforce it today.
 - [ ] **ord-dims-01 follow-up — decide whether QB-imported orders (review/apply) are held to the blank-dims rule.**
   Today `createJob` callers other than order entry skip it.
 - [ ] **ord-dims-01 follow-up — consider a stricter dims rule** ("must read as L × W × H, taper ranges allowed")
@@ -613,7 +588,6 @@ Scope doc: `claude/change-warnings-scope.md` (Claude project). Sticky banners, n
   if it lands low.
 - [ ] **bol-resize-01 follow-up — commodity auto-tier ignores a resized width** (tier still measured at default width);
   revisit if floor narrows commodity boxes often.
-- [ ] **Legacy editor resize UI** — not ported (Classic only passes `_size` through).
 - [ ] **bol-resize-01 follow-up — unstyled commodity overflow false positive.** With no box size set,
   `measureStyledField("commodity", …)` still scales from `COORDS.commodity`'s 13/28 rather than the auto tier the
   renderer uses, so 10 unstyled lines measure 280pt > 216 and the amber outline shows on a box that fits.
@@ -627,8 +601,8 @@ Scope doc: `claude/change-warnings-scope.md` (Claude project). Sticky banners, n
 
 - [ ] **Load Builder could pack a trailer group by stop order** (last stop loads first, at the wall). Scope only if Steve asks. (from stops-01)
 
-- **Legacy `.btn` elements ignore the `hidden` attribute (found jb-16).** `.btn { display: inline-flex }` in `shared/components.css` beats it, so anything shown/hidden that way stays visible. Still affected on Classic: `#modal-delete` (Delete Job) and `#btn-edit-zones` (`jobs/index.html`); other legacy pages importing `components.css` weren't checked for `.hidden` toggles. jb-16 fixed only the two trailer-group buttons, in `jobs-shared.css`. Likely one line, `.btn[hidden] { display: none; }`, but it changes what users see across every legacy module, so check which buttons disappear first.
-> Items mentioning the job form/job card target v2 (`/v2/orders` entry, `/v2/board`) going forward; the legacy board is in testing only.
+- **Legacy `.btn` elements ignore the `hidden` attribute (found jb-16).** `.btn { display: inline-flex }` in `shared/components.css` beats it, so anything shown/hidden that way stays visible. The Classic board's cases left with it (jb-09); the legacy pages still importing `components.css` weren't checked for `.hidden` toggles. Likely one line, `.btn[hidden] { display: none; }`, but it changes what users see across every legacy module, so check which buttons disappear first.
+> Items mentioning the job form/job card target v2 (`/v2/orders` entry, `/v2/board`); the legacy board is retired (jb-09).
 
 - [ ] Assignments still go through legacy /api/jobs/:id/assignments — port to /v2/api/orders/:id/assignments with the shell/worker phase.
 - [ ] **Taper-aware dimension parsing downstream (from slip-parse-06).** `thin>thick` dims (parser output and the
@@ -655,7 +629,7 @@ Scope doc: `claude/change-warnings-scope.md` (Claude project). Sticky banners, n
 - [ ] Create packet feature with Bill of Materials (BOM)
 - [ ] Recurring jobs / job templates — "duplicate as template" or "create from previous" for repeat customers (e.g. DiversiTech, All Florida Weatherproofing)
 - [ ] Label printing — UL labels (DiversiTech labels shipped in P421)
-- [ ] P421 follow-up — real BATCH numbers on DiversiTech labels once production batch tracking exists (currently a hard-coded constant, `40F26267N` since dtl-batch-01; changing it means editing both `jobs/diversitech-labels.js` and `cutting-pilot/src/lib/diversitechLabels.ts`)
+- [ ] P421 follow-up — real BATCH numbers on DiversiTech labels once production batch tracking exists (currently a hard-coded constant, `40F26267N` since dtl-batch-01; `cutting-pilot/src/lib/diversitechLabels.ts`; the legacy copy is archived since jb-09)
 - [ ] P421 follow-up — licensed CG Triumvirate Condensed Bold TTF + fontkit embed for DiversiTech labels, to exactly match the Labelife source (currently `StandardFonts.HelveticaBold`)
 - [ ] P421 follow-up — wire DiversiTech label generation into job creation (currently print-on-demand from the job card only)
 
@@ -667,8 +641,6 @@ schedule badge):**
   `qty_target: null` via `hb-chunk-override`).
 - [ ] When the hole-cutter dashboard reaches the floor, switch `/v2/schedule`'s chunk display from
   required to on-hand vs cut (`hc_slots`).
-- [ ] **hbplan-01 follow-up — legacy Classic Job Board cut list prints only the auto nest.** `jobs/index.html`
-  ignores `jobs.hb_chunk_plan` (custom chunk lists are v2-only). Leave as is unless asked.
 - [ ] **hbplan-01 follow-up — drop the dormant auto-nest chunk page** from the v2 cut list once floor adoption
   of custom chunk lists is confirmed (Steve's call). The auto nest stays the fallback until then.
 
@@ -681,7 +653,7 @@ schedule badge):**
   host (Pages analytics filtered to that host, or a temporary log line + wrangler tail).
 - [ ] Dashboard KPIs / metrics panel — homepage widget showing jobs by status, BOLs generated this week, shipments pending/in-transit/delivered, most-used parts *(adds new endpoints)*
 - [ ] **JS-built table/card content doesn't re-render on language switch (`xpanda:langchange`)** — found 2026-09-04 during the Reports i18n phase (advisor-flagged), but present across every module this sweep has touched so far. `shared/i18n.js`'s `apply(root)` walks `[data-i18n]`/`[data-i18n-attr]`/`[data-i18n-placeholder]` and re-runs on `xpanda:langchange`, but rows/cells built by JS via `innerHTML`/template literals at data-load time (Job Board's `renderList`/`buildCard`, Manufacturing's cut-list rows, QC's dynamically-built rows, Reports' `renderTable`/`sessionsTable`/`cutItemsTable`/invoice groups, etc.) carry no `data-i18n` nodes at all — a language switch after data has loaded leaves that content frozen in whichever language was active at render time until the next reload/refetch. Two narrower instances of the same root cause (a rebuilt placeholder `<option>` losing its tag) were fixed directly in Reports (`incidents/list.html`, `cutting/index.html` — see the i18n sweep bullet above), but the general case — full tables/cards — needs a platform-wide fix, not a per-page patch: likely a shared `xpanda:langchange` listener convention that re-invokes each page's own render function. Revisit once the sweep reaches full-module coverage; not blocking since content is correct on load and after any refetch.
-- [ ] Legacy pages (shared/tokens.css) may have the same on-color misuse — audit separately. (ui-tokens-01: `color: var(--danger-text)` appears in `shared/components.css`, `jobs/jobs-shared.css`, `jobs/index.html`, `logistics/logistics-shared.css`, `account/password.html`.)
+- [ ] Legacy pages (shared/tokens.css) may have the same on-color misuse — audit separately. (ui-tokens-01: `color: var(--danger-text)` appears in `shared/components.css`, `logistics/logistics-shared.css`, `account/password.html`.)
 - [ ] v2-wide flat styling pass — shared `Modal.tsx` (`rounded-2xl`/`shadow-xl`), `PlatformHeader`, and other boards to the dock-01 standard (≤4px radius, no decorative shadow).
 
 ---

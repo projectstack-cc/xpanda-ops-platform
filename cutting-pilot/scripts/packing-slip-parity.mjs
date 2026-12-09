@@ -1,7 +1,7 @@
 // scripts/packing-slip-parity.mjs
 // slip-parse-04: packing-slip parser harness — runs BOTH parsers on every committed fixture in
 // src/lib/packingSlipFixtures.ts (scrubbed raw pdf.js items, no PDFs, no pdf.js, no network):
-//   - legacy  jobs/packing-slip-parser.js  (loaded in node:vm, window.PackingSlipParser._internal.parseDoc)
+//   - legacy  jobs/_archived/packing-slip-parser.js  (jb-09: archived with the Classic board) (loaded in node:vm, window.PackingSlipParser._internal.parseDoc)
 //   - v2      src/lib/packingSlip.ts       (_internal.parseDoc)
 // For each fixture it checks the fixture's `expect` against EACH parser, then a legacy↔v2 parity
 // check on the normalized line items + doc-level offload-zone output (slip-parse-05). Plus a
@@ -22,7 +22,7 @@ import { hbSlipDims } from "../src/lib/partMatch.ts";
 import { bdftPerPiece } from "../src/lib/bdft.ts";
 
 const here = dirname(fileURLToPath(import.meta.url));
-const legacyPath = join(here, "..", "..", "jobs", "packing-slip-parser.js");
+const legacyPath = join(here, "..", "..", "jobs", "_archived", "packing-slip-parser.js");
 
 // ── Load the legacy parser (an IIFE that assigns window.PackingSlipParser) ──
 const legacySrc = await readFile(legacyPath, "utf8");

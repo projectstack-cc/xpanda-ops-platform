@@ -10,7 +10,7 @@
 // loading i18n.js/i18n-common.js here would make them available only *after* the nav HTML that
 // needs them has already been built with English fallback text. Instead, every
 // <module>-header.js shim document.write's i18n.js + i18n-common.js as its own preceding
-// <script> tags, before document.write'ing this file — see e.g. jobs/jobs-header.js.
+// <script> tags, before document.write'ing this file — see e.g. manufacturing/manufacturing-header.js.
 
 // ThemeManager — loaded from /shared/theme.js so homepage and all module pages share one mechanism.
 if (!window.__xpandaThemeLoaded) {
@@ -154,7 +154,7 @@ if (!window.__xpandaPwaInstallLoaded) {
         { label: t('common.admin', null, 'Admin'),          href: '/v2/admin',         perm: 'admin' },
       ];
       var _links = _mods.map(function (m) {
-        var active = _p.startsWith(m.href) || (m.href === '/v2/board' && _p.startsWith('/jobs/')) || (m.href === '/v2/qc' && _p.startsWith('/qc/'));
+        var active = _p.startsWith(m.href) || (m.href === '/v2/qc' && _p.startsWith('/qc/'));
         return '<a href="' + m.href + '" class="nav-link' + (active ? ' active' : '') + '" data-nav-perm="' + m.perm + '">' + m.label + '</a>';
       }).join('');
       var _ham = '<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/></svg>';

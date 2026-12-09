@@ -38,7 +38,7 @@ Foam Purchase Orders (2).xlsx
 
 # Labelife source label definition for the P421 DiversiTech label rework — kept local only, same
 # policy as above. The parsed geometry (element x/y/w/h, font sizes, bold weights) is committed in
-# jobs/diversitech-labels.js's DIVERSITECH_LAYOUT constant instead.
+# jobs/_archived/diversitech-labels.js's DIVERSITECH_LAYOUT constant instead.
 H1840.aml
 
 # Customer invoice and freight files — kept local only (contains pricing)
