@@ -1,36 +1,193 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Menu, X } from "lucide-react";
+import { usePathname } from "next/navigation";
+import { ChevronDown, Menu, Settings, X } from "lucide-react";
 import ThemeToggle from "@/components/ThemeToggle";
 import NotificationBell from "@/components/NotificationBell";
 import SignOutSessionModal, { type OpenSession } from "@/components/SignOutSessionModal";
+import { ADMIN_ITEM, activeGroup, activeHref, canSeeItem, visibleGroups, type VisibleGroup } from "@/lib/nav";
 
 // Schedule board only (`autoHide` prop) — idle delay before the overlay nav auto-hides.
 const NAV_AUTO_HIDE_IDLE_MS = 5_000;
 
-const NAV_MODULES = [
-  { label: "Job board",     href: "/v2/board",       perm: "jobs" },
-  { label: "Orders",        href: "/v2/orders",      perm: "orders" },
-  { label: "Logistics",     href: "/v2/logistics",      perm: "logistics.dashboard" },
-  { label: "Manufacturing", href: "/manufacturing/",  perm: "manufacturing.calculators" },
-  // Future: if a dedicated Cutting link is surfaced, gate it behind perm: "manufacturing.cutting"
-  // and place it after Manufacturing. DO NOT add it now — cutting is reached via Manufacturing (legacy nesting).
-  { label: "Block nesting", href: "/v2/blocks",       perm: "manufacturing.blocks" },
-  { label: "Schedule",      href: "/v2/schedule",     perm: "schedule" },
-  { label: "Tasks",         href: "/v2/tasks",        perm: "tasks.manage" },
-  { label: "Production",    href: "/v2/production",   perm: "production.log" },
-  { label: "QC",            href: "/v2/qc",           perm: "qc" },
-  { label: "Reports",       href: "/v2/reports",      perm: "reports" },
-  { label: "Safety",        href: "/v2/safety",       perm: "safety" },
-  { label: "Admin",         href: "/v2/admin",        perm: "admin" },
-] as const;
+// nav-01: desktop group menus — mouse hover opens after this delay, leaving button + menu closes after
+// the close delay (so a diagonal move into the menu doesn't close it). Touch/pen never open on hover.
+const MENU_HOVER_OPEN_MS = 80;
+const MENU_HOVER_CLOSE_MS = 200;
 
-// The v2 cutting board lives at /v2/cutting but belongs to the Manufacturing module.
-// Map it to the Manufacturing nav entry so operators see which module they're in.
-function isNavActive(href: string, currentPath: string): boolean {
-  if (currentPath.startsWith("/v2/cutting") && href === "/manufacturing/") return true;
-  return currentPath.startsWith(href);
+const ACTIVE_TINT = "color-mix(in srgb, var(--brand) 8%, transparent)";
+
+/** nav-01: one desktop nav group — a WAI-ARIA menu button + its menu (or a plain link when `single`). */
+function DesktopNavGroup({
+  group,
+  open,
+  isActiveGroup,
+  activeItemHref,
+  onOpen,
+  onClose,
+  onToggle,
+}: {
+  group: VisibleGroup;
+  open: boolean;
+  isActiveGroup: boolean;
+  activeItemHref: string | null;
+  onOpen: () => void;
+  onClose: () => void;
+  onToggle: () => void;
+}) {
+  const buttonRef = useRef<HTMLButtonElement>(null);
+  const menuRef = useRef<HTMLDivElement>(null);
+  const openTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const closeTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const focusFirstOnOpen = useRef<"first" | null>(null);
+
+  const clearTimers = () => {
+    if (openTimer.current) clearTimeout(openTimer.current);
+    if (closeTimer.current) clearTimeout(closeTimer.current);
+    openTimer.current = closeTimer.current = null;
+  };
+  useEffect(() => clearTimers, []);
+
+  // Keyboard open → focus the first item once the menu is shown.
+  useEffect(() => {
+    if (open && focusFirstOnOpen.current) {
+      focusFirstOnOpen.current = null;
+      menuRef.current?.querySelector<HTMLElement>('[role="menuitem"]')?.focus();
+    }
+  }, [open]);
+
+  const baseClass = [
+    "inline-flex items-center gap-1 px-3 md:max-lg:px-1 py-1.5 text-[13px] font-medium rounded-lg whitespace-nowrap min-h-[36px] no-underline transition-colors border-0 cursor-pointer",
+    "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand)] focus-visible:ring-offset-1",
+  ].join(" ");
+
+  if (group.single) {
+    const item = group.items[0];
+    const active = activeItemHref === item.href;
+    return (
+      <a
+        href={item.href}
+        className={[baseClass, active ? "text-[var(--brand)] font-semibold" : "text-muted hover:text-text hover:bg-[var(--ghost-bg)]"].join(" ")}
+        style={active ? { background: ACTIVE_TINT, boxShadow: "inset 0 -2px 0 var(--brand)" } : undefined}
+        aria-current={active ? "page" : undefined}
+      >
+        {item.label}
+      </a>
+    );
+  }
+
+  const menuId = `platform-nav-menu-${group.id}`;
+  const buttonId = `platform-nav-button-${group.id}`;
+  const items = () => Array.from(menuRef.current?.querySelectorAll<HTMLElement>('[role="menuitem"]') ?? []);
+
+  return (
+    <div
+      className="relative"
+      onPointerEnter={(e) => {
+        if (e.pointerType !== "mouse") return;
+        if (closeTimer.current) { clearTimeout(closeTimer.current); closeTimer.current = null; }
+        if (!open && !openTimer.current) {
+          openTimer.current = setTimeout(() => { openTimer.current = null; onOpen(); }, MENU_HOVER_OPEN_MS);
+        }
+      }}
+      onPointerLeave={(e) => {
+        if (e.pointerType !== "mouse") return;
+        if (openTimer.current) { clearTimeout(openTimer.current); openTimer.current = null; }
+        if (open && !closeTimer.current) {
+          closeTimer.current = setTimeout(() => { closeTimer.current = null; onClose(); }, MENU_HOVER_CLOSE_MS);
+        }
+      }}
+      onBlur={(e) => {
+        // Tab out of the button + menu closes it.
+        if (open && !e.currentTarget.contains(e.relatedTarget as Node | null)) onClose();
+      }}
+    >
+      <button
+        ref={buttonRef}
+        id={buttonId}
+        type="button"
+        aria-haspopup="menu"
+        aria-expanded={open}
+        aria-controls={menuId}
+        onClick={() => { clearTimers(); onToggle(); }}
+        onKeyDown={(e) => {
+          if (e.key === "Enter" || e.key === " " || e.key === "ArrowDown") {
+            e.preventDefault();
+            clearTimers();
+            if (open) items()[0]?.focus();
+            else { focusFirstOnOpen.current = "first"; onOpen(); }
+          } else if (e.key === "Escape" && open) {
+            e.preventDefault();
+            onClose();
+          }
+        }}
+        className={[
+          baseClass,
+          isActiveGroup ? "text-[var(--brand)] font-semibold" : "text-muted hover:text-text hover:bg-[var(--ghost-bg)] bg-transparent",
+          open && !isActiveGroup ? "text-text bg-[var(--ghost-bg)]" : "",
+        ].join(" ")}
+        style={isActiveGroup ? { background: ACTIVE_TINT, boxShadow: "inset 0 -2px 0 var(--brand)" } : undefined}
+      >
+        {group.label}
+        <ChevronDown
+          size={14}
+          aria-hidden="true"
+          className={["transition-transform motion-reduce:transition-none", open ? "rotate-180" : ""].join(" ")}
+        />
+      </button>
+      <div
+        ref={menuRef}
+        id={menuId}
+        role="menu"
+        aria-labelledby={buttonId}
+        hidden={!open}
+        onKeyDown={(e) => {
+          const list = items();
+          const i = list.indexOf(document.activeElement as HTMLElement);
+          let next: number | null = null;
+          if (e.key === "ArrowDown") next = (i + 1) % list.length;
+          else if (e.key === "ArrowUp") next = (i - 1 + list.length) % list.length;
+          else if (e.key === "Home") next = 0;
+          else if (e.key === "End") next = list.length - 1;
+          else if (e.key === "Escape") {
+            e.preventDefault();
+            onClose();
+            buttonRef.current?.focus();
+            return;
+          }
+          if (next !== null) {
+            e.preventDefault();
+            list[next]?.focus();
+          }
+        }}
+        className="absolute left-0 top-full mt-1 z-50 min-w-[220px] p-2 bg-surface border border-[var(--line)] rounded-xl"
+        style={{ boxShadow: "var(--shadow-md)" }}
+      >
+        {group.items.map((item) => {
+          const active = activeItemHref === item.href;
+          return (
+            <a
+              key={item.href}
+              href={item.href}
+              role="menuitem"
+              tabIndex={-1}
+              aria-current={active ? "page" : undefined}
+              className={[
+                "flex flex-col justify-center px-3 min-h-[40px] rounded-lg text-[13px] no-underline whitespace-nowrap transition-colors",
+                "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand)] focus:bg-[var(--ghost-bg)]",
+                active ? "text-[var(--brand)] font-semibold" : "text-text font-medium hover:bg-[var(--ghost-bg)]",
+              ].join(" ")}
+              style={active ? { background: ACTIVE_TINT } : undefined}
+            >
+              <span>{item.label}</span>
+              {item.desc && <span className="text-[11px] font-normal text-muted leading-tight pb-1">{item.desc}</span>}
+            </a>
+          );
+        })}
+      </div>
+    </div>
+  );
 }
 
 interface PlatformHeaderProps {
@@ -67,11 +224,36 @@ export default function PlatformHeader({
     busy: boolean;
   }>({ open: false, sessions: [], busy: false });
 
+  // nav-01: the one open desktop group menu (only one at a time). The ref lets the autoHide idle timer
+  // see it: while a menu is open the header stays revealed.
+  const [openGroupId, setOpenGroupId] = useState<string | null>(null);
+  const openGroupRef = useRef<string | null>(null);
+  openGroupRef.current = openGroupId;
+  const desktopNavRef = useRef<HTMLDivElement>(null);
+
   const reveal = useCallback(() => {
     setRevealed(true);
     if (hideTimerRef.current) clearTimeout(hideTimerRef.current);
-    hideTimerRef.current = setTimeout(() => setRevealed(false), NAV_AUTO_HIDE_IDLE_MS);
+    hideTimerRef.current = setTimeout(() => {
+      if (!openGroupRef.current) setRevealed(false);
+    }, NAV_AUTO_HIDE_IDLE_MS);
   }, []);
+
+  // nav-01: closing a menu restarts the idle timer (autoHide), so the header hides after the usual idle.
+  useEffect(() => {
+    if (autoHide && openGroupId === null && revealed) reveal();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [openGroupId]);
+
+  // nav-01: click/tap outside the desktop nav closes the open menu (menus, not modals — scope doc).
+  useEffect(() => {
+    if (!openGroupId) return;
+    const onDown = (e: PointerEvent) => {
+      if (!desktopNavRef.current?.contains(e.target as Node)) setOpenGroupId(null);
+    };
+    document.addEventListener("pointerdown", onDown);
+    return () => document.removeEventListener("pointerdown", onDown);
+  }, [openGroupId]);
 
   useEffect(() => {
     if (!autoHide) return;
@@ -86,9 +268,29 @@ export default function PlatformHeader({
     };
   }, [autoHide, reveal]);
 
-  const visibleModules = NAV_MODULES.filter(
-    (m) => isAdmin || permissions[m.perm]?.view
+  const groups = visibleGroups(isAdmin, permissions);
+  // nav-01: highlight from the real route when it names a nav item (several pages pass their parent path,
+  // e.g. the Marina pages pass "/v2/qc"); otherwise the caller's currentPath, as before. usePathname() has
+  // no basePath, so "/v2" is put back.
+  const routePath = usePathname();
+  const realPath = routePath ? "/v2" + (routePath === "/" ? "" : routePath) : null;
+  const navPath = realPath && activeHref(realPath) ? realPath : currentPath;
+  const activeItemHref = activeHref(navPath);
+  const activeGroupId = activeGroup(navPath);
+  const showAdmin = canSeeItem(ADMIN_ITEM, isAdmin, permissions);
+  const adminActive = activeItemHref === ADMIN_ITEM.href;
+
+  // Mobile drawer: the group containing the current page starts expanded, the others collapsed.
+  const [expandedGroups, setExpandedGroups] = useState<Set<string>>(
+    () => new Set(activeGroupId ? [activeGroupId] : [])
   );
+  const toggleExpanded = (id: string) =>
+    setExpandedGroups((s) => {
+      const n = new Set(s);
+      if (n.has(id)) n.delete(id);
+      else n.add(id);
+      return n;
+    });
 
   const canSeeCutting = isAdmin || !!permissions["manufacturing.cutting"]?.view;
 
@@ -194,27 +396,21 @@ export default function PlatformHeader({
         </a>
 
         {/* Desktop nav links (hidden below md) */}
-        <div className="hidden md:flex items-center flex-1 gap-0.5 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-          {visibleModules.map((m) => {
-            const active = isNavActive(m.href, currentPath);
-            return (
-              <a
-                key={m.href}
-                href={m.href}
-                className={[
-                  "inline-flex items-center px-3 py-1.5 text-[13px] font-medium rounded-lg whitespace-nowrap min-h-[36px] no-underline transition-colors",
-                  "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand)] focus-visible:ring-offset-1",
-                  active
-                    ? "text-[var(--brand)] font-semibold"
-                    : "text-muted hover:text-text hover:bg-[var(--ghost-bg)]",
-                ].join(" ")}
-                style={active ? { background: "color-mix(in srgb, var(--brand) 8%, transparent)" } : undefined}
-              >
-                {m.label}
-              </a>
-            );
-          })}
-        </div>
+        {/* nav-01: grouped dropdowns. No overflow-x-auto here — it would clip the menus. */}
+        <nav aria-label="Main" ref={desktopNavRef} className="hidden md:flex items-center flex-1 gap-0.5">
+          {groups.map((g) => (
+            <DesktopNavGroup
+              key={g.id}
+              group={g}
+              open={openGroupId === g.id}
+              isActiveGroup={activeGroupId === g.id}
+              activeItemHref={activeItemHref}
+              onOpen={() => setOpenGroupId(g.id)}
+              onClose={() => setOpenGroupId((cur) => (cur === g.id ? null : cur))}
+              onToggle={() => setOpenGroupId((cur) => (cur === g.id ? null : g.id))}
+            />
+          ))}
+        </nav>
 
         {/* Mobile flex spacer */}
         <div className="flex-1 md:hidden" />
@@ -236,7 +432,24 @@ export default function PlatformHeader({
 
         {/* Desktop right actions (hidden below md) */}
         <div className="hidden md:flex items-center gap-2 shrink-0">
-          <span className="text-xs font-mono tabular-nums text-muted">{userName}</span>
+          {showAdmin && (
+            <a
+              href={ADMIN_ITEM.href}
+              aria-label="Admin"
+              title="Admin"
+              aria-current={adminActive ? "page" : undefined}
+              className={[
+                "inline-flex items-center justify-center w-9 h-9 rounded-lg no-underline transition-colors",
+                "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand)] focus-visible:ring-offset-1",
+                adminActive ? "text-[var(--brand)]" : "text-muted hover:text-text hover:bg-[var(--ghost-bg)]",
+              ].join(" ")}
+              style={adminActive ? { background: ACTIVE_TINT, boxShadow: "inset 0 -2px 0 var(--brand)" } : undefined}
+            >
+              <Settings size={18} aria-hidden="true" />
+            </a>
+          )}
+          {/* nav-01: hidden md→lg so the five groups + right cluster fit at 768 whatever the name's length */}
+          <span className="text-xs font-mono tabular-nums text-muted md:max-lg:hidden">{userName}</span>
           {/* account-pw-01: legacy-hosted self-service page — plain <a> so basePath /v2 isn't applied */}
           <a
             href="/account/password"
@@ -264,26 +477,67 @@ export default function PlatformHeader({
           id="platform-nav-drawer"
           className="md:hidden flex flex-col border-t border-[var(--line)] bg-surface"
         >
-          {visibleModules.map((m) => {
-            const active = isNavActive(m.href, currentPath);
+          {/* nav-01: groups as accordions; single-item groups and Admin are plain links. */}
+          {(() => {
+            const drawerLink = (href: string, label: string, indent: boolean) => {
+              const active = activeItemHref === href;
+              return (
+                <a
+                  key={href}
+                  href={href}
+                  onClick={() => setDrawerOpen(false)}
+                  aria-current={active ? "page" : undefined}
+                  className={[
+                    "flex items-center min-h-[44px] w-full text-[13px] font-medium no-underline transition-colors",
+                    indent ? "pl-8 pr-4" : "px-4",
+                    "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand)]",
+                    active
+                      ? "text-[var(--brand)] font-semibold"
+                      : "text-muted hover:text-text hover:bg-[var(--ghost-bg)]",
+                  ].join(" ")}
+                  style={active ? { background: ACTIVE_TINT } : undefined}
+                >
+                  {label}
+                </a>
+              );
+            };
             return (
-              <a
-                key={m.href}
-                href={m.href}
-                onClick={() => setDrawerOpen(false)}
-                className={[
-                  "flex items-center px-4 min-h-[44px] w-full text-[13px] font-medium no-underline transition-colors",
-                  "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand)]",
-                  active
-                    ? "text-[var(--brand)] font-semibold"
-                    : "text-muted hover:text-text hover:bg-[var(--ghost-bg)]",
-                ].join(" ")}
-                style={active ? { background: "color-mix(in srgb, var(--brand) 8%, transparent)" } : undefined}
-              >
-                {m.label}
-              </a>
+              <>
+                {groups.map((g) => {
+                  if (g.single) return drawerLink(g.items[0].href, g.items[0].label, false);
+                  const expanded = expandedGroups.has(g.id);
+                  const isActiveGroup = activeGroupId === g.id;
+                  const panelId = `platform-drawer-group-${g.id}`;
+                  return (
+                    <div key={g.id}>
+                      <button
+                        type="button"
+                        aria-expanded={expanded}
+                        aria-controls={panelId}
+                        onClick={() => toggleExpanded(g.id)}
+                        className={[
+                          "flex items-center justify-between px-4 min-h-[52px] w-full text-[13px] border-0 cursor-pointer text-left bg-transparent transition-colors",
+                          "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand)]",
+                          isActiveGroup ? "text-[var(--brand)] font-semibold" : "text-text font-medium hover:bg-[var(--ghost-bg)]",
+                        ].join(" ")}
+                      >
+                        {g.label}
+                        <ChevronDown
+                          size={16}
+                          aria-hidden="true"
+                          className={["transition-transform motion-reduce:transition-none", expanded ? "rotate-180" : ""].join(" ")}
+                        />
+                      </button>
+                      <div id={panelId} hidden={!expanded}>
+                        {g.items.map((i) => drawerLink(i.href, i.label, true))}
+                      </div>
+                    </div>
+                  );
+                })}
+                {showAdmin && drawerLink(ADMIN_ITEM.href, ADMIN_ITEM.label, false)}
+              </>
             );
-          })}
+          })()}
           <div className="flex items-center gap-3 px-4 py-3 border-t border-[var(--line)]">
             <span className="text-xs font-mono tabular-nums text-muted">{userName}</span>
             <a

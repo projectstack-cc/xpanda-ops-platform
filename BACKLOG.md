@@ -157,6 +157,8 @@ Scope doc: `claude/change-warnings-scope.md` (Claude project). Sticky banners, n
 - [ ] Port the remaining legacy `/api/*` routes v2 still calls (`/api/jobs*`, `/api/auth*`, `/api/parts`,
   `/api/loading-assignments*`, `/api/load-builder-skus`, `/api/combos`, `/api/address`, `/api/assignable-users`,
   `/api/public`), then retire `_worker.js` and the Pages project.
+- [ ] **`/manufacturing/` tile page** — its tiles move to the home page Tools tile in the shell phase (nav-01 took
+  the Manufacturing link out of the v2 nav; both calculators are under Tools).
 
 ---
 
@@ -648,6 +650,11 @@ schedule badge):**
 
 ## Admin / Platform
 
+- [x] **nav-01 — grouped top nav (dropdowns) in `PlatformHeader`.** Five groups (Orders · Logistics · Floor ·
+  Tools · Quality) + an Admin gear; the `/manufacturing/` link left the nav. Shipped items in CHANGELOG → Admin / Platform.
+- [ ] **Nav badges (e.g. BOL email queue count)** — needs a cheap count endpoint; not in nav-01.
+- [ ] **nav-01 follow-up — real-name check at 768.** The user name is hidden between `md` and `lg` so the row fits
+  at 768 whatever the name's length; Steve to confirm on a floor tablet that nothing else needs it there.
 - [ ] Remove temporary `pages.dev` → `xpandaops.com` redirect from `_worker.js/index.js` once all internal links/bookmarks confirmed updated.
   Decision 2026-10-05: hold until access logs confirm no traffic on the pages.dev
   host (Pages analytics filtered to that host, or a temporary log line + wrangler tail).
