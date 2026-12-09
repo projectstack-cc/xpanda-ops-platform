@@ -2,15 +2,15 @@
 // One outbound shipment row for the /v2/logistics dashboard table. Presentational only —
 // ShipmentDashboard owns data + refetch, BolActions owns the Build Load / Generate-View BOL
 // buttons (kept separate so it can also be reused wherever else BOL actions get surfaced).
-import { Fragment } from "react";
-import { ChevronDown, ChevronRight } from "lucide-react";
+// lgx-c-02: a row click opens the shipment side panel (ShipmentPanel) via onOpen -- it was the edit
+// modal; Edit shipment now lives in the panel footer. The "View details" toggle and the drill-down
+// <tr> are gone (the panel replaced them). The open row gets the Job Board's --info-bg + 3px inset bar.
 import BolActions from "./BolActions";
-import ShipmentDetailPanel from "./ShipmentDetailPanel";
 import { formatDuration } from "@/lib/time";
 import { formatEtDateTime } from "@/lib/etDateTime";
 import { formatUsdCents } from "@/lib/money";
 import { capLoadTimesLabel } from "@/lib/loadTimes";
-import type { ShipmentDetail, ShipmentListItem } from "./types";
+import type { ShipmentListItem } from "./types";
 import { LiveLoadChip, liveTimeLabel } from "@/components/LiveLoadMarker";
 import StopChip from "@/components/StopChip";
 
@@ -57,7 +57,7 @@ export function CustomerPickupBadge() {
   );
 }
 
-function fmtDate(dateStr: string | null): string {
+export function fmtDate(dateStr: string | null): string {
   if (!dateStr) return "—";
   const [y, m, d] = dateStr.split("-").map(Number);
   if (!y || !m || !d) return dateStr;
@@ -72,7 +72,7 @@ function fmtNum(n: number | string | null): string {
 
 // driving-car is a free-flow, no-traffic car ETA -- labeled as such via title tooltip so it's
 // never mistaken for a truck-accurate delivery estimate.
-function DistanceEta({ shipment: s }: { shipment: ShipmentListItem }) {
+export function DistanceEta({ shipment: s }: { shipment: ShipmentListItem }) {
   if (s.distance_status === "unavailable") {
     return <span className="text-sm text-muted">—</span>;
   }
@@ -95,34 +95,28 @@ interface ShipmentRowProps {
   shipment: ShipmentListItem;
   onViewBol: (jobId: string) => void;
   onGenerateBol: (jobId: string) => void;
-  onEdit: (shipment: ShipmentListItem) => void;
-  expanded: boolean;
-  onToggleExpand: (id: string) => void;
-  detailCache: Map<string, ShipmentDetail>;
-  canManageLoading: boolean;
-  onShipDaysSaved: () => void;
+  onOpen: (shipment: ShipmentListItem) => void;
+  /** lgx-c-02: this row's shipment is open in the side panel. */
+  selected?: boolean;
 }
 
 export default function ShipmentRow({
   shipment: s,
   onViewBol,
   onGenerateBol,
-  onEdit,
-  expanded,
-  onToggleExpand,
-  detailCache,
-  canManageLoading,
-  onShipDaysSaved,
+  onOpen,
+  selected = false,
 }: ShipmentRowProps) {
   const carrier = s.carrier || "—";
   const isPickup = Boolean(s.is_customer_pickup);
   const liveLoads = entryLiveLoads(s);
 
   return (
-    <Fragment>
       <tr
-        className="border-b border-[var(--line)] last:border-0 cursor-pointer hover:bg-[var(--ghost-bg)] transition-colors"
-        onClick={() => onEdit(s)}
+        className={`border-b border-[var(--line)] last:border-0 cursor-pointer transition-colors ${
+          selected ? "bg-[var(--info-bg)] shadow-[inset_3px_0_0_var(--info-text)]" : "hover:bg-[var(--ghost-bg)]"
+        }`}
+        onClick={() => onOpen(s)}
       >
         <td className="px-3 py-[8.8px] align-top">
           <div className="font-mono tabular-nums text-sm font-semibold text-text">
@@ -142,24 +136,6 @@ export default function ShipmentRow({
           <div className="text-xs text-muted whitespace-normal break-words" title={s.customer || ""}>
             {s.customer || "Unknown"}
           </div>
-          {s.job_id && (
-            <button
-              type="button"
-              onClick={(e) => {
-                e.stopPropagation();
-                onToggleExpand(s.entry_key ?? s.id);
-              }}
-              className="inline-flex items-center gap-0.5 text-xs text-[var(--brand)] hover:underline cursor-pointer"
-              aria-expanded={expanded}
-            >
-              {expanded ? (
-                <ChevronDown size={12} className="shrink-0" aria-hidden="true" />
-              ) : (
-                <ChevronRight size={12} className="shrink-0" aria-hidden="true" />
-              )}
-              {expanded ? "Hide details" : "View details"}
-            </button>
-          )}
         </td>
         <td className="px-3 py-[8.8px] align-top text-sm text-text">
           <div>{fmtDate(s.day_date ?? s.ship_date)}</div>
@@ -171,13 +147,13 @@ export default function ShipmentRow({
               {capLoadTimesLabel(s.delivery_time)}
             </div>
           )}
-          {/* dlv-04: the schedule sheet changed a load's time — tap opens the drill-down (per-load list + Acknowledge). */}
+          {/* dlv-04: the schedule sheet changed a load's time — tap opens the panel (per-load list + Acknowledge). */}
           {Boolean(s.delivery_time_changed) && s.job_id && (
             <button
               type="button"
               onClick={(e) => {
                 e.stopPropagation();
-                if (!expanded) onToggleExpand(s.entry_key ?? s.id);
+                onOpen(s);
               }}
               className="inline-flex items-center min-h-[44px] cursor-pointer"
               aria-label="Delivery time changed — show details"
@@ -221,7 +197,7 @@ export default function ShipmentRow({
             <div className="mt-1">
               <span
                 className={`${badgeBase} bg-[var(--warn-bg)] text-[var(--warn-text)] border border-[var(--warn-border)] tabular-nums`}
-                title="Carrier-entered fees / notes — see View details"
+                title="Carrier-entered fees / notes — open the shipment for details"
               >
                 Fees {formatUsdCents(s.carrier_charges_total_cents ?? 0)}
               </span>
@@ -232,22 +208,5 @@ export default function ShipmentRow({
           <BolActions shipment={s} onViewBol={onViewBol} onGenerateBol={onGenerateBol} />
         </td>
       </tr>
-      {expanded && s.job_id && (
-        <tr className="border-b border-[var(--line)] last:border-0">
-          <td colSpan={9} className="p-0">
-            <ShipmentDetailPanel
-              shipmentId={s.id}
-              cache={detailCache}
-              canManageLoading={canManageLoading}
-              orderShipDate={s.ship_date}
-              onShipDaysSaved={onShipDaysSaved}
-              bolCount={Number(s.bol_count || 0)}
-              liveLoads={s.live_load ? s.live_loads ?? [] : []}
-              liveTimes={s.live_times}
-            />
-          </td>
-        </tr>
-      )}
-    </Fragment>
   );
 }

@@ -1,8 +1,8 @@
 "use client";
 // src/components/DestinationMiniMap.tsx
 // Non-interactive ~120px destination minimap. First added for the Carrier View's load tiles
-// (carrier-03, originally under app/carrier/); shared with the /v2/logistics row drill-down
-// (ShipmentDetailPanel) since lgx-minimap-01. Leaflet touches `window` at import, so every caller
+// (carrier-03, originally under app/carrier/); shared with the /v2/logistics shipment details since
+// lgx-minimap-01 (the row drill-down, now the ShipmentPanel side panel, lgx-c-02). Leaflet touches `window` at import, so every caller
 // loads this ONLY via next/dynamic with ssr:false. The map
 // itself is lazy-mounted (IntersectionObserver) so a 10-load day doesn't init 10 maps up front.
 // circleMarker (SVG) instead of L.marker avoids the bundler default-icon-image bug. Tapping the

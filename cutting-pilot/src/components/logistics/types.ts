@@ -78,11 +78,11 @@ export interface ShipmentListItem {
   trailer_stop?: number | null;
 }
 
-// Response shape of GET /v2/api/shipments/:id -- backs ShipmentDetailPanel's inline row
-// drill-down (shipping address + carrier + shipping time + loads + parts) on the
+// Response shape of GET /v2/api/shipments/:id -- backs the ShipmentPanel side panel (lgx-c-02; the
+// inline row drill-down before that): shipping address + carrier + shipping time + loads + parts on the
 // /v2/logistics dashboard. Distinct from ShipmentListItem (the list row) because the list
 // query never selects the full ship-to address or job_line_items -- both are fetched lazily,
-// only when a row is expanded.
+// only when a shipment is opened.
 export interface ShipmentDetail {
   id: string;
   job_id: string | null;

@@ -64,8 +64,11 @@ shipment side panel matches the Job Board's panel and keeps the minimap. Scope d
 (`claude/logistics-cleanup-scope.md`) lives in the Claude project, not this repo.
 
 - [x] **lgx-c-01** — extract the side-panel shell from `OrderPanel` into `components/panel/` (no visible change).
-- [ ] **lgx-c-02** — the shipment panel (read view) on `SidePanel`, replacing the row drop-down; keeps the minimap.
+- [x] **lgx-c-02** — the shipment panel (read view) on `SidePanel`, replacing the row drop-down; keeps the minimap.
 - [ ] **lgx-c-03** — rows become a list, plus phone cards.
+  - Temporary (lgx-c-02): with the panel docked, the day tables (`min-w-[900px]`) can scroll sideways
+    inside their `overflow-x-auto` box between `lg` and about 1300 px. The list in lgx-c-03 removes it.
+  - lgx-c-02 left rows non-keyboard-reachable (a `<tr onClick>`, as before); give the list a real open button (jbr-04 pattern).
 - [ ] **lgx-c-04** — phone calendar and cleanup.
 
 ### Logistics dashboard — legacy `logistics/index.html` (Classic) → `/v2/logistics` · LEGACY RETIRED (lbr-11)
@@ -243,8 +246,7 @@ shipment side panel matches the Job Board's panel and keeps the minimap. Scope d
   but no browser check was run.
 
 - [ ] **link-01 follow-up — Steve eyeball linked borders on `/v2/board` + `/v2/logistics`.** Check the group
-  border, the "Linked · same trailer" header row, that `/v2/logistics` drill-down rows sit inside
-  the border, and both light and dark themes. No browser check was run.
+  border, the "Linked · same trailer" header row, and both light and dark themes. No browser check was run.
 
 - [ ] **carrier-04 follow-up — carrier charges: logistics approve/dispute workflow.** Currently
   informational only (append-only rows, read-only on the v2 board).

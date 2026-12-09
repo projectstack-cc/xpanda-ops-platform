@@ -8,6 +8,9 @@
 // - Instant client-side search across customer, invoice, trailer, carrier, BOL
 // - Daily grouping of shipments with day headers, piece/bdft sums, and status badges
 // - Alternating Generate BOL ↔ View BOL actions with live refresh on generation
+// lgx-c-02: a row click opens ShipmentPanel (the Job Board's side-panel shell, lgx-c-01) -- docked
+// beside the list on lg+ (app shell: useShellTop, list + panel scroll on their own), full screen below.
+// It replaced the row drop-down; Edit shipment (ShipmentEditModal) is its footer.
 import { useCallback, useEffect, useState, useMemo, useRef, type KeyboardEvent } from "react";
 import {
   Truck,
@@ -20,6 +23,8 @@ import {
 } from "lucide-react";
 import PlatformHeader from "@/components/PlatformHeader";
 import ShipmentRow, { entryLiveLoads } from "@/components/logistics/ShipmentRow";
+import ShipmentPanel from "@/components/logistics/ShipmentPanel";
+import { useShellTop } from "@/components/panel/useShellTop";
 import LinkedTableGroups from "@/components/linked/LinkedTableGroups";
 import ShipmentCalendar from "./ShipmentCalendar";
 import BolViewerModal from "@/components/logistics/BolViewerModal";
@@ -100,14 +105,20 @@ export default function ShipmentDashboard({
   const [editingShipment, setEditingShipment] = useState<ShipmentListItem | null>(null);
   const [statModalKey, setStatModalKey] = useState<string | null>(null);
 
-  // Inline row drill-down (replaces the old "View job →" navigate-away link). Single-expand,
-  // matching ProductionBoard.tsx's expandedId pattern. detailCacheRef is a plain Map (not
-  // state) -- mirrors ShippingInfoModal.tsx's jobCache -- so re-expanding an already-fetched
-  // row is instant and doesn't trigger a re-render for every other row.
-  const [expandedId, setExpandedId] = useState<string | null>(null);
+  // lgx-c-02: the shipment side panel, keyed on entry_key ?? id (a split order has one entry per day).
+  // detailCacheRef is a plain Map (not state) -- mirrors ShippingInfoModal.tsx's jobCache -- so
+  // reopening an already-fetched shipment is instant and doesn't re-render every row. panelRefresh
+  // is bumped every time the cache is cleared (save, Generate, Acknowledge, BOL delete) so the open
+  // panel re-reads.
+  const rootRef = useShellTop();
+  const [panelKey, setPanelKey] = useState<string | null>(null);
+  const [panelRefresh, setPanelRefresh] = useState(0);
   const detailCacheRef = useRef<Map<string, ShipmentDetail>>(new Map());
-  const handleToggleExpand = useCallback((id: string) => {
-    setExpandedId((prev) => (prev === id ? null : id));
+  const lastPanelShipmentRef = useRef<ShipmentListItem | null>(null);
+  const openPanel = useCallback((s: ShipmentListItem) => setPanelKey(s.entry_key ?? s.id), []);
+  const clearDetailCache = useCallback(() => {
+    detailCacheRef.current.clear();
+    setPanelRefresh((n) => n + 1);
   }, []);
 
   // Mirrors DockBoard.tsx's existing client-side pattern for this exact permission key -- the
@@ -251,9 +262,9 @@ export default function ShipmentDashboard({
     const jobId = generateJobId;
     setGenerateJobId(null);
     if (generated) {
-      // lgx-minimap-01: edits can change address/carrier/loads — drop cached drill-downs so they refetch.
-      detailCacheRef.current.clear();
-      load(); // Refreshes bol_count so the row flips to "View BOL"
+      // lgx-minimap-01: edits can change address/carrier/loads — drop cached details so they refetch.
+      clearDetailCache();
+      load(); // Refreshes bol_count so the row (and the panel) flip to "View BOL"
       // lgx-review-01: legacy parity — after Generate, show the packet for review/edits instead of
       // just closing. Also fires on a partial save (savedAny) so the operator sees what did save.
       if (jobId) {
@@ -273,18 +284,18 @@ export default function ShipmentDashboard({
     load();
   }
 
-  // Drill-down "detail changed" (acknowledge, BOL delete) -- drop cached drill-downs and refetch so rows
-  // update. (Was split-days-02's ship-days save; Assign Ship Days was removed in ship-days-01.)
+  // Panel "detail changed" (acknowledge, BOL delete) -- drop cached details and refetch so rows and the
+  // open panel update. (Was split-days-02's ship-days save; Assign Ship Days was removed in ship-days-01.)
   function handleShipDaysSaved() {
-    detailCacheRef.current.clear();
+    clearDetailCache();
     load();
   }
 
   function handleShipmentEditClose(saved: boolean) {
     setEditingShipment(null);
     if (saved) {
-      // lgx-minimap-01: edits can change address/carrier/loads — drop cached drill-downs so they refetch.
-      detailCacheRef.current.clear();
+      // lgx-minimap-01: edits can change address/carrier/loads — drop cached details so they refetch.
+      clearDetailCache();
       load();
     }
   }
@@ -350,8 +361,21 @@ export default function ShipmentDashboard({
     }));
   }, [filteredRows]);
 
+  // The open panel's row; kept as the last seen object if a reload drops it, so the panel doesn't vanish mid-read.
+  const foundPanelShipment = panelKey ? rows?.find((s) => (s.entry_key ?? s.id) === panelKey) ?? null : null;
+  if (foundPanelShipment) lastPanelShipmentRef.current = foundPanelShipment;
+  const panelShipment = panelKey
+    ? foundPanelShipment ??
+      (lastPanelShipmentRef.current && (lastPanelShipmentRef.current.entry_key ?? lastPanelShipmentRef.current.id) === panelKey
+        ? lastPanelShipmentRef.current
+        : null)
+    : null;
+
   return (
-    <div className="min-h-screen flex flex-col bg-bg text-text">
+    <div
+      ref={rootRef}
+      className="min-h-screen lg:min-h-0 lg:h-[calc(100dvh-var(--shell-top,0px))] flex flex-col bg-bg text-text"
+    >
       <PlatformHeader
         userName={userName}
         isAdmin={isAdmin}
@@ -360,7 +384,10 @@ export default function ShipmentDashboard({
         currentPath="/v2/logistics"
       />
 
-      <div className="flex-1 w-full max-w-screen-2xl mx-auto px-4 py-6 space-y-5">
+      {/* lgx-c-02: on lg+ the list and the docked shipment panel scroll independently under the header. */}
+      <div className="flex-1 lg:flex lg:min-h-0">
+      <div className="min-w-0 lg:flex-1 lg:overflow-y-auto">
+      <div className="w-full max-w-screen-2xl mx-auto px-4 py-6 space-y-5">
         {/* Title & Quick Links */}
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
@@ -610,12 +637,8 @@ export default function ShipmentDashboard({
                               shipment={s}
                               onViewBol={setViewerJobId}
                               onGenerateBol={setGenerateJobId}
-                              onEdit={setEditingShipment}
-                              expanded={expandedId === (s.entry_key ?? s.id)}
-                              onToggleExpand={handleToggleExpand}
-                              detailCache={detailCacheRef.current}
-                              canManageLoading={canManageLoading}
-                              onShipDaysSaved={handleShipDaysSaved}
+                              onOpen={openPanel}
+                              selected={panelKey === (s.entry_key ?? s.id)}
                             />
                           )}
                         />
@@ -628,8 +651,24 @@ export default function ShipmentDashboard({
           </div>
         )}
       </div>
+      </div>
 
-      {/* Modals */}
+      <ShipmentPanel
+        shipment={panelShipment}
+        onClose={() => setPanelKey(null)}
+        cache={detailCacheRef.current}
+        refreshKey={panelRefresh}
+        canManageLoading={canManageLoading}
+        canUseLoadBuilder={canUseLoadBuilder}
+        canEditBol={canEditBol}
+        onEdit={setEditingShipment}
+        onViewBol={setViewerJobId}
+        onGenerateBol={setGenerateJobId}
+        onChanged={handleShipDaysSaved}
+      />
+      </div>
+
+      {/* Modals (z-50, above the panel's phone overlay z-[45]) */}
       <BolViewerModal
         jobId={viewerJobId}
         onClose={handleViewerClose}

@@ -2,7 +2,7 @@
 // line items), PUT /v2/api/shipments/:id (fenced, partial update), DELETE /v2/api/shipments/:id
 // (fenced)
 //
-// GET backs ShipmentDetailPanel's inline row drill-down on the /v2/logistics dashboard (replaces
+// GET backs the shipment side panel (ShipmentPanel; the inline row drill-down until lgx-c-02) on the /v2/logistics dashboard (replaces
 // the old "View job →" link that navigated away to /jobs/ with nothing shipment-specific to show
 // for it). Deliberately joins `jobs` for the ship-to address and reads `job_line_items` for parts
 // itself, rather than delegating to GET /v2/api/jobs/:id or /v2/api/board/:id -- both of those are

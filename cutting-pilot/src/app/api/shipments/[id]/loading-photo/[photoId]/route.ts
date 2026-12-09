@@ -1,5 +1,5 @@
 // src/app/api/shipments/[id]/loading-photo/[photoId]/route.ts  ->  GET /v2/api/shipments/:id/loading-photo/:photoId
-// lgx-photos-01: serves a loading-dock photo for ShipmentDetailPanel's per-load thumbnails. Lives under
+// lgx-photos-01: serves a loading-dock photo for the shipment panel's (ShipmentPanel, lgx-c-02) per-load thumbnails. Lives under
 // the /v2/api/shipments prefix so it inherits logistics.dashboard (the existing
 // /v2/api/loading-photos/* routes are gated on logistics.loading) -- same pattern as lgx-signed-01 /
 // lgx-slip-01. The JOIN on shipments is the ownership check: a photo id is only served via the
