@@ -30,6 +30,7 @@ function generateAccessToken(): string {
   return Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
 }
 
+// chg-03: no change-warning hook on purpose (Steve): editing the BOL is the reprint itself.
 export async function PUT(request: NextRequest, ctx: { params: Promise<{ id: string }> }) {
   // Fence check FIRST -- before the existing-row read below.
   if (!V2_LOGISTICS_WRITES_ENABLED) {

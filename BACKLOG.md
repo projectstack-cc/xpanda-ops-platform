@@ -73,18 +73,10 @@ Scope doc: `claude/change-warnings-scope.md` (Claude project). Sticky banners, n
 
 - [x] **chg-01** — recording (`order_change_alerts`, all six hooks) + `/v2/api/change-alerts` read/ack API, no UI. Shipped; see CHANGELOG → Database / API.
 - [x] **chg-02** — Job Board: sticky banner, row "Changed" marker, panel Changes section + Acknowledge (`team=production`, `lines`); Classic qty parse fix. Shipped; see CHANGELOG → Job Board.
-- [ ] **chg-03** — Logistics: sticky banner, line changes, "Reprinted & verified" (`team=logistics`, `lines` + `bol`).
-- [ ] **chg-01 open question — QB address changes.** QB apply can change the ship-to, but Steve's rule 3 lists only the
-  orders / shipments / legacy jobs PUTs as carrier/address/load-count sources, so QB records `lines` (+ `Lines changed:`
-  bol) only. In practice QB apply is refused on any job with a BOL (`floorState`), so a QB bol alert can't fire today. Confirm with Steve.
-- [ ] **chg-01 follow-up — `logistics.bol`-only ack.** Middleware gates `/v2/api/change-alerts` on `jobs` / `logistics.dashboard`,
-  so a role with `logistics.bol` edit but no `logistics.dashboard` edit can't "Reprinted & verified". Add `logistics.bol` to the
-  pattern's keys if such a role exists (GET is re-checked in the handler, so widening is safe).
-- [ ] **chg-01 open question — BOL-content writers with no alert hook (rule 3 names only the orders / shipments /
-  legacy jobs PUTs + the two schedule syncs).** Not hooked, so "Reprinted & verified" (chg-03) doesn't cover them yet:
-  per-load carriers `PUT /v2/api/orders/:id/load-carriers`, manual delivery times `PUT /v2/api/orders/:id/load-times`,
-  per-load ship day on `PUT /v2/api/loading-assignments`, the board quick-edit `ship_date` (`PUT /v2/api/board/:id`), and
-  direct BOL edits (`PUT /v2/api/bols/:id`, which are the reprint itself). Ask Steve which should raise a `bol` alert.
+- [x] **chg-03** — Logistics: sticky banner, row "Changed" / "Reprint BOL" marker, panel Changes with "Reprinted & verified" (`bol`) and "Acknowledge line changes" (`lines`) (`team=logistics`); the four unhooked BOL writers hooked; BOL-rights ack fix. Shipped; see CHANGELOG → Logistics (v2). **Change warnings series complete.**
+- [x] ~~chg-01 open question — QB address changes.~~ Moot: QB apply refuses any order with a BOL (`floorState`), so a QB address change can never need a reprint. Closed in chg-03.
+- [x] ~~chg-01 follow-up — `logistics.bol`-only ack.~~ Fixed in chg-03: `logistics.bol` added to the middleware pattern's keys; the ack handler still requires `logistics.bol` edit for `bol` and `logistics.dashboard` edit for `lines`.
+- [x] ~~chg-01 open question — BOL-content writers with no alert hook.~~ Closed in chg-03 (Steve, 2026-12-09): load carriers (`load_carrier_edit`), manual load times (`load_time_edit` / `load_shipday_edit`) and the board quick-edit ship date (`board_ship_date`) now raise `bol` alerts; direct BOL edits (`PUT /v2/api/bols/:id`) don't, by design (the edit is the reprint). **Correction:** chg-01 listed "per-load ship day on `PUT /v2/api/loading-assignments`", but that PUT never writes `ship_date` (ship-days-01 removed it); a load's ship day is `job_load_times.delivery_date`, copied to `loading_assignments.ship_date` by the `trg_jlt_shipday_*` triggers, so the ship-day alert is raised by the load-times PUT. loading-assignments gets a comment only.
 
 ### Logistics dashboard — legacy `logistics/index.html` (Classic) → `/v2/logistics` · LEGACY RETIRED (lbr-11)
 

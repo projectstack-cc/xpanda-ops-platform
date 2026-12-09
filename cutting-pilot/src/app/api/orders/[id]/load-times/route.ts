@@ -8,11 +8,17 @@
 // PUT writes source='manual'; `display` is always computed server-side with formatLoadTime. It does
 // NOT touch BOLs — the BOL auto-update is sheet-driven only (dlv-02); manual times reach new BOLs
 // through dlv-04's prefill. The sheet sync still overrides manual times on its next change.
+// chg-03: a manual change raises one `bol` change warning per changed load (on-schedule orders with
+// BOLs): delivery_date is the load's ship day (the ship-days-01 triggers copy it to
+// loading_assignments.ship_date, so this is the per-load ship-day writer too) → load_shipday_edit;
+// a time-only change → load_time_edit.
 import { NextResponse, type NextRequest } from "next/server";
 import type { D1Database, D1PreparedStatement } from "@cloudflare/workers-types";
 import { getEnv } from "@/lib/db";
 import { logActivity } from "@/lib/activityLog";
 import { formatLoadTime, summarizeLoadTimes } from "@/lib/loadTimes";
+import { dayLabel } from "@/lib/shipDateSync";
+import { recordBolChangeAlerts, summarizeLoadSchedule } from "@/lib/changeAlerts";
 
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 const now = () => new Date().toISOString().replace("T", " ").slice(0, 19);
@@ -119,12 +125,16 @@ export async function PUT(request: NextRequest, ctx: { params: Promise<{ id: str
     const stmts: D1PreparedStatement[] = [];
     const written: { load_number: number; display: string }[] = [];
     const deleted: number[] = [];
+    // chg-03: per-load before → after, for the change warnings (rows beyond load_count aren't loads).
+    const alertChanges: { load_number: number; from: { date: string | null; minutes: number | null }; to: { date: string | null; minutes: number | null } }[] = [];
     for (const [n, v] of Array.from(incoming.entries())) {
       const cur = stored.get(n);
+      const from = { date: cur?.delivery_date ?? null, minutes: cur?.delivery_minutes ?? null };
       if (v.date == null && v.minutes == null) {
         if (cur) {
           stmts.push(DB.prepare(`DELETE FROM job_load_times WHERE job_id = ? AND load_number = ?`).bind(id, n));
           deleted.push(n);
+          alertChanges.push({ load_number: n, from, to: { date: null, minutes: null } });
         }
         continue;
       }
@@ -132,6 +142,7 @@ export async function PUT(request: NextRequest, ctx: { params: Promise<{ id: str
       if (cur && cur.delivery_date === v.date && cur.delivery_minutes === v.minutes) continue;
       const display = formatLoadTime(v.date, v.minutes);
       written.push({ load_number: n, display });
+      alertChanges.push({ load_number: n, from, to: { date: v.date, minutes: v.minutes } });
       stmts.push(
         DB.prepare(
           `INSERT INTO job_load_times (job_id, load_number, delivery_date, delivery_minutes, display, source, updated_at)
@@ -166,6 +177,28 @@ export async function PUT(request: NextRequest, ctx: { params: Promise<{ id: str
         { delivery_time: summary, loads_written: written, loads_cleared: deleted, via: "load-times" },
         actorId || null,
       );
+      // chg-03: one `bol` alert per changed load. Ship day changed → load_shipday_edit (the time rides
+      // along in the same summary when it changed too); time only → load_time_edit. Best-effort.
+      const clock = (m: number | null) => formatLoadTime(null, m);
+      const shipday: { load_number: number; summary: string; detail: unknown }[] = [];
+      const timeOnly: { load_number: number; summary: string; detail: unknown }[] = [];
+      for (const c of alertChanges) {
+        const dayChanged = (c.from.date ?? null) !== (c.to.date ?? null);
+        const timeChanged = clock(c.from.minutes) !== clock(c.to.minutes);
+        if (!dayChanged && !timeChanged) continue;
+        const row = {
+          load_number: c.load_number,
+          summary: summarizeLoadSchedule(
+            c.load_number,
+            dayChanged ? [dayLabel(c.from.date), dayLabel(c.to.date)] : null,
+            timeChanged ? [clock(c.from.minutes), clock(c.to.minutes)] : null,
+          ),
+          detail: { from: c.from, to: c.to },
+        };
+        (dayChanged ? shipday : timeOnly).push(row);
+      }
+      await recordBolChangeAlerts(DB, id, "load_shipday_edit", actorId || null, shipday);
+      await recordBolChangeAlerts(DB, id, "load_time_edit", actorId || null, timeOnly);
     }
 
     const after = await readPayload(DB, id);

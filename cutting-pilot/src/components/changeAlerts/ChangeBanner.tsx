@@ -5,23 +5,30 @@
 // latest summary (+k more), relative time, who. More than 3 jobs → 3 + "Show all n", expanding inside
 // the banner, which scrolls within itself past ~6 rows (max 40vh). The caller places it (sticky) and
 // decides what a row click does. Reused by chg-03 (logistics) with its own title.
+// chg-03: team="logistics" adds a "Reprint BOL" tag (open `bol` alerts) and a "Lines" tag (open `lines`
+// alerts) to each row. Without `team` (Job Board) rows render exactly as in chg-02.
 import { useState } from "react";
 import { AlertTriangle } from "lucide-react";
-import { openAlertsOf, relativeTime, type JobAlerts } from "@/lib/changeAlerts/types";
+import { openAlertsOf, relativeTime, type ChangeTeam, type JobAlerts } from "@/lib/changeAlerts/types";
 
 const COLLAPSED = 3;
+const tagCls =
+  "ml-2 shrink-0 inline-flex items-center px-1.5 py-px rounded border border-[var(--warn-border)] bg-surface text-[11px] font-bold align-middle whitespace-nowrap";
 
 export default function ChangeBanner({
   jobs,
   title,
   onOpen,
   className = "",
+  team,
 }: {
   jobs: JobAlerts[];
   /** e.g. n => `${n} orders changed: check before cutting` */
   title: (n: number) => string;
   onOpen: (jobId: string) => void;
   className?: string;
+  /** chg-03: "logistics" shows the per-row Reprint BOL / Lines tags. */
+  team?: ChangeTeam;
 }) {
   const [expanded, setExpanded] = useState(false);
   const rows = jobs.filter((j) => openAlertsOf(j).length > 0);
@@ -52,8 +59,12 @@ export default function ChangeBanner({
                     onClick={() => onOpen(j.job_id)}
                     className="w-full min-h-[48px] md:min-h-[40px] rounded-lg px-2 py-1.5 text-left cursor-pointer hover:bg-[var(--ghost-bg)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand)]"
                   >
-                    <span className="block text-sm font-semibold truncate">
-                      {j.invoice_number ? `INV ${j.invoice_number}` : "No INV"} · {j.customer || "Untitled order"}
+                    <span className="flex items-center min-w-0 text-sm font-semibold">
+                      <span className="truncate">
+                        {j.invoice_number ? `INV ${j.invoice_number}` : "No INV"} · {j.customer || "Untitled order"}
+                      </span>
+                      {team === "logistics" && j.bol.length > 0 && <span className={tagCls}>Reprint BOL</span>}
+                      {team === "logistics" && j.lines.length > 0 && <span className={tagCls}>Lines</span>}
                     </span>
                     <span className="flex flex-wrap items-baseline gap-x-2 text-xs">
                       <span className="min-w-0">

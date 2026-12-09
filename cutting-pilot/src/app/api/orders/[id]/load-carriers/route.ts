@@ -12,6 +12,7 @@ import { getEnv } from "@/lib/db";
 import { logActivity } from "@/lib/activityLog";
 import { normCarrier, propagateLoadCarrierToBols } from "@/lib/logistics/bolCarrier";
 import { effectiveLoadCarrier, readLoadCarriers } from "@/lib/logistics/loadCarriers";
+import { recordBolChangeAlerts, summarizeLoadCarrier } from "@/lib/changeAlerts";
 
 const MAX_CARRIER = 120;
 
@@ -113,6 +114,13 @@ export async function PUT(request: NextRequest, ctx: { params: Promise<{ id: str
         { default_carrier: jobCarrier, changed, bols_updated: bolsUpdated, via: "load-carriers" },
         actorId || null,
       );
+      // chg-03: one `bol` change warning per load whose effective carrier changed (on-schedule orders
+      // with BOLs only; best-effort, never throws).
+      await recordBolChangeAlerts(DB, id, "load_carrier_edit", actorId || null, changed.map((c) => ({
+        load_number: c.load_number,
+        summary: summarizeLoadCarrier(c.load_number, c.from, c.to),
+        detail: { carrier: [c.from ?? "", c.to ?? ""] },
+      })));
     }
     return NextResponse.json({ ok: true, ...(after ?? before) });
   } catch (e: any) {

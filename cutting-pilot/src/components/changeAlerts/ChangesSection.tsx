@@ -5,9 +5,13 @@
 // "Show acknowledged" (last 20, history=1). Reads GET /v2/api/change-alerts/:jobId?team=…; re-reads
 // whenever `openKey` changes (the board's polled list for this job), after an ack and on the history
 // toggle. Reused by chg-03 (logistics: team=logistics, both kinds).
+// chg-03: `groups` — one acknowledge button per kind (logistics: "BOL changes" → Reprinted & verified,
+// "Line changes" → Acknowledge line changes), each listing only its kind and clearing only it. Without
+// `groups` the single ackKind / canAck / ackLabel group renders exactly as chg-02 (Job Board).
 import { useEffect, useRef, useState } from "react";
 import { AlertTriangle, ChevronDown, ChevronRight } from "lucide-react";
 import { Section, focusRing, linkBtn, primaryBtn } from "@/components/panel/parts";
+import { formatLoadTime } from "@/lib/loadTimes";
 import {
   relativeTime,
   type AckedAlert,
@@ -34,10 +38,17 @@ const SHIP_LABEL: Record<string, string> = {
   ship_to_zip: "ZIP",
 };
 const show = (v: unknown) => (v === "" || v == null ? "—" : String(v));
+const loadLabel = (n: number | null) => (n ? `L${String(n).padStart(2, "0")}` : "Order");
+// chg-03 load-times detail: { date, minutes } → "Fri 12/11 10:00AM" (or the bare date).
+const slot = (v: unknown) => {
+  const o = (v ?? {}) as { date?: string | null; minutes?: number | null };
+  return show(formatLoadTime(o.date ?? null, o.minutes ?? null) || o.date);
+};
 
 type DiffRow = { line: string; field: string; from?: string; to?: string; mark?: "+" | "−" };
 
-function diffRows(detail: AlertDetail): DiffRow[] {
+function diffRows(a: DetailedAlert): DiffRow[] {
+  const detail = a.detail;
   if (!detail) return [];
   const rows: DiffRow[] = [];
   if ("lines" in detail && detail.lines) {
@@ -57,6 +68,15 @@ function diffRows(detail: AlertDetail): DiffRow[] {
       }
     }
     if (s.load_count) rows.push({ line: "Order", field: "Loads", from: show(s.load_count[0]), to: show(s.load_count[1]) });
+  } else if ("carrier" in detail && Array.isArray(detail.carrier)) {
+    // chg-03 load_carrier_edit
+    rows.push({ line: loadLabel(a.load_number), field: "Carrier", from: show(detail.carrier[0]), to: show(detail.carrier[1]) });
+  } else if (a.source === "load_time_edit" || a.source === "load_shipday_edit") {
+    const d = detail as { from?: unknown; to?: unknown };
+    rows.push({ line: loadLabel(a.load_number), field: "Ship day / time", from: slot(d.from), to: slot(d.to) });
+  } else if (a.source === "board_ship_date") {
+    const d = detail as { from?: string; to?: string };
+    rows.push({ line: "Order", field: "Ship date", from: show(d.from), to: show(d.to) });
   } else if ("from" in detail || "to" in detail) {
     const d = detail as { bol_number?: string | null; from?: string; to?: string };
     rows.push({ line: d.bol_number ? `BOL ${d.bol_number}` : "BOL", field: "Value", from: show(d.from), to: show(d.to) });
@@ -64,8 +84,8 @@ function diffRows(detail: AlertDetail): DiffRow[] {
   return rows;
 }
 
-function DetailTable({ detail }: { detail: AlertDetail }) {
-  const rows = diffRows(detail);
+function DetailTable({ alert }: { alert: DetailedAlert }) {
+  const rows = diffRows(alert);
   if (!rows.length) return <p className="text-xs text-muted">No details recorded.</p>;
   return (
     <table className="w-full text-xs">
@@ -122,9 +142,19 @@ function AlertItem({ a, acked }: { a: DetailedAlert | AckedAlert; acked?: boolea
         {open ? <ChevronDown size={14} aria-hidden="true" /> : <ChevronRight size={14} aria-hidden="true" />}
         Details
       </button>
-      {open && <DetailTable detail={a.detail} />}
+      {open && <DetailTable alert={a} />}
     </li>
   );
+}
+
+/** chg-03: one acknowledge group — its kind's alerts and a button that clears only that kind. */
+export interface AckGroup {
+  kind: AlertKind;
+  /** Sub-heading above the group's list ("BOL changes"); omitted = no heading (single group). */
+  heading?: string;
+  label: string;
+  canAck: boolean;
+  noPermissionNote: string;
 }
 
 export default function ChangesSection({
@@ -139,6 +169,7 @@ export default function ChangesSection({
   onAcked,
   scrollRequest = 0,
   onScrolled,
+  groups,
 }: {
   jobId: string;
   team: ChangeTeam;
@@ -157,13 +188,15 @@ export default function ChangesSection({
   scrollRequest?: number;
   /** Called once the scroll for `scrollRequest` ran (the caller stops re-requesting it). */
   onScrolled?: () => void;
+  /** chg-03: several ack groups (logistics). Overrides ackKind / canAck / ackLabel / noPermissionNote. */
+  groups?: AckGroup[];
 }) {
   const [open, setOpen] = useState<DetailedAlert[] | null>(null);
   const [history, setHistory] = useState<AckedAlert[] | null>(null);
   const [showHistory, setShowHistory] = useState(false);
   const [ackedHere, setAckedHere] = useState(false);
-  const [busy, setBusy] = useState(false);
-  const [ackError, setAckError] = useState<string | null>(null);
+  const [busy, setBusy] = useState<AlertKind | null>(null);
+  const [ackError, setAckError] = useState<{ kind: AlertKind; message: string } | null>(null);
   const [reload, setReload] = useState(0);
   const ref = useRef<HTMLDivElement>(null);
   const scrolledFor = useRef(0);
@@ -245,31 +278,51 @@ export default function ChangesSection({
 
   if (!visible) return null;
 
-  async function acknowledge() {
-    setBusy(true);
+  async function acknowledge(kind: AlertKind) {
+    setBusy(kind);
     setAckError(null);
     try {
       const res = await fetch("/v2/api/change-alerts/ack", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ job_id: jobId, team, kind: ackKind }),
+        body: JSON.stringify({ job_id: jobId, team, kind }),
       });
       const json = await res.json().catch(() => ({}));
       if (!res.ok || !json.ok) {
-        setAckError(json.error || "Couldn't acknowledge the changes.");
+        setAckError({ kind, message: json.error || "Couldn't acknowledge the changes." });
         return;
       }
       setAckedHere(true);
       setReload((n) => n + 1);
       onAcked();
     } catch {
-      setAckError("Network error — couldn't acknowledge the changes.");
+      setAckError({ kind, message: "Network error — couldn't acknowledge the changes." });
     } finally {
-      setBusy(false);
+      setBusy(null);
     }
   }
 
-  const ackable = openItems.some((a) => a.kind === ackKind);
+  const ackGroups: AckGroup[] = groups ?? [{ kind: ackKind, label: ackLabel, canAck, noPermissionNote }];
+  const ackButton = (g: AckGroup) =>
+    g.canAck ? (
+      <div className="space-y-1">
+        <button
+          type="button"
+          onClick={() => void acknowledge(g.kind)}
+          disabled={busy !== null}
+          className={`${primaryBtn} w-full disabled:opacity-60 disabled:cursor-wait`}
+        >
+          {busy === g.kind ? (groups ? "Saving…" : "Acknowledging…") : g.label}
+        </button>
+        {ackError?.kind === g.kind && (
+          <p role="alert" className="text-sm text-[var(--warn-text)]">
+            {ackError.message}
+          </p>
+        )}
+      </div>
+    ) : (
+      <p className="text-xs text-muted">{g.noPermissionNote}</p>
+    );
   return (
     <div ref={ref} data-changes-section="" className="scroll-mt-2">
       <Section title="Changes">
@@ -279,26 +332,33 @@ export default function ChangesSection({
               <AlertTriangle size={16} className="shrink-0" aria-hidden="true" />
               {openItems.length === 1 ? "1 change since it was last checked" : `${openItems.length} changes since it was last checked`}
             </div>
-            <ul className="space-y-2">
-              {openItems.map((a) => (
-                <AlertItem key={a.id} a={a} />
-              ))}
-            </ul>
-            {ackable &&
-              (canAck ? (
-                <div className="space-y-1">
-                  <button type="button" onClick={() => void acknowledge()} disabled={busy} className={`${primaryBtn} w-full disabled:opacity-60 disabled:cursor-wait`}>
-                    {busy ? "Acknowledging…" : ackLabel}
-                  </button>
-                  {ackError && (
-                    <p role="alert" className="text-sm text-[var(--warn-text)]">
-                      {ackError}
-                    </p>
-                  )}
-                </div>
-              ) : (
-                <p className="text-xs text-muted">{noPermissionNote}</p>
-              ))}
+            {groups ? (
+              // chg-03: one block per kind with open alerts, each with its own button.
+              ackGroups.map((g) => {
+                const items = openItems.filter((a) => a.kind === g.kind);
+                if (!items.length) return null;
+                return (
+                  <div key={g.kind} data-change-group={g.kind} className="space-y-2">
+                    {g.heading && <h4 className="text-xs font-semibold uppercase tracking-wide text-muted">{g.heading}</h4>}
+                    <ul className="space-y-2">
+                      {items.map((a) => (
+                        <AlertItem key={a.id} a={a} />
+                      ))}
+                    </ul>
+                    {ackButton(g)}
+                  </div>
+                );
+              })
+            ) : (
+              <>
+                <ul className="space-y-2">
+                  {openItems.map((a) => (
+                    <AlertItem key={a.id} a={a} />
+                  ))}
+                </ul>
+                {openItems.some((a) => a.kind === ackKind) && ackButton(ackGroups[0])}
+              </>
+            )}
           </>
         ) : (
           <p className="text-sm text-muted">{open === null ? "Loading changes…" : "No open changes."}</p>

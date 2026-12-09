@@ -2,6 +2,10 @@
 // MIRRORS cutting-pilot/src/lib/changeAlerts.ts until legacy retires: the matching, normalising and
 // summary rules must stay byte-identical (cutting-pilot/scripts/change-alerts-parity.mjs checks it).
 // Best-effort: runs after the save succeeded and never throws.
+// Sources (`order_change_alerts.source`): this file only writes 'legacy_jobs'. The v2 writers use
+// order_edit, qb_review, shipment_edit, ship_date_sync, load_times_sync (chg-01) and chg-03's
+// load_carrier_edit, load_time_edit, load_shipday_edit, board_ship_date — v2-only routes, so their
+// per-load summary helpers have no legacy mirror.
 
 export const ON_SCHEDULE_STATUSES = new Set(['not_started', 'in_production', 'done', 'loading']);
 export const SUMMARY_MAX = 140;

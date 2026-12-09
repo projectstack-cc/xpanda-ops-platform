@@ -3,8 +3,8 @@
 // EVERY open row for that job + team + kind and returns { ok, count }. One team never clears the
 // other's columns. `bol` is logistics-only ("Reprinted & verified"): production + bol → 400.
 // Permissions (admins pass): production/lines → `jobs` edit; logistics/lines → `logistics.dashboard`
-// edit; logistics/bol → `logistics.bol` edit. Middleware already required edit on `jobs` or
-// `logistics.dashboard` for this POST.
+// edit; logistics/bol → `logistics.bol` edit. Middleware only requires edit on one of `jobs`,
+// `logistics.dashboard` or `logistics.bol` (chg-03), so this handler check is the real gate.
 import { NextResponse, type NextRequest } from "next/server";
 import { getEnv } from "@/lib/db";
 import { logActivity } from "@/lib/activityLog";

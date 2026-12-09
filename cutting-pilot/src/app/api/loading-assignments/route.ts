@@ -26,6 +26,11 @@
 // PUT sites), and DELETE (no call site in the dock dashboard either -- archive uses PUT
 // loading_status='archived').
 //
+// chg-03: no change-warning hook here, by design. This PUT never writes ship_date (ship-days-01: the
+// schedule's job_load_times sets it via D1 triggers; the per-load ship-day warning is raised by PUT
+// /v2/api/orders/:id/load-times), and trailer #, bay, location, status, notes and checklist writes
+// must never create a `bol` alert (Steve: trailer # only appears on the digital copies).
+//
 // Writes are LIVE. Unit 3a's preview bindings make `wrangler dev` land on scratch D1, never prod.
 import { NextResponse, type NextRequest } from "next/server";
 import type { D1Database } from "@cloudflare/workers-types";

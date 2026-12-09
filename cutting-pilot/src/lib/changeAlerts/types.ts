@@ -49,7 +49,10 @@ export interface ShippingDetail {
 export type AlertDetail =
   | { lines: LinesDiffDetail }
   | { shipping: ShippingDetail }
-  | { bol_id?: string; bol_number?: string | null; from?: string; to?: string }
+  // chg-03 load_carrier_edit
+  | { carrier: [string, string] }
+  // per-BOL syncs (chg-01), board_ship_date (strings) and load-times edits ({ date, minutes }) (chg-03)
+  | { bol_id?: string; bol_number?: string | null; from?: unknown; to?: unknown }
   | null;
 
 /** GET /v2/api/change-alerts/:jobId — open rows (with detail). */
@@ -60,6 +63,13 @@ export interface DetailedAlert extends Alert {
 export interface AckedAlert extends DetailedAlert {
   acknowledged_at: string;
   acknowledged_by_name: string | null;
+}
+
+/** chg-03: the logistics chip / banner tag for a job — "bol" outranks "lines"; null = nothing open. */
+export function changeMarkOf(j: JobAlerts | undefined): "bol" | "lines" | null {
+  if (!j) return null;
+  if (j.bol.length) return "bol";
+  return j.lines.length ? "lines" : null;
 }
 
 /** All of a job's open alerts for a team (lines + bol), newest first. */

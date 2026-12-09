@@ -19,6 +19,10 @@
 // (POST …/load-times/ack) for the users the dashboard's other loading edits are for (canManageLoading).
 // ship-days-01 -- Assign Ship Days removed: the schedule (job_load_times, mirrored onto
 // loading_assignments.ship_date by D1 triggers) sets each load's day. The "Ships <day>" label stays.
+// chg-03 -- a "Changes" section first (above Destination) through chg-02's ChangesSection with
+// team=logistics: "BOL changes" → Reprinted & verified (logistics.bol edit, kind bol) and "Line
+// changes" → Acknowledge line changes (logistics.dashboard edit, kind lines); each clears only its kind.
+// Order-linked shipments only. The dashboard's banner click scrolls to it (changesScroll).
 import { useEffect, useMemo, useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import { Eye, FilePlus, FileText, Truck } from "lucide-react";
@@ -30,6 +34,8 @@ import { LiveLoadChip, LiveLoadPill, liveTimeLabel } from "@/components/LiveLoad
 import type { LoadTimeRow } from "@/components/orders/LoadTimesEditor";
 import { formatEtDateTime } from "@/lib/etDateTime";
 import { formatUsdCents } from "@/lib/money";
+import ChangesSection from "@/components/changeAlerts/ChangesSection";
+import type { JobAlerts } from "@/lib/changeAlerts/types";
 import IconAction from "./IconAction";
 import LoadingSheetButton from "./LoadingSheetButton";
 import SignedBolButton from "./SignedBolButton";
@@ -89,6 +95,15 @@ export interface ShipmentPanelProps {
   onChanged: () => void;
   /** lgx-c-03: bumped when the row's "Time changed" pill opened the panel -- scroll to Shipping once loaded. */
   scrollNonce?: number;
+  /** chg-03: this order's open logistics change warnings (the dashboard's polled list). */
+  changeAlerts?: JobAlerts;
+  /** chg-03: logistics.dashboard edit -- "Acknowledge line changes". */
+  canAckLines?: boolean;
+  /** chg-03: non-zero after a banner click -- scroll Changes into view, then onChangesScrolled. */
+  changesScroll?: number;
+  onChangesScrolled?: () => void;
+  /** chg-03: after an ack -- refresh the dashboard's warnings (banner + row chips). */
+  onChangeAlertsChanged?: () => void;
 }
 
 export default function ShipmentPanel(props: ShipmentPanelProps) {
@@ -128,6 +143,11 @@ function ShipmentPanelBody({
   onAcknowledged,
   scrollToShipping,
   onScrolled,
+  changeAlerts,
+  canAckLines = false,
+  changesScroll = 0,
+  onChangesScrolled,
+  onChangeAlertsChanged,
 }: ShipmentPanelProps & {
   shipment: ShipmentListItem;
   acknowledged: boolean;
@@ -400,6 +420,35 @@ function ShipmentPanelBody({
 
         {detail && (
           <>
+            {jobId && (
+              <ChangesSection
+                jobId={jobId}
+                team="logistics"
+                ackKind="bol"
+                hasOpen={!!changeAlerts && changeAlerts.lines.length + changeAlerts.bol.length > 0}
+                openKey={changeAlerts ? [...changeAlerts.bol, ...changeAlerts.lines].map((a) => a.id).join(",") : ""}
+                canAck={canEditBol}
+                groups={[
+                  {
+                    kind: "bol",
+                    heading: "BOL changes",
+                    label: "Reprinted & verified",
+                    canAck: canEditBol,
+                    noPermissionNote: "Ask someone with BOL edit rights to reprint and verify.",
+                  },
+                  {
+                    kind: "lines",
+                    heading: "Line changes",
+                    label: "Acknowledge line changes",
+                    canAck: canAckLines,
+                    noPermissionNote: "Ask a logistics dashboard editor to acknowledge.",
+                  },
+                ]}
+                onAcked={() => onChangeAlertsChanged?.()}
+                scrollRequest={changesScroll}
+                onScrolled={onChangesScrolled}
+              />
+            )}
             <Section title="Destination">
               {detail.dest ? (
                 <div className="-mt-3">

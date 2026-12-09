@@ -150,9 +150,11 @@ const PATTERN_PERMISSION_MAP: Array<{ pattern: RegExp; keys: string[] }> = [
     keys: ["orders", "logistics.dashboard", "logistics.bol", "logistics.load-builder"],
   },
   // chg-01: change warnings — list, /:jobId and /ack. Read by the Job Board (jobs) and logistics
-  // (logistics.dashboard). POST /ack is narrowed in the handler per team + kind (jobs / logistics.dashboard /
-  // logistics.bol edit).
-  { pattern: /^\/v2\/api\/change-alerts(\/[^/]+)?\/?$/, keys: ["jobs", "logistics.dashboard"] },
+  // (logistics.dashboard; the handlers' canReadAlerts still requires one of those two). POST /ack is
+  // narrowed in the handler per team + kind (jobs / logistics.dashboard / logistics.bol edit).
+  // chg-03: logistics.bol is listed so BOL rights alone (dashboard view-only) can pass the POST gate
+  // for "Reprinted & verified" (logistics/bol).
+  { pattern: /^\/v2\/api\/change-alerts(\/[^/]+)?\/?$/, keys: ["jobs", "logistics.dashboard", "logistics.bol"] },
   // Ack = the shipment-edit gate on the logistics dashboard.
   { pattern: /^\/v2\/api\/orders\/[^/]+\/load-times\/ack\/?$/, keys: ["logistics.dashboard"] },
   // dlv-03: GET is read by order entry / Job Board and by the logistics dashboard, BOL modal, Load

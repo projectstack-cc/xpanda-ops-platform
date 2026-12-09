@@ -26,7 +26,10 @@ export const SHIP_TO_KEYS = [
 ] as const;
 
 export type AlertKind = "lines" | "bol";
-export type AlertSource = "order_edit" | "qb_review" | "legacy_jobs" | "ship_date_sync" | "load_times_sync" | "shipment_edit";
+export type AlertSource =
+  | "order_edit" | "qb_review" | "legacy_jobs" | "ship_date_sync" | "load_times_sync" | "shipment_edit"
+  // chg-03: the per-load / quick-edit BOL writers (all `bol`, v2-only — no legacy mirror needed).
+  | "load_carrier_edit" | "load_time_edit" | "load_shipday_edit" | "board_ship_date";
 
 export type LineSnap = {
   id?: string | null;
@@ -198,6 +201,35 @@ export function summarizeShipping(changes: ShippingChanges): string {
 /** "L01" — the per-load tag used in bol alert summaries. */
 export const loadTag = (n: number | null | undefined): string => `L${String(Number(n) || 0).padStart(2, "0")}`;
 
+// ── chg-03: per-load BOL change summaries (labels arrive pre-formatted; blank → "—") ──────────────
+// The load tag leads ("Carrier (L02) …"), per the chg-03 spec; chg-01's sync summaries keep theirs.
+
+/** "Carrier (L02) Seal Express → XPanda Truck" */
+export function summarizeLoadCarrier(load: number, from: string | null | undefined, to: string | null | undefined): string {
+  return `Carrier (${loadTag(load)}) ${dash(normText(from))} → ${dash(normText(to))}`;
+}
+
+/**
+ * One load's schedule edit (job_load_times): "Ship day (L03) Thurs 12/10 → Fri 12/11",
+ * "Delivery time (L01) 8:00 AM → 10:00 AM", or both joined with "; " (one alert per load).
+ */
+export function summarizeLoadSchedule(
+  load: number,
+  day: [string | null | undefined, string | null | undefined] | null,
+  time: [string | null | undefined, string | null | undefined] | null,
+): string {
+  const parts: string[] = [];
+  const tag = `(${loadTag(load)}) `;
+  if (day) parts.push(`Ship day ${tag}${dash(normText(day[0]))} → ${dash(normText(day[1]))}`);
+  if (time) parts.push(`Delivery time ${day ? "" : tag}${dash(normText(time[0]))} → ${dash(normText(time[1]))}`);
+  return joinCapped(parts);
+}
+
+/** Whole-order ship date from the board quick edit: "Ship date Thurs 12/10 → Fri 12/11" */
+export function summarizeShipDate(from: string | null | undefined, to: string | null | undefined): string {
+  return `Ship date ${dash(normText(from))} → ${dash(normText(to))}`;
+}
+
 export function isOnSchedule(job: { status?: string | null; archived_at?: string | null } | null | undefined): boolean {
   if (!job) return false;
   return !job.archived_at && ON_SCHEDULE_STATUSES.has(String(job.status ?? ""));
@@ -244,6 +276,34 @@ export async function recordAlerts(db: D1Database, rows: AlertInput[]): Promise<
     return rows.length;
   } catch (e: any) {
     console.error("change-alerts: record failed:", String(e?.message || e));
+    return 0;
+  }
+}
+
+/**
+ * chg-03: `bol` alerts for the per-load / quick-edit writers (load carriers, load times, board ship
+ * date). Writes only when the job is on the schedule and has at least one BOL; the caller passes only
+ * values that really changed (one row per load). Call AFTER the save. Best-effort: never throws.
+ */
+export async function recordBolChangeAlerts(
+  db: D1Database,
+  jobId: string,
+  source: AlertSource,
+  createdBy: string | null,
+  rows: { load_number: number | null; summary: string; detail?: unknown }[],
+): Promise<number> {
+  if (!rows.length) return 0;
+  try {
+    const job = await db.prepare("SELECT status, archived_at FROM jobs WHERE id = ?").bind(jobId)
+      .first<{ status: string | null; archived_at: string | null }>();
+    if (!isOnSchedule(job)) return 0;
+    if (!(await jobHasBols(db, jobId))) return 0;
+    return await recordAlerts(db, rows.map((r) => ({
+      job_id: jobId, kind: "bol" as const, source, load_number: r.load_number,
+      summary: r.summary, detail: r.detail, created_by: createdBy,
+    })));
+  } catch (e: any) {
+    console.error("change-alerts: bol hook failed:", String(e?.message || e));
     return 0;
   }
 }

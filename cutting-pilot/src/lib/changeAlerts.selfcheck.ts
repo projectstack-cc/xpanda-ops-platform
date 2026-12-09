@@ -12,6 +12,9 @@ import {
   loadTag,
   summarizeLines,
   summarizeShipping,
+  summarizeLoadCarrier,
+  summarizeLoadSchedule,
+  summarizeShipDate,
   type LineSnap,
 } from "./changeAlerts";
 
@@ -108,6 +111,18 @@ eq("trailer_number is not a shipping field", diffShipping({ trailer_number: "A" 
 
 eq("loadTag(1)", loadTag(1), "L01");
 eq("loadTag(12)", loadTag(12), "L12");
+
+// ── chg-03 per-load BOL summaries ────────────────────────────────────────────────────────────
+eq("load carrier", summarizeLoadCarrier(2, "Seal Express", "XPanda Truck"), "Carrier (L02) Seal Express → XPanda Truck");
+eq("load carrier blank → —", summarizeLoadCarrier(1, null, " Seal "), "Carrier (L01) — → Seal");
+eq("load time", summarizeLoadSchedule(1, null, ["8:00 AM", "10:00 AM"]), "Delivery time (L01) 8:00 AM → 10:00 AM");
+eq("load time cleared", summarizeLoadSchedule(1, null, ["8:00 AM", ""]), "Delivery time (L01) 8:00 AM → —");
+eq("load ship day", summarizeLoadSchedule(3, ["Thurs 12/10", "Fri 12/11"], null), "Ship day (L03) Thurs 12/10 → Fri 12/11");
+eq("load day + time (one alert)", summarizeLoadSchedule(3, ["Thurs 12/10", "Fri 12/11"], ["8:00 AM", "10:00 AM"]),
+  "Ship day (L03) Thurs 12/10 → Fri 12/11; Delivery time 8:00 AM → 10:00 AM");
+eq("load ship day from none", summarizeLoadSchedule(2, [null, "Fri 12/11"], null), "Ship day (L02) — → Fri 12/11");
+eq("ship date", summarizeShipDate("Thurs 12/10", "Fri 12/11"), "Ship date Thurs 12/10 → Fri 12/11");
+eq("ship date cleared", summarizeShipDate("Thurs 12/10", ""), "Ship date Thurs 12/10 → —");
 
 const failed = results.filter((r) => !r.pass);
 for (const r of results) console.log(`${r.pass ? "PASS" : "FAIL"}  ${r.name}${r.pass ? "" : `  (${r.detail})`}`);

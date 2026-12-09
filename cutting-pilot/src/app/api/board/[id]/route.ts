@@ -4,10 +4,14 @@
 // processes JSON). PUT stays deliberately narrow (ship_date / priority(+level) / notes / status)
 // for the board's order panel (the row drop-down was removed in jbr-01) — the full edit lives at PUT /v2/api/orders/:id.
 // Gated on `jobs` (view/edit) by middleware.
+// chg-03: a ship_date change raises one whole-order `bol` change warning (board_ship_date) on
+// on-schedule orders with BOLs. Notes / priority / status never do.
 import { NextResponse, type NextRequest } from "next/server";
 import { getEnv } from "@/lib/db";
 import { canJobAction } from "@/lib/jobPerms";
 import { boardStatusChangeError } from "@/lib/board/statusOptions";
+import { recordBolChangeAlerts, summarizeShipDate } from "@/lib/changeAlerts";
+import { dayLabel } from "@/lib/shipDateSync";
 
 const now = () => new Date().toISOString().replace("T", " ").slice(0, 19);
 const STATUSES = ["not_started", "in_production", "done", "loading", "shipped"];
@@ -109,7 +113,23 @@ export async function PUT(request: NextRequest, ctx: { params: Promise<{ id: str
   sets.push("updated_at = ?"); binds.push(now());
 
   try {
+    // chg-03: the stored ship date, read before the write (only when this PUT sets one).
+    const prevShip = "ship_date" in p
+      ? await DB.prepare("SELECT ship_date FROM jobs WHERE id = ?").bind(id).first<{ ship_date: string | null }>()
+      : null;
     await DB.prepare(`UPDATE jobs SET ${sets.join(", ")} WHERE id = ?`).bind(...binds, id).run();
+    if (prevShip) {
+      const from = String(prevShip.ship_date ?? "").trim().slice(0, 10);
+      const to = s(p.ship_date).slice(0, 10);
+      // recordBolChangeAlerts reads the post-save status (this call may change it too); never throws.
+      if (from !== to) {
+        await recordBolChangeAlerts(DB, id, "board_ship_date", actorId, [{
+          load_number: null,
+          summary: summarizeShipDate(dayLabel(from), dayLabel(to)),
+          detail: { from, to },
+        }]);
+      }
+    }
     // Activity log — same live schema as P338/P341's writes:
     // (id, timestamp, action, entity_type, entity_id, summary, detail, user_id, created_at).
     try {

@@ -13,7 +13,11 @@
 // ::after overlay is gone (it hid the cells' title tooltips); a click elsewhere on the <li> opens the
 // panel instead -- a mouse convenience duplicating the button (lib/rowClick: not on controls, not after
 // a drag-selection).
+// chg-03: `changeMark` — the order has open logistics change warnings: a "Reprint BOL" (bol alerts) or
+// "Changed" (line alerts only) chip beside the customer, plus a 1px --warn-border outline on the <li>
+// (outline, so no layout or BOL-column shift).
 import type { ReactNode } from "react";
+import { AlertTriangle } from "lucide-react";
 import BolActions from "./BolActions";
 import { isOpenButtonClick, isRowOpenClick } from "@/lib/rowClick";
 import { formatDuration } from "@/lib/time";
@@ -139,6 +143,8 @@ interface ShipmentRowProps {
   /** lgx-c-02: this row's shipment is open in the side panel. */
   selected?: boolean;
   layout?: ShipmentRowLayout;
+  /** chg-03: open logistics change warnings on this row's order ("bol" outranks "lines"). */
+  changeMark?: "bol" | "lines" | null;
 }
 
 export default function ShipmentRow({
@@ -148,6 +154,7 @@ export default function ShipmentRow({
   onOpen,
   selected = false,
   layout = "wide",
+  changeMark = null,
 }: ShipmentRowProps) {
   const carrier = s.carrier || "—";
   const isPickup = Boolean(s.is_customer_pickup);
@@ -202,6 +209,12 @@ export default function ShipmentRow({
       </span>
     </button>
   );
+  const changedChip = changeMark && (
+    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-xs font-semibold whitespace-nowrap bg-[var(--warn-bg)] text-[var(--warn-text)] border border-[var(--warn-border)]">
+      <AlertTriangle size={12} aria-hidden="true" />
+      {changeMark === "bol" ? "Reprint BOL" : "Changed"}
+    </span>
+  );
   const live = liveLoads && (
     <LiveLoadChip
       loads={liveLoads.length ? liveLoads : undefined}
@@ -242,6 +255,7 @@ export default function ShipmentRow({
           </>,
           "w-full"
         )}
+        {changedChip && <div className="mt-1">{changedChip}</div>}
       </div>
       <div className="min-w-0 text-sm text-text">
         <div>{dayDate}</div>
@@ -295,6 +309,7 @@ export default function ShipmentRow({
               </span>
             </>
           )}
+          {changedChip}
           {!(isPickup && !s.carrier) && <span className="text-sm text-text">{carrier}</span>}
           {isPickup && <CustomerPickupBadge />}
           {live}
@@ -355,6 +370,7 @@ export default function ShipmentRow({
             distanceText,
           ])}
         </span>
+        {changedChip}
         {isPickup && <CustomerPickupBadge />}
         {live}
         {timeChanged}
@@ -385,7 +401,7 @@ export default function ShipmentRow({
       }}
       className={`relative cursor-pointer border-b border-[var(--line)] last:border-0 transition-colors has-[.lgx-open:focus-visible]:ring-2 has-[.lgx-open:focus-visible]:ring-inset has-[.lgx-open:focus-visible]:ring-[var(--brand)] ${
         selected ? "bg-[var(--info-bg)] shadow-[inset_3px_0_0_var(--info-text)]" : "hover:bg-[var(--ghost-bg)]"
-      }`}
+      } ${changeMark ? "outline outline-1 -outline-offset-1 outline-[var(--warn-border)]" : ""}`}
     >
       {layout === "wide" && wide("grid")}
       {layout === "compact" && compact}

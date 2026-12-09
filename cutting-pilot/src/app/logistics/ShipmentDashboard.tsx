@@ -48,6 +48,9 @@ import FilterSelect from "@/components/dashboard/FilterSelect";
 import DayGroupHeader from "@/components/dashboard/DayGroupHeader";
 import { getMondayForOffset } from "@/lib/week";
 import StatBreakdownModal from "@/components/logistics/StatBreakdownModal";
+import ChangeBanner from "@/components/changeAlerts/ChangeBanner";
+import { useChangeAlerts } from "@/lib/changeAlerts/useChangeAlerts";
+import { changeMarkOf } from "@/lib/changeAlerts/types";
 import type { ShipmentDetail, ShipmentListItem, LogisticsStats } from "@/components/logistics/types";
 import type { BolRecord } from "@/lib/bolShared";
 
@@ -126,6 +129,16 @@ export default function ShipmentDashboard({
     setPanelKey(s.entry_key ?? s.id);
     if (opts?.shipping) setPanelScrollNonce((n) => n + 1);
   }, []);
+  // chg-03: open logistics change warnings (polled 60 s) → sticky banner, row chips, the panel's Changes.
+  // A banner click opens the order's first shipment row (this week's list, else the calendar's, else a
+  // ?job_id= lookup for other weeks) and bumps changesScroll (monotonic) so the panel scrolls to Changes.
+  const changeAlerts = useChangeAlerts("logistics");
+  const [changesScroll, setChangesScroll] = useState(0);
+  const changesSeq = useRef(0);
+  const [bannerRow, setBannerRow] = useState<ShipmentListItem | null>(null);
+  const bannerOpenSeq = useRef(0);
+  const refreshAlerts = changeAlerts.refresh;
+
   // lgx-c-03: row layout from the list column's content width (0 = not measured yet -> CSS fallback).
   const [listRef, listWidth] = useElementWidth<HTMLDivElement>();
   const rowLayout: ShipmentRowLayout =
@@ -303,6 +316,28 @@ export default function ShipmentDashboard({
   function handleShipDaysSaved() {
     clearDetailCache();
     load();
+    void refreshAlerts();
+  }
+
+  // chg-03: banner row → the order's shipment panel, scrolled to Changes.
+  async function openFromBanner(jobId: string) {
+    const seq = ++bannerOpenSeq.current;
+    const inList = (list: ShipmentListItem[] | null) => list?.find((r) => r.job_id === jobId) ?? null;
+    let row = inList(filteredRows) ?? inList(rows) ?? inList(calendarRows);
+    if (!row) {
+      try {
+        const res = await fetch(`/v2/api/shipments?job_id=${encodeURIComponent(jobId)}`);
+        const json = await res.json();
+        if (res.ok && json.ok) row = (json.data ?? [])[0] ?? null;
+      } catch {
+        // stays closed; the banner row is still there to retry
+      }
+      if (seq !== bannerOpenSeq.current) return; // a later click won
+      if (!row) return;
+      setBannerRow(row);
+    }
+    setPanelKey(row.entry_key ?? row.id);
+    setChangesScroll(++changesSeq.current);
   }
 
   function handleShipmentEditClose(saved: boolean) {
@@ -311,6 +346,7 @@ export default function ShipmentDashboard({
       // lgx-minimap-01: edits can change address/carrier/loads — drop cached details so they refetch.
       clearDetailCache();
       load();
+      void refreshAlerts(); // chg-03: an edit can record a new warning
     }
   }
 
@@ -378,7 +414,10 @@ export default function ShipmentDashboard({
   // The open panel's row; kept as the last seen object if a reload drops it, so the panel doesn't vanish mid-read.
   // lgx-c-04: calendar pills open the panel too; they come from calendarRows (the month), not rows (the week).
   const matchesPanel = (s: ShipmentListItem) => (s.entry_key ?? s.id) === panelKey;
-  const foundPanelShipment = panelKey ? rows?.find(matchesPanel) ?? calendarRows?.find(matchesPanel) ?? null : null;
+  // chg-03: …and the banner's ?job_id= lookup for an order outside both.
+  const foundPanelShipment = panelKey
+    ? rows?.find(matchesPanel) ?? calendarRows?.find(matchesPanel) ?? (bannerRow && matchesPanel(bannerRow) ? bannerRow : null)
+    : null;
   if (foundPanelShipment) lastPanelShipmentRef.current = foundPanelShipment;
   const panelShipment = panelKey
     ? foundPanelShipment ??
@@ -404,6 +443,19 @@ export default function ShipmentDashboard({
       <div className="flex-1 lg:flex lg:min-h-0">
       <div className="min-w-0 lg:flex-1 lg:overflow-y-auto">
       <div ref={listRef} className="w-full max-w-screen-2xl mx-auto px-4 py-6 space-y-5">
+        {/* chg-03: sticky change-warning banner (nothing without open logistics warnings), as on the Job
+            Board; the bg-bg band keeps rows from showing through the dark theme's translucent --warn-bg. */}
+        <ChangeBanner
+          team="logistics"
+          jobs={changeAlerts.jobs}
+          title={(n) =>
+            `${n} ${n === 1 ? "order" : "orders"} changed: ${
+              changeAlerts.jobs.some((j) => j.bol.length > 0) ? "check shipping and reprint BOLs" : "check before loading"
+            }`
+          }
+          onOpen={(jobId) => void openFromBanner(jobId)}
+          className="sticky top-0 z-20 -my-2 py-2 bg-bg"
+        />
         {/* Title & Quick Links */}
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
@@ -654,6 +706,7 @@ export default function ShipmentDashboard({
                             onOpen={openPanel}
                             selected={panelKey === (s.entry_key ?? s.id)}
                             layout={rowLayout}
+                            changeMark={s.job_id ? changeMarkOf(changeAlerts.byJobId.get(s.job_id)) : null}
                           />
                         )}
                       />
@@ -680,6 +733,11 @@ export default function ShipmentDashboard({
         onGenerateBol={setGenerateJobId}
         onChanged={handleShipDaysSaved}
         scrollNonce={panelScrollNonce}
+        changeAlerts={panelShipment?.job_id ? changeAlerts.byJobId.get(panelShipment.job_id) : undefined}
+        canAckLines={canEditDashboard}
+        changesScroll={changesScroll}
+        onChangesScrolled={() => setChangesScroll(0)}
+        onChangeAlertsChanged={() => void refreshAlerts()}
       />
       </div>
 
