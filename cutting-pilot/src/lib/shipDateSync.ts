@@ -15,6 +15,7 @@ import type { D1Database, D1PreparedStatement } from "@cloudflare/workers-types"
 import { dispatchNotification, type PushEnv } from "@/lib/push";
 import { logActivity } from "@/lib/activityLog";
 import { DAY_ABBR } from "@/lib/loadTimes";
+import { isOnSchedule, loadTag, recordAlerts } from "@/lib/changeAlerts";
 
 export interface ShipDateSyncEnv extends PushEnv {
   DB: D1Database;
@@ -273,6 +274,18 @@ async function syncOneJob(env: ShipDateSyncEnv, job: CandidateJob, rows: { ship_
     );
   }
   if (stmts.length) await db.batch(stmts);
+
+  // chg-01: one `bol` change warning per re-dated BOL (logistics reprints + verifies). Candidates are
+  // already archived_at IS NULL; on-schedule also excludes shipped. System actor → created_by NULL.
+  // recordAlerts is best-effort and never throws.
+  if (redates.length && isOnSchedule({ status: job.status, archived_at: null })) {
+    await recordAlerts(db, redates.map((r) => ({
+      job_id: job.id, kind: "bol" as const, source: "ship_date_sync" as const, load_number: r.load_number,
+      summary: `Ship day ${dayLabel(r.from)} → ${dayLabel(r.to)} (${loadTag(r.load_number)})`,
+      detail: { bol_id: r.id, bol_number: r.bol_number, from: r.from, to: r.to },
+      created_by: null,
+    })));
+  }
 
   // Alert only on a real change; a shipment-only heal is silent.
   if (decision.kind !== "change" && !redates.length) return;

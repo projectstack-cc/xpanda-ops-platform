@@ -8,6 +8,7 @@ import { dispatchNotification, type PushEnv } from "@/lib/push";
 import { computeAndPersistHoleyChunks } from "@/lib/holeyChunks";
 import { createJob, type JobCreateInput } from "@/lib/jobCreate";
 import { replaceLineItemsPreservingIds } from "@/lib/lineItems";
+import { readLineSnaps, recordOrderChangeAlerts, type LineSnap } from "@/lib/changeAlerts";
 import { relevantHash } from "./mapper";
 import { buildDiff, diffCounts, type JobDiff } from "./webhook";
 import { floorState, getLink, loadJobAsInput, upsertLink } from "./jobState";
@@ -149,6 +150,10 @@ export async function applyPending(
       const ts = new Date().toISOString().replace("T", " ").slice(0, 19);
       // cutting-ids-01: QB items carry no ids — matched by part_number + dimensions, so an
       // unchanged item list produces zero id churn. Built before the batch (it reads existing rows).
+      // chg-01: lines as stored before the apply, for the change-warning diff (best-effort).
+      let beforeLines: LineSnap[] | null = null;
+      try { beforeLines = await readLineSnaps(DB, jobId); }
+      catch (e: any) { console.error("change-alerts: line pre-read failed:", String(e?.message || e)); }
       const liStmts = await replaceLineItemsPreservingIds(DB, jobId, proposed.line_items);
       await DB.batch([
         DB.prepare(`
@@ -167,6 +172,18 @@ export async function applyPending(
         DB.prepare(`UPDATE shipments SET customer = ?, total_bdft = ?, updated_at = datetime('now') WHERE job_id = ? AND direction = 'outbound'`)
           .bind(proposed.customer, proposed.total_bdft, jobId),
       ]);
+      // chg-01: change warnings, right after the batch committed (before markResolved, whose 409 race
+      // returns early even though the job already changed). Lines + "Lines changed:" bol only — QB is
+      // not one of the carrier/address/load-count sources (Steve's rule 3). Never throws.
+      try {
+        const after = await DB.prepare("SELECT status, archived_at FROM jobs WHERE id = ?").bind(jobId).first<{ status: string; archived_at: string | null }>();
+        await recordOrderChangeAlerts(DB, {
+          jobId, job: after ?? {}, source: "qb_review", createdBy: actor.id,
+          beforeLines, afterLines: proposed.line_items, shipping: null,
+        });
+      } catch (e: any) {
+        console.error("change-alerts: qb hook failed:", String(e?.message || e));
+      }
       try {
         await computeAndPersistHoleyChunks(DB, jobId);
       } catch (e: any) {

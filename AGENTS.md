@@ -188,6 +188,7 @@ paired change — never fixed on one side only.
 - Database migrations are `.sql` files in `DB_Migrations/`, run manually in the **Cloudflare D1 Dashboard Console**. Agents must create migration files and instruct Steve to run them.
 - **`DB_Migrations/` is gitignored, not committed (as of 2026-07-31).** Past migration files included plaintext employee/admin credentials (seed data), so the whole folder — and history containing it — was purged from git. Agents still create `.sql` files there for Steve to run manually; they just never get committed. Before writing a migration file, confirm `DB_Migrations/` is still in `.gitignore` — do not re-track it.
 - Saved loads have a 90-day TTL with auto-cleanup on read.
+- **`order_change_alerts`** (chg-01) — change warnings for on-schedule orders. Two kinds: `lines` (a line added/removed or its qty / dims / density / description / part # changed; shown to both teams) and `bol` (BOL content changed on a job that has BOLs; logistics only). Each team acknowledges separately (`ack_production_*` / `ack_logistics_*`; one never clears the other). Trailer # never creates an alert. Recorded best-effort by `cutting-pilot/src/lib/changeAlerts.ts` (legacy mirror `_worker.js/lib/changeAlerts.js`), read/acked via `/v2/api/change-alerts`.
 
 ---
 

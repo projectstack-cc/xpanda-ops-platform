@@ -149,6 +149,10 @@ const PATTERN_PERMISSION_MAP: Array<{ pattern: RegExp; keys: string[] }> = [
     pattern: /^\/v2\/api\/carrier-options\/?$/,
     keys: ["orders", "logistics.dashboard", "logistics.bol", "logistics.load-builder"],
   },
+  // chg-01: change warnings — list, /:jobId and /ack. Read by the Job Board (jobs) and logistics
+  // (logistics.dashboard). POST /ack is narrowed in the handler per team + kind (jobs / logistics.dashboard /
+  // logistics.bol edit).
+  { pattern: /^\/v2\/api\/change-alerts(\/[^/]+)?\/?$/, keys: ["jobs", "logistics.dashboard"] },
   // Ack = the shipment-edit gate on the logistics dashboard.
   { pattern: /^\/v2\/api\/orders\/[^/]+\/load-times\/ack\/?$/, keys: ["logistics.dashboard"] },
   // dlv-03: GET is read by order entry / Job Board and by the logistics dashboard, BOL modal, Load

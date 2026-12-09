@@ -22,6 +22,7 @@ import { JOB_TO_SHIPMENT_SYNC, reconcileLoadingAssignments, syncJobFieldsToShipm
 import { propagateJobCarrierToBols } from "@/lib/logistics/bolCarrier";
 import { replaceLineItemsPreservingIds, type LineItemRow } from "@/lib/lineItems";
 import { linesMissingDims, missingDimsMessage } from "@/lib/orderLineDims";
+import { SHIP_TO_KEYS, readLineSnaps, recordOrderChangeAlerts, type LineSnap } from "@/lib/changeAlerts";
 
 const now = () => new Date().toISOString().replace("T", " ").slice(0, 19);
 const STATUSES = ["not_started", "in_production", "done", "loading", "shipped"];
@@ -75,7 +76,11 @@ export async function PUT(request: NextRequest, ctx: { params: Promise<{ id: str
 
   // Verify the job exists (and not archived). Same 404/400 contract as /v2/api/board/:id.
   const existing = await DB.prepare(
-    "SELECT id, status, archived_at, method, processes, carrier FROM jobs WHERE id = ?"
+    // chg-01: ship-to, load_count, invoice_number and customer added for the change-warning diff.
+    `SELECT id, status, archived_at, method, processes, carrier,
+            ship_to_company, ship_to_attention, ship_to_street, ship_to_street2, ship_to_city, ship_to_state, ship_to_zip,
+            load_count, invoice_number, customer
+       FROM jobs WHERE id = ?`
   ).bind(id).first<any>();
   if (!existing) return NextResponse.json({ ok: false, error: "Not found." }, { status: 404 });
   if (existing.archived_at) {
@@ -199,6 +204,15 @@ export async function PUT(request: NextRequest, ctx: { params: Promise<{ id: str
   if (sets.length === 0) sets.push("updated_at = ?"), binds.push(now());
   else sets.push("updated_at = ?"), binds.push(now());
 
+  // chg-01: the lines as stored before this save, for the change-warning diff. Best-effort — a failed
+  // read only skips the lines alert.
+  let beforeLines: LineSnap[] | null = null;
+  if (Array.isArray(p.line_items)) {
+    try { beforeLines = await readLineSnaps(DB, id); }
+    catch (e: any) { console.error("change-alerts: line pre-read failed:", String(e?.message || e)); }
+  }
+  let afterLines: LineSnap[] | null = null;
+
   try {
     // Persist main jobs row.
     await DB.prepare(`UPDATE jobs SET ${sets.join(", ")} WHERE id = ?`).bind(...binds, id).run();
@@ -242,6 +256,7 @@ export async function PUT(request: NextRequest, ctx: { params: Promise<{ id: str
       });
       const liStmts = await replaceLineItemsPreservingIds(DB, id, rows);
       if (liStmts.length) await DB.batch(liStmts);
+      afterLines = rows;
     }
 
     // Reconcile loading_assignments to the new load_count (skip customer pickup — mirrors
@@ -263,6 +278,21 @@ export async function PUT(request: NextRequest, ctx: { params: Promise<{ id: str
         console.error("computeAndPersistHoleyChunks failed:", String(e?.message || e));
       }
     }
+
+    // chg-01: change warnings (lines on both boards; bol for logistics when the job has BOLs). After the
+    // save committed; recordOrderChangeAlerts never throws. Values coerced exactly as bound above.
+    const shipAfter: Record<string, unknown> = {};
+    for (const f of ["carrier", ...SHIP_TO_KEYS]) if (f in p) shipAfter[f] = s(p[f]);
+    if ("load_count" in p) shipAfter.load_count = Number.isFinite(Number(p.load_count)) ? Number(p.load_count) : 1;
+    await recordOrderChangeAlerts(DB, {
+      jobId: id,
+      job: { status: "status" in p ? s(p.status) : existing.status, archived_at: existing.archived_at },
+      source: "order_edit",
+      createdBy: actorId,
+      beforeLines,
+      afterLines,
+      shipping: { before: existing, after: shipAfter },
+    });
 
     // Activity log — same live schema as the v2 board PUT (cutting-pilot/src/app/api/board/[id]/route.ts
     // lines 80–92). via: "board-edit" so the audit trail distinguishes modal saves from the

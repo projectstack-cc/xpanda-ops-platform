@@ -2,6 +2,7 @@ import { json, logActivity, safeJsonParse } from '../lib/core.js';
 import { propagateJobCarrierToBols } from '../lib/bol-carrier.js';
 import { nestHoleyChunks, netHoleyChunks } from '../lib/holey-nester.js';
 import { replaceLineItemsPreservingIds } from '../lib/lineItems.js';
+import { readLineSnaps, recordOrderChangeAlerts } from '../lib/changeAlerts.js';
 
 // ord-line-01: the floor (/v2/cutting) only runs these two lines; every live order needs one.
 const PRODUCTION_LINES = ["Main Line", "Blue Line"]; // keep in sync with cutting-pilot/src/lib/processes.ts (ord-line-01)
@@ -796,7 +797,11 @@ export async function handleApiJobs(request, env) {
     if (!id) return json({ ok: false, error: "id is required." }, 400);
 
     const existing = await db.prepare(
-      "SELECT id, status, ship_date, archived_at, trailer_group_id, carrier FROM jobs WHERE id = ?"
+      // chg-01: ship-to, load_count, invoice_number, customer added for the change-warning diff.
+      `SELECT id, status, ship_date, archived_at, trailer_group_id, carrier,
+              ship_to_company, ship_to_attention, ship_to_street, ship_to_street2, ship_to_city, ship_to_state, ship_to_zip,
+              load_count, invoice_number, customer
+         FROM jobs WHERE id = ?`
     ).bind(id).first();
     if (!existing) return json({ ok: false, error: "Job not found." }, 404);
     // admin-07 — only when the value actually changes (full-form saves resend unchanged status).
@@ -1019,6 +1024,7 @@ export async function handleApiJobs(request, env) {
     binds.push(new Date().toISOString());
     binds.push(id); // WHERE clause value
 
+    let beforeLines = null; // chg-01: pre-save lines (null = lines not in the payload / pre-read failed)
     try {
       const mainUpdate = db.prepare(`UPDATE jobs SET ${sets.join(", ")} WHERE id = ?`).bind(...binds);
       const nowTG = new Date().toISOString();
@@ -1071,6 +1077,9 @@ export async function handleApiJobs(request, env) {
           zone_label:  li.zone_label ? String(li.zone_label).trim() : null,
           zone_bdft:   nullableInt(li.zone_bdft),
         }));
+        // chg-01: lines as stored before this save, for the change-warning diff (best-effort).
+        try { beforeLines = await readLineSnaps(db, id); }
+        catch (e) { console.error('change-alerts: line pre-read failed:', String(e?.message || e)); }
         const liStmts = await replaceLineItemsPreservingIds(db, id, rows);
         if (liStmts.length) await db.batch(liStmts);
       }
@@ -1210,6 +1219,19 @@ export async function handleApiJobs(request, env) {
 
       const job    = await db.prepare("SELECT * FROM jobs WHERE id = ?").bind(id).first();
       const liRows = await db.prepare("SELECT * FROM job_line_items WHERE job_id = ? ORDER BY sort_order ASC").bind(id).all();
+
+      // chg-01: change warnings — mirrors cutting-pilot's orders PUT (lib/changeAlerts.js). Diffs the
+      // pre-save job row + lines against the rows just re-read, so values are exactly as stored, and
+      // on-schedule uses the saved status/archived_at. Best-effort: never throws, never fails the save.
+      await recordOrderChangeAlerts(db, {
+        jobId: id,
+        job,
+        source: 'legacy_jobs',
+        createdBy: request.headers.get('X-User-Id') || null,
+        beforeLines,
+        afterLines: beforeLines ? (liRows.results || []) : null,
+        shipping: job ? { before: existing, after: job } : null,
+      });
 
       // Sync job status to linked shipment
       if (payload.status) {

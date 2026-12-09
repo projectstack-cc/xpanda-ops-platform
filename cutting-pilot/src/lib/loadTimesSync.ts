@@ -9,6 +9,7 @@ import type { D1Database, D1PreparedStatement } from "@cloudflare/workers-types"
 import { dispatchNotification, type PushEnv } from "@/lib/push";
 import { logActivity } from "@/lib/activityLog";
 import { assignSheetLoads, isDittoCell, summarizeLoadTimes, type LoadTime, type SheetRowInput } from "@/lib/loadTimes";
+import { isOnSchedule, loadTag, recordAlerts, type AlertInput } from "@/lib/changeAlerts";
 
 export interface LoadTimesSyncEnv extends PushEnv {
   DB: D1Database;
@@ -288,6 +289,7 @@ async function syncOneJob(
   const oneLoadJob = (Number(job.load_count) || 1) <= 1;
 
   const bolStmts: D1PreparedStatement[] = [];
+  const bolAlerts: AlertInput[] = []; // chg-01
   const lines: string[] = [];
   for (const c of changes) {
     const shipped =
@@ -308,10 +310,19 @@ async function syncOneJob(
           : db.prepare(`UPDATE bols SET delivery_time = ? WHERE id = ?`).bind(c.to, bol.id)
       );
       note = " (BOL updated — reprint)";
+      bolAlerts.push({
+        job_id: job.id, kind: "bol", source: "load_times_sync", load_number: c.load_number,
+        summary: `Delivery time ${c.from || "—"} → ${c.to} (${loadTag(c.load_number)})`,
+        detail: { bol_id: bol.id, from: c.from, to: c.to },
+        created_by: null,
+      });
     }
     lines.push(`Load ${c.load_number}: ${c.from || "—"} → ${c.to}${note}`);
   }
   if (bolStmts.length) await db.batch(bolStmts);
+  // chg-01: one `bol` change warning per patched BOL, after the patch committed. Candidates are already
+  // archived_at IS NULL; on-schedule also excludes shipped. recordAlerts never throws.
+  if (bolAlerts.length && isOnSchedule({ status: job.status, archived_at: null })) await recordAlerts(db, bolAlerts);
 
   const message = lines.join("; ");
   await dispatchNotification(db, env, "logistics.delivery_time_changed", `Delivery time changed — INV ${job.invoice_number}`, message, "job", job.id);

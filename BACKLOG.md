@@ -67,6 +67,20 @@ lgx-c-01…04 shipped (`eb57442`, `57d53a0`, `4405c2d`, lgx-c-04); details in CH
   (`lib/rowClick.ts`) skips its buttons, but a click on the list's 4px padding reaches the `<li>` and opens the panel.
   Giving the list `role="menu"` (items `menuitem`) would close it.
 
+### Change warnings (chg)
+
+Scope doc: `claude/change-warnings-scope.md` (Claude project). Sticky banners, not widgets (Steve, 2026-12-08).
+
+- [x] **chg-01** — recording (`order_change_alerts`, all six hooks) + `/v2/api/change-alerts` read/ack API, no UI. Shipped; see CHANGELOG → Database / API.
+- [ ] **chg-02** — Job Board: sticky banner, row highlight, panel list, Acknowledge (`team=production`, `lines`).
+- [ ] **chg-03** — Logistics: sticky banner, line changes, "Reprinted & verified" (`team=logistics`, `lines` + `bol`).
+- [ ] **chg-01 open question — QB address changes.** QB apply can change the ship-to, but Steve's rule 3 lists only the
+  orders / shipments / legacy jobs PUTs as carrier/address/load-count sources, so QB records `lines` (+ `Lines changed:`
+  bol) only. In practice QB apply is refused on any job with a BOL (`floorState`), so a QB bol alert can't fire today. Confirm with Steve.
+- [ ] **chg-01 follow-up — `logistics.bol`-only ack.** Middleware gates `/v2/api/change-alerts` on `jobs` / `logistics.dashboard`,
+  so a role with `logistics.bol` edit but no `logistics.dashboard` edit can't "Reprinted & verified". Add `logistics.bol` to the
+  pattern's keys if such a role exists (GET is re-checked in the handler, so widening is safe).
+
 ### Logistics dashboard — legacy `logistics/index.html` (Classic) → `/v2/logistics` · LEGACY RETIRED (lbr-11)
 
 - [ ] **v2-wide `--danger-text` foreground sweep (found in lgx-boldel-01).** `--danger-text` is #fff (text ON red), but ~30 v2 lines use `text-[var(--danger-text)]` as a red foreground on light surfaces (EditorGuards, PartsLibraryPanel, ShipmentEditModal, LoadPickerModal, ProductionBoard, CarrierChargeModal, TrailerDiagram, NoteRow, CustomizeEditor, …), so those errors/icons render invisible. Classify each use (on-red-bg = keep; foreground = swap to `--danger-bg`), or add a dedicated `--danger-fg` token and sweep.

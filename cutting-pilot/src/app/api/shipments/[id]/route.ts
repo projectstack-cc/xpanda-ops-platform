@@ -61,6 +61,7 @@ import { canEditDashboard } from "@/lib/logistics/dashboardPerms";
 import { logActivity } from "@/lib/activityLog";
 import { JOB_TO_SHIPMENT_SYNC, coerceJobSyncValue, reconcileLoadingAssignments, type JobSyncField } from "@/lib/logistics/jobSync";
 import { propagateJobCarrierToBols } from "@/lib/logistics/bolCarrier";
+import { recordOrderChangeAlerts } from "@/lib/changeAlerts";
 
 // Never job-synced in legacy -- always editable regardless of job-link status. `status` flows the
 // OPPOSITE direction of JOB_OWNED_FIELDS below (shipment -> job, not job -> shipment), so it's
@@ -435,9 +436,15 @@ export async function PUT(request: NextRequest, ctx: { params: Promise<{ id: str
     return NextResponse.json({ ok: false, error: "No editable fields to update." }, { status: 400 });
   }
 
-  let job: { id: string; method: string | null; archived_at: string | null; carrier: string | null } | null = null;
+  let job: ({ id: string; method: string | null; archived_at: string | null; carrier: string | null } & Record<string, unknown>) | null = null;
   if (jobKeys.length) {
-    job = await DB.prepare("SELECT id, method, archived_at, carrier FROM jobs WHERE id = ?")
+    // chg-01: ship-to + load_count added so the change-warning diff compares against the stored values.
+    job = await DB.prepare(
+      `SELECT id, method, archived_at, carrier,
+              ship_to_company, ship_to_attention, ship_to_street, ship_to_street2, ship_to_city, ship_to_state, ship_to_zip,
+              load_count
+         FROM jobs WHERE id = ?`
+    )
       .bind(existing.job_id).first<any>();
     if (!job) {
       return NextResponse.json({ ok: false, error: "The linked job was not found." }, { status: 404 });
@@ -545,6 +552,24 @@ export async function PUT(request: NextRequest, ctx: { params: Promise<{ id: str
         } catch (e) {
           console.error("Shipment->LoadingAssignment re-queue failed:", e);
         }
+      }
+    }
+
+    // chg-01: a `bol` change warning for carrier / ship-to / load-count changes on a job-linked shipment
+    // (whole order — this route doesn't know the load), when the job is on the schedule and has BOLs.
+    // Compared value-for-value against the stored job row, keys in this payload only.
+    // The trailer # path must NOT create alerts (Steve, 2026-12-08: trailer # is assigned later and only
+    // appears on the digital copies sent to Seal, never the paper) — trailer_number is never in jobVals,
+    // and diffShipping has no trailer field. recordOrderChangeAlerts never throws.
+    if (job) {
+      try {
+        const after = await DB.prepare("SELECT status, archived_at FROM jobs WHERE id = ?").bind(job.id).first<any>();
+        await recordOrderChangeAlerts(DB, {
+          jobId: job.id, job: after ?? {}, source: "shipment_edit", createdBy: actorId,
+          shipping: { before: job, after: jobVals },
+        });
+      } catch (e: any) {
+        console.error("change-alerts: shipment hook failed:", String(e?.message || e));
       }
     }
 
