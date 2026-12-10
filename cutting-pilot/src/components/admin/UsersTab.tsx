@@ -10,6 +10,8 @@ import FilterSelect from "@/components/dashboard/FilterSelect";
 import UserEditModal from "@/components/admin/UserEditModal";
 import { adminApi, btnDangerSm, btnPrimary, btnSm, errorBannerCls } from "@/lib/admin/client";
 import type { AdminRole, AdminUser } from "@/lib/admin/types";
+import { SkelRegion, SkelTable } from "@/components/skeleton/Skeleton";
+import { useShowSkeleton } from "@/components/skeleton/useShowSkeleton";
 
 interface Props {
   currentUserId: string;
@@ -28,6 +30,8 @@ export default function UsersTab({ currentUserId, onChanged }: Props) {
   const [loadError, setLoadError] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [status, setStatus] = useState<string | null>(null);
+  // skel-01: first load only; the load error (with Retry) wins.
+  const showSkel = useShowSkeleton(loading && !users && !loadError);
 
   const [search, setSearch] = useState("");
   const [roleFilter, setRoleFilter] = useState("");
@@ -209,7 +213,19 @@ export default function UsersTab({ currentUserId, onChanged }: Props) {
         )}
 
         {loading && !users ? (
-          <div className="py-8 text-sm text-muted">Loading users…</div>
+          showSkel ? (
+            <SkelRegion label="Loading users…">
+              <SkelTable
+                rows={8}
+                cols={8}
+                colWidths={["1.3fr", "1fr", "1.3fr", "0.6fr", "1fr", "0.7fr", "0.8fr", "1.4fr"]}
+                headers={["Name", "Username", "Roles", "Shift", "Password", "Status", "First login", "Actions"]}
+                headerClassName="py-2 !bg-transparent uppercase tracking-wider"
+                rowH={45}
+                framed={false}
+              />
+            </SkelRegion>
+          ) : null
         ) : users ? (
           <div className="overflow-x-auto">
             <table className="w-full min-w-[880px] text-sm">

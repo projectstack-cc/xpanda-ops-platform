@@ -18,6 +18,8 @@ import CarrierSchedule from "./CarrierSchedule";
 import LinkedGroupList, { LinkedOrphanChip } from "./LinkedGroup";
 import StopChip from "@/components/StopChip";
 import CarrierCompactRow, { suggestedPickupLabel } from "./CarrierCompactRow";
+import { SkelBar, SkelCards, SkelRegion } from "@/components/skeleton/Skeleton";
+import { useShowSkeleton } from "@/components/skeleton/useShowSkeleton";
 
 // Leaflet touches `window` at import — client-only.
 const DestinationMiniMap = dynamic(() => import("@/components/DestinationMiniMap"), { ssr: false });
@@ -543,6 +545,7 @@ export default function CarrierBoard({ userName, isAdmin, permissions }: Carrier
   const actions: RowActions = { onUpload: setUploadRow, onViewBol: setBolRow, onCharge: setChargeRow };
   // Schedule owns its own fetch (CarrierSchedule, mounted only while that tab is open).
   const active = tab === "history" ? history : tab === "upcoming" ? upcoming : null;
+  const showActiveSkel = useShowSkeleton(!!active && active.loading && !active.data && !active.error);
 
   return (
     <div className="min-h-screen bg-[var(--bg)] flex flex-col">
@@ -586,8 +589,24 @@ export default function CarrierBoard({ userName, isAdmin, permissions }: Carrier
           ))}
         </div>
 
-        {active && active.loading && !active.data && !active.error && (
-          <div className="text-center text-sm text-[var(--text-hint)] py-10">Loading…</div>
+        {/* skel-01: first load of the Upcoming / History tab; the 60 s poll never blanks it. */}
+        {showActiveSkel && (
+          <SkelRegion label={tab === "history" ? "Loading history…" : "Loading loads…"}>
+            <div className="flex justify-end mb-3">
+              <SkelBar w={150} h={36} className="rounded" />
+            </div>
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-6 items-start">
+              {[3, 2].map((n, i) => (
+                <section key={i}>
+                  <div className="flex items-center gap-2 mb-2 px-1 h-6">
+                    <SkelBar w={120} h={14} />
+                    <SkelBar w={80} h={10} />
+                  </div>
+                  <SkelCards count={n} h={120} cardClassName="rounded border border-[var(--border)] bg-[var(--surface)]" />
+                </section>
+              ))}
+            </div>
+          </SkelRegion>
         )}
 
         {active?.error && <CarrierErrorBox error={active.error} onRetry={active.load} />}

@@ -212,6 +212,8 @@ CSS variables used across the platform:
 --shadow: 0 1px 3px rgba(0,0,0,.07);
 ```
 
+**Loading states (v2, skel-01):** use `cutting-pilot/src/components/skeleton/` — `SkelRegion` in the same shape as the loaded content, gated by `useShowSkeleton`, on the first load only (never on a refresh; an error always wins). A spinner or a bare "Loading…" is for pop-ups and buttons only.
+
 Do NOT:
 - Add global styles to a module's shared CSS for page-specific features
 - Mix styles from different module CSS systems on the same page

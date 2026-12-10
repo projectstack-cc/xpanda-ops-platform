@@ -53,6 +53,8 @@ import { useChangeAlerts } from "@/lib/changeAlerts/useChangeAlerts";
 import { changeMarkOf } from "@/lib/changeAlerts/types";
 import type { ShipmentDetail, ShipmentListItem, LogisticsStats } from "@/components/logistics/types";
 import type { BolRecord } from "@/lib/bolShared";
+import { SkelDayHeader, SkelRegion, SkelTable } from "@/components/skeleton/Skeleton";
+import { useShowSkeleton } from "@/components/skeleton/useShowSkeleton";
 
 interface ShipmentDashboardProps {
   userName: string;
@@ -101,6 +103,14 @@ export default function ShipmentDashboard({
   // Search and status filter
   const [searchQuery, setSearchQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState("");
+
+  // skel-01: skeleton on the first load only; an error always wins. A week / filter / view change
+  // keeps the rows on screen, dimmed, until the new ones land (a plain refresh doesn't dim).
+  const firstLoad = loading && !rows && !error;
+  const showSkel = useShowSkeleton(firstLoad);
+  const queryKey = `${viewMode}|${weekOffset}|${statusFilter}`;
+  const [rowsKey, setRowsKey] = useState<string | null>(null);
+  const stale = loading && !!rows && rowsKey !== queryKey;
 
   // Modals
   const [viewerJobId, setViewerJobId] = useState<string | null>(null);
@@ -190,6 +200,7 @@ export default function ShipmentDashboard({
       }
       setError(null);
       setRows(json.data ?? []);
+      setRowsKey(`${viewMode}|${weekOffset}|${statusFilter}`);
       if (json.stats) {
         setStats(json.stats);
       }
@@ -514,7 +525,7 @@ export default function ShipmentDashboard({
         <FuelSurchargeControl canEdit={canEditDashboard} />
 
         {/* Top KPI Stats Widgets */}
-        <div className="grid grid-cols-2 md:grid-cols-4 gap-3.5">
+        <div className={`grid grid-cols-2 md:grid-cols-4 gap-3.5${firstLoad && !showSkel ? " skel-wait" : ""}`}>
           <StatTile
             tileProps={statTileProps("outbound_this_week")}
             label="Outbound This Week"
@@ -523,6 +534,7 @@ export default function ShipmentDashboard({
             caption="scheduled Mon–Sun"
             iconWrapClassName="w-10 h-10 rounded-lg bg-[var(--info-bg)]/20 border border-[var(--info-border)] flex items-center justify-center text-[var(--brand)]"
             icon={<Truck size={20} />}
+            loading={firstLoad}
           />
           <StatTile
             tileProps={statTileProps("pending_outbound")}
@@ -532,6 +544,7 @@ export default function ShipmentDashboard({
             caption="production / ready to ship"
             iconWrapClassName="w-10 h-10 rounded-lg bg-[var(--warn-bg)]/30 border border-[var(--warn-border)] flex items-center justify-center text-[var(--warn-text)]"
             icon={<Clock size={20} />}
+            loading={firstLoad}
           />
           <StatTile
             tileProps={statTileProps("in_transit")}
@@ -541,6 +554,7 @@ export default function ShipmentDashboard({
             caption="en route to customer"
             iconWrapClassName="w-10 h-10 rounded-lg bg-[var(--success-bg)]/20 border border-emerald-500/30 flex items-center justify-center text-emerald-600 dark:text-emerald-400"
             icon={<Navigation size={20} />}
+            loading={firstLoad}
           />
           <StatTile
             tileProps={statTileProps("delivered_30d")}
@@ -550,6 +564,7 @@ export default function ShipmentDashboard({
             caption="completed past 30 days"
             iconWrapClassName="w-10 h-10 rounded-lg bg-[var(--ghost-bg)] border border-[var(--border)] flex items-center justify-center text-muted"
             icon={<CheckCircle2 size={20} />}
+            loading={firstLoad}
           />
         </div>
 
@@ -596,11 +611,24 @@ export default function ShipmentDashboard({
         )}
 
         {/* Main Content Area */}
-        {loading && !rows ? (
-          <div className="rounded-xl border border-[var(--card-border)] bg-surface p-12 text-center text-sm text-muted">
-            <RefreshCw size={20} className="animate-spin mx-auto mb-2 text-muted" />
-            Loading shipments…
-          </div>
+        {firstLoad ? (
+          showSkel ? (
+            <SkelRegion label="Loading shipments…" className="space-y-6">
+              {[6, 4].map((n, g) => (
+                <div key={g} className="space-y-2">
+                  <SkelDayHeader />
+                  <SkelTable
+                    rows={n}
+                    cols={ROW_HEADERS.length}
+                    colWidths={["minmax(0,2fr)", "minmax(0,1.1fr)", "minmax(0,1.2fr)", "minmax(0,0.9fr)", "minmax(0,0.8fr)", "minmax(0,0.6fr)", "minmax(0,0.8fr)", "minmax(100px,1fr)", "176px"]}
+                    headers={ROW_HEADERS}
+                    rowH={60}
+                    mobileRowH={96}
+                  />
+                </div>
+              ))}
+            </SkelRegion>
+          ) : null
         ) : viewMode === "calendar" ? (
           /* Calendar View */
           <ShipmentCalendar
@@ -613,7 +641,7 @@ export default function ShipmentDashboard({
           />
         ) : (
           /* Daily Breakdown List View */
-          <div className="space-y-6">
+          <div className={`space-y-6 transition-opacity${stale ? " opacity-60" : ""}`} aria-busy={stale || undefined}>
             {dayGroups.length === 0 ? (
               <div className="rounded-xl border border-[var(--card-border)] bg-surface p-12 text-center">
                 <p className="text-sm font-medium text-text">No outbound shipments found.</p>

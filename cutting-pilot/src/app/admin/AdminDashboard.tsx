@@ -7,6 +7,7 @@
 import { useCallback, useEffect, useState } from "react";
 import PlatformHeader from "@/components/PlatformHeader";
 import MetricTile from "@/components/dashboard/MetricTile";
+import { useShowSkeleton } from "@/components/skeleton/useShowSkeleton";
 import UsersTab from "@/components/admin/UsersTab";
 import ActivityTab from "@/components/admin/ActivityTab";
 import RolesTab from "@/components/admin/RolesTab";
@@ -33,11 +34,17 @@ const TABS: { key: AdminTab; label: string }[] = [
 export default function AdminDashboard({ userName, userId, isAdmin, permissions, access, initialTab }: Props) {
   const [tab, setTabState] = useState<AdminTab>(initialTab);
   const [stats, setStats] = useState<AdminStats | null>(null);
+  // skel-01: the tiles show skeleton bars (caption line included, so they don't grow when the
+  // numbers land) until the first stats response; a failed one falls back to "—".
+  const [statsSettled, setStatsSettled] = useState(false);
+  const statsLoading = !stats && !statsSettled;
+  const showStatsSkel = useShowSkeleton(statsLoading);
 
   const refreshStats = useCallback(async () => {
     if (!access.isRealAdmin) return;
     const r = await adminApi<{ stats: AdminStats }>("GET", "/stats");
     if (r.ok) setStats(r.data.stats);
+    setStatsSettled(true);
   }, [access.isRealAdmin]);
 
   useEffect(() => {
@@ -69,26 +76,29 @@ export default function AdminDashboard({ userName, userId, isAdmin, permissions,
         </div>
 
         {access.isRealAdmin && (
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <div className={`grid grid-cols-1 sm:grid-cols-3 gap-3${statsLoading && !showStatsSkel ? " skel-wait" : ""}`}>
             <MetricTile
               label="Users"
               value={stats?.users_active}
               unit={`active / ${stats ? stats.users_total : "—"} total`}
-              caption={stats ? `${stats.users_total - stats.users_active} disabled` : undefined}
+              caption={stats ? `${stats.users_total - stats.users_active} disabled` : statsLoading ? "" : undefined}
+              loading={statsLoading}
               onClick={access.users ? () => setTab("users") : undefined}
             />
             <MetricTile
               label="Roles"
               value={stats?.roles}
               unit="roles"
-              caption={stats ? `${stats.users_without_role} users without a role` : undefined}
+              caption={stats ? `${stats.users_without_role} users without a role` : statsLoading ? "" : undefined}
+              loading={statsLoading}
               onClick={access.roles ? () => setTab("roles") : undefined}
             />
             <MetricTile
               label="Activity"
               value={stats?.activity_24h}
               unit="last 24h"
-              caption={stats ? `${stats.activity_7d} last 7 days` : undefined}
+              caption={stats ? `${stats.activity_7d} last 7 days` : statsLoading ? "" : undefined}
+              loading={statsLoading}
               onClick={access.activity ? () => setTab("activity") : undefined}
             />
           </div>

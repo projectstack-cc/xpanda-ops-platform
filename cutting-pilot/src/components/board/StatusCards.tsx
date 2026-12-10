@@ -3,6 +3,7 @@
 // Three clickable status tiles (Open / Cutting / Loading) at the top of the Job Board.
 // board-ui-01: rendered with the shared dashboard StatTile (logistics KPI-tile parity) — global
 // counts, not week-filtered; clicking a tile opens the existing StatusModal via onSelect(bucket).
+// skel-01: `loading` = the board's first load (counts unknown) — StatTile shows skeleton bars.
 import type { KeyboardEvent, ReactNode } from "react";
 import { Clock, Scissors, Truck } from "lucide-react";
 import StatTile from "@/components/dashboard/StatTile";
@@ -10,8 +11,9 @@ import StatTile from "@/components/dashboard/StatTile";
 export type StatusBucket = "open" | "cutting" | "loading";
 
 interface StatusCardsProps {
-  counts: { open: number; cutting: number; loading: number };
+  counts: { open: number; cutting: number; loading: number } | undefined;
   onSelect: (bucket: StatusBucket) => void;
+  loading?: boolean;
 }
 
 const CARDS: Array<{ bucket: StatusBucket; label: string; caption: string; iconWrapClassName: string; icon: ReactNode }> = [
@@ -41,7 +43,7 @@ const CARDS: Array<{ bucket: StatusBucket; label: string; caption: string; iconW
   },
 ];
 
-export default function StatusCards({ counts, onSelect }: StatusCardsProps) {
+export default function StatusCards({ counts, onSelect, loading = false }: StatusCardsProps) {
   // Same click + keyboard-activation pattern as ShipmentDashboard's statTileProps.
   function tileProps(bucket: StatusBucket) {
     return {
@@ -64,7 +66,8 @@ export default function StatusCards({ counts, onSelect }: StatusCardsProps) {
           key={c.bucket}
           tileProps={tileProps(c.bucket)}
           label={c.label}
-          orders={counts[c.bucket]}
+          orders={counts?.[c.bucket]}
+          loading={loading}
           loads={undefined}
           hideLoads
           unit={["job", "jobs"]}

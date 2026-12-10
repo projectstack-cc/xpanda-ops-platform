@@ -16,6 +16,8 @@ import LinkedGroupList, { LinkedOrphanChip } from "./LinkedGroup";
 import StopChip from "@/components/StopChip";
 import { formatEtClock } from "@/lib/etDateTime";
 import { Check, MapPin } from "lucide-react";
+import { SkelBar, SkelCards, SkelRegion } from "@/components/skeleton/Skeleton";
+import { useShowSkeleton } from "@/components/skeleton/useShowSkeleton";
 
 interface ScheduleOrder {
   invoice_number: string;
@@ -215,6 +217,8 @@ export default function CarrierSchedule() {
   const todayRef = useRef<HTMLElement>(null);
   const scrolledRef = useRef(false);
   const today = etTodayStr();
+  // skel-01: first load only (the 60 s poll keeps what's on screen); an error wins.
+  const showSkel = useShowSkeleton(loading && !data && !error);
 
   // Phone / portrait tablet only (days stacked): bring today's day into view once, on first data.
   useEffect(() => {
@@ -226,7 +230,7 @@ export default function CarrierSchedule() {
   }, [data]);
 
   if (loading && !data && !error) {
-    return <div className="text-center text-sm text-[var(--text-hint)] py-10">Loading…</div>;
+    return showSkel ? <ScheduleSkeleton /> : null;
   }
 
   const updated = data ? formatEtClock(data.source_updated_at) : null;
@@ -267,5 +271,36 @@ export default function CarrierSchedule() {
         </>
       )}
     </div>
+  );
+}
+
+// skel-01: the week heading, the four-cell stat row, then five day columns of order cards.
+function ScheduleSkeleton() {
+  return (
+    <SkelRegion label="Loading schedule…">
+      <div className="flex items-center justify-between gap-3 mb-2 h-7">
+        <SkelBar w={170} h={18} />
+        <SkelBar w={90} h={10} />
+      </div>
+      <div className="inline-flex flex-wrap divide-x divide-[var(--border)] rounded border border-[var(--border)] bg-[var(--surface)] mb-3">
+        {[0, 1, 2, 3].map((i) => (
+          <div key={i} className="px-4 py-2 min-w-[7rem] space-y-1.5">
+            <SkelBar w={32} h={24} />
+            <SkelBar w={56} h={10} />
+          </div>
+        ))}
+      </div>
+      <div className="grid grid-cols-1 lg:grid-cols-5 gap-3 items-start">
+        {[3, 2, 3, 2, 1].map((n, i) => (
+          <div key={i} className="min-w-0 rounded border border-[var(--border)] bg-[var(--surface-2)]">
+            <div className="flex items-center gap-2 px-3 py-2 border-b border-[var(--border)] h-[37px]">
+              <SkelBar w={70} h={12} />
+              <SkelBar w={44} h={10} />
+            </div>
+            <SkelCards count={n} h={104} className="p-2 flex flex-col gap-2" cardClassName="rounded border border-[var(--border)] bg-[var(--surface)]" />
+          </div>
+        ))}
+      </div>
+    </SkelRegion>
   );
 }

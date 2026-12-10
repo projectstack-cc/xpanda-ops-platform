@@ -14,6 +14,8 @@ import Modal from "@/components/Modal";
 import PdfViewer from "@/components/PdfViewer";
 import { buildSingleCopyPdf } from "@/lib/bolDomGlue";
 import type { BolRecord } from "@/lib/bolShared";
+import { SkelBar, SkelRegion } from "@/components/skeleton/Skeleton";
+import { useShowSkeleton } from "@/components/skeleton/useShowSkeleton";
 
 type Rec = Record<string, any>;
 
@@ -128,6 +130,11 @@ export default function BolEmailQueue({ userName, isAdmin, permissions }: Props)
   const [rows, setRows] = useState<QueueRow[]>([]);
   const [candLoading, setCandLoading] = useState(true);
   const [candError, setCandError] = useState<string | null>(null);
+  // skel-01: skeleton rows on the first load only (a later reload of an empty list keeps the
+  // empty message); an error wins.
+  const [candLoadedOnce, setCandLoadedOnce] = useState(false);
+  const candFirstLoad = candLoading && rows.length === 0 && !candError && !candLoadedOnce;
+  const showCandSkel = useShowSkeleton(candFirstLoad);
 
   // ── Recipients / closures ──────────────────────────────────────────────
   const [recipients, setRecipients] = useState<Recipient[]>([]);
@@ -172,6 +179,7 @@ export default function BolEmailQueue({ userName, isAdmin, permissions }: Props)
       return;
     }
     setCandError(null);
+    setCandLoadedOnce(true);
     setShipDate(data.ship_date || "");
     const seen = new Set<string>();
     const next: QueueRow[] = [];
@@ -476,8 +484,19 @@ export default function BolEmailQueue({ userName, isAdmin, permissions }: Props)
                     Retry
                   </button>
                 </div>
-              ) : candLoading && rows.length === 0 ? (
-                <div className="px-3 py-6 text-sm text-muted text-center">Loading…</div>
+              ) : candFirstLoad ? (
+                showCandSkel ? (
+                  <SkelRegion label="Loading carrier BOLs…">
+                    {[0, 1, 2, 3, 4].map((i) => (
+                      <div key={i} className="flex items-center gap-2 px-3 min-h-[48px] border-b border-[var(--border)] last:border-0">
+                        <SkelBar w={20} h={20} className="rounded" />
+                        <SkelBar w={["62%", "48%", "70%", "55%", "40%"][i]} h={14} className="flex-1 max-w-[70%]" />
+                      </div>
+                    ))}
+                  </SkelRegion>
+                ) : (
+                  <div className="min-h-[48px]" />
+                )
               ) : rows.length === 0 ? (
                 <div className="px-3 py-6 text-sm text-muted text-center">
                   No carrier BOLs found for {prettyDate(shipDate)}.

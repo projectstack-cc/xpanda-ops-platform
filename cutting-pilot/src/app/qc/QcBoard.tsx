@@ -30,6 +30,8 @@ import InspectModal from "@/components/qc/InspectModal";
 import ScrapLogModal from "@/components/qc/ScrapLogModal";
 import { formatEtDateTime, parseStoredUtc } from "@/lib/etDateTime";
 import { getMondayForOffset } from "@/lib/week";
+import { SkelDayHeader, SkelRegion, SkelTable } from "@/components/skeleton/Skeleton";
+import { useShowSkeleton } from "@/components/skeleton/useShowSkeleton";
 import {
   groupByShipDay,
   isLineFailed,
@@ -355,6 +357,11 @@ export default function QcBoard({ userName, isAdmin, permissions }: QcBoardProps
 
   const dayGroups = useMemo(() => groupByShipDay(filtered), [filtered]);
   const hasOrders = (orders?.length ?? 0) > 0;
+  // skel-01: skeleton on the first load only (an error wins). A week change used to blank the board
+  // behind a spinner; now the old week's rows stay, dimmed + aria-busy, until the new ones land.
+  const firstLoad = loading && !orders && !error;
+  const showSkel = useShowSkeleton(firstLoad);
+  const stale = loading && !!orders;
 
   return (
     <div className="min-h-screen flex flex-col bg-bg text-text">
@@ -402,15 +409,16 @@ export default function QcBoard({ userName, isAdmin, permissions }: QcBoardProps
           </div>
         </div>
 
-        <div className="grid grid-cols-2 md:grid-cols-4 gap-3.5">
+        <div className={`grid grid-cols-2 md:grid-cols-4 gap-3.5${firstLoad && !showSkel ? " skel-wait" : ""}`}>
           <MetricTile
             label="Orders"
             value={orders ? kpis.orders : undefined}
-            caption={orders ? `${kpis.parts} ${kpis.parts === 1 ? "part" : "parts"} to inspect` : undefined}
+            caption={orders ? `${kpis.parts} ${kpis.parts === 1 ? "part" : "parts"} to inspect` : firstLoad ? "" : undefined}
+            loading={firstLoad}
           />
-          <MetricTile label="Not inspected" value={orders ? kpis.open : undefined} unit="parts" />
-          <MetricTile label="Passed" value={orders ? kpis.passed : undefined} unit="parts" />
-          <MetricTile label="Failed" value={orders ? kpis.failed : undefined} unit="parts" />
+          <MetricTile label="Not inspected" value={orders ? kpis.open : undefined} unit="parts" loading={firstLoad} />
+          <MetricTile label="Passed" value={orders ? kpis.passed : undefined} unit="parts" loading={firstLoad} />
+          <MetricTile label="Failed" value={orders ? kpis.failed : undefined} unit="parts" loading={firstLoad} />
         </div>
 
         <DashboardToolbar
@@ -440,11 +448,25 @@ export default function QcBoard({ userName, isAdmin, permissions }: QcBoardProps
           }
         />
 
-        {loading ? (
-          <div className="rounded-xl border border-[var(--card-border)] bg-surface p-12 text-center text-sm text-muted">
-            <RefreshCw size={20} className="animate-spin mx-auto mb-2 text-muted" />
-            Loading orders…
-          </div>
+        <div className={`transition-opacity${stale ? " opacity-60" : ""}`} aria-busy={stale || undefined}>
+        {firstLoad ? (
+          showSkel ? (
+            <SkelRegion label="Loading orders…" className="space-y-6">
+              {[5, 3].map((n, g) => (
+                <div key={g} className="space-y-2">
+                  <SkelDayHeader />
+                  <SkelTable
+                    rows={n}
+                    cols={6}
+                    colWidths={["56px", "12fr", "30fr", "15fr", "18fr", "25fr"]}
+                    headers={["", "INV #", "Customer", "Cutting", "Parts", "Inspection"]}
+                    rowH={53}
+                    mobileRowH={60}
+                  />
+                </div>
+              ))}
+            </SkelRegion>
+          ) : null
         ) : error ? (
           <div className="rounded-xl border border-[var(--warn-border)] bg-[var(--warn-bg)] text-[var(--warn-text)] text-sm px-4 py-3 flex flex-wrap items-center justify-between gap-2">
             <span>{error}</span>
@@ -592,6 +614,7 @@ export default function QcBoard({ userName, isAdmin, permissions }: QcBoardProps
             ))}
           </div>
         )}
+        </div>
       </div>
 
       {isAdmin && (

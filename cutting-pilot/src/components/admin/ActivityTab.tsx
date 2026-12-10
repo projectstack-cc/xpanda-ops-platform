@@ -9,6 +9,8 @@ import FilterSelect from "@/components/dashboard/FilterSelect";
 import { formatEtDateTime } from "@/lib/etDateTime";
 import { adminApi, btnSm, errorBannerCls } from "@/lib/admin/client";
 import type { ActivityEntry, ActivityFacets, ActivityRange } from "@/lib/admin/types";
+import { SkelRegion, SkelTable } from "@/components/skeleton/Skeleton";
+import { useShowSkeleton } from "@/components/skeleton/useShowSkeleton";
 
 const PAGE = 50;
 const thCls = "px-3 py-2 text-left text-xs font-semibold uppercase tracking-wider text-muted";
@@ -26,6 +28,10 @@ export default function ActivityTab() {
   const [loading, setLoading] = useState(true);
   const [loadingMore, setLoadingMore] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // skel-01: first load only (a filter change keeps the rows — or the empty state — dimmed); the error wins.
+  const [loadedOnce, setLoadedOnce] = useState(false);
+  const firstLoad = loading && entries.length === 0 && !error && !loadedOnce;
+  const showSkel = useShowSkeleton(firstLoad);
   const [open, setOpen] = useState<Set<string>>(new Set());
   const reqId = useRef(0);
 
@@ -53,6 +59,7 @@ export default function ActivityTab() {
     }
     setEntries(r.data.entries);
     setTotal(r.data.total);
+    setLoadedOnce(true);
     setOpen(new Set());
   }, [query]);
 
@@ -141,10 +148,22 @@ export default function ActivityTab() {
           </div>
         )}
 
-        {loading && entries.length === 0 ? (
-          <div className="py-8 text-sm text-muted">Loading activity…</div>
+        {firstLoad ? (
+          showSkel ? (
+            <SkelRegion label="Loading activity…">
+              <SkelTable
+                rows={10}
+                cols={6}
+                colWidths={["150px", "1fr", "0.8fr", "1.2fr", "2fr", "44px"]}
+                headers={["When", "User", "Action", "Entity", "Summary", ""]}
+                headerClassName="py-2 !bg-transparent uppercase tracking-wider"
+                rowH={53}
+                framed={false}
+              />
+            </SkelRegion>
+          ) : null
         ) : (
-          <div className={`overflow-x-auto ${loading ? "opacity-60" : ""}`}>
+          <div className={`overflow-x-auto ${loading ? "opacity-60" : ""}`} aria-busy={loading || undefined}>
             <table className="w-full min-w-[820px] text-sm">
               <thead className="border-b border-[var(--border)]">
                 <tr>

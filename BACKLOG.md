@@ -683,6 +683,25 @@ schedule badge):**
   Tools · Quality) + an Admin gear; the `/manufacturing/` link left the nav. Shipped items in CHANGELOG → Admin / Platform.
   home-01: a click on a hover-opened group menu now pins it (moving the mouse away no longer closes it; a second click
   does). Keyboard and touch unchanged.
+- [x] **skel-01 — skeleton loading: shared kit + the main boards.** `components/skeleton/` (`.skel` pulse,
+  `SkelBar` / `SkelRegion` / `SkelTiles` / `SkelTable` / `SkelCards`, `useShowSkeleton`) on the Job Board,
+  Logistics, QC, BOL email queue, Dock board, Dock tablet, Carrier View and Admin. Shipped items in CHANGELOG → Admin / Platform.
+- [ ] **skel-02 — move the existing skeletons onto the kit and cover the rest of the pages.** Files that still use a raw
+  `animate-pulse` for loading after skel-01 (34): `app/HomePage.tsx`, `components/home/ManagerPanels.tsx`,
+  `app/cutting/CuttingBoard.tsx`, `app/cutting/crosscutter/ChunkBoard.tsx`, `app/notes/ShiftNotesBoard.tsx`,
+  `app/production/ProductionBoard.tsx`, `app/production/BeadView.tsx`, `app/production/HistoryView.tsx`,
+  `app/production/SilosView.tsx`, `app/production/schedule/ScheduleEditor.tsx`, `app/production/tv/ProductionTvBoard.tsx`,
+  `app/reports/crosscutter/CrossCutterReport.tsx`, `app/reports/cutting/CuttingReport.tsx`,
+  `app/reports/incidents/IncidentsReport.tsx`, `app/reports/scrap/ScrapReport.tsx`, `components/loading/LoadingBoard.tsx`,
+  `components/logistics/InvoiceAnalytics.tsx` (an indeterminate progress bar, not a skeleton), `components/marina/CutSheetSetup.tsx`
+  (2 skeletons + a pulsing "Reading page…" line), `components/marina/MarinaJobDetail.tsx`, `components/marina/MarinaJobList.tsx`,
+  `components/marina/PartInspect.tsx` (skeleton + a pulsing "Opening the cut sheet…" line), `components/marina/ReworkQueue.tsx`,
+  `components/orders/desk/OrderDesk.tsx`, `components/orders/desk/RecentOrders.tsx`, `components/safety/SafetyHub.tsx`,
+  `components/safety/TrainingRecords.tsx`, `components/safety/PersonHistory.tsx` and `components/safety/TrainingBlock.tsx`
+  (pulsing "Loading" text), `components/schedule/ScheduleBoard.tsx`, `components/schedule/InteractiveScheduleBoard.tsx`,
+  `components/schedule/TodaysAssignments.tsx`, `components/tasks/DailyTasks.tsx`; pop-ups (out of scope by decision, listed
+  for completeness): `app/production/LotTraceModal.tsx`, `components/tasks/RepeatableListModal.tsx`. The four Reports
+  pages' KPI rows can move to `MetricTile loading` (the prop is in; their `value={undefined}` still means "no data").
 - [ ] **Nav badges (e.g. BOL email queue count)** — needs a cheap count endpoint; not in nav-01.
 - [ ] **nav-01 follow-up — real-name check at 768.** The user name is hidden between `md` and `lg` so the row fits
   at 768 whatever the name's length; Steve to confirm on a floor tablet that nothing else needs it there.

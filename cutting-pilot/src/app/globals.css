@@ -230,6 +230,25 @@ html.wall-cursor-hidden * {
   .late-pulse-text { animation: none; }
 }
 
+/* skel-01: skeleton loading blocks (components/skeleton/). A gentle pulse, no shimmer; the fill is
+   the existing --ghost-bg token (light + dark values), so no new colours. Reduced motion gets a
+   static block. */
+.skel {
+  background: var(--ghost-bg);
+  border-radius: 6px;
+  animation: skel-pulse 1.6s ease-in-out infinite;
+}
+@keyframes skel-pulse {
+  0%, 100% { opacity: 1; }
+  50%      { opacity: 0.55; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .skel { animation: none; opacity: 0.8; }
+}
+/* The first useShowSkeleton() delay: tiles keep their skeleton line boxes (so nothing jumps) but
+   the blocks stay invisible until the delay passes. */
+.skel-wait .skel { visibility: hidden; }
+
 /* Invoice Analytics print support (PXXX-k, polished PXXX-o): clean browser print of the shown
    results, on both the upload and History (monthly) screens. Hide chrome via display:none rather
    than visibility hacks so hidden elements don't reserve print-page space. */

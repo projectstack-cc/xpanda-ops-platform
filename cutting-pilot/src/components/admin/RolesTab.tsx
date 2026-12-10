@@ -10,6 +10,8 @@ import Modal from "@/components/Modal";
 import { NOTIFICATION_TYPES, PERMISSION_GROUPS, PERMISSION_LABELS } from "@/lib/permissions";
 import { adminApi, btnDangerSm, btnPrimary, btnSm, errorBannerCls, inputCls } from "@/lib/admin/client";
 import type { AdminRole, PermissionMap } from "@/lib/admin/types";
+import { SkelBar, SkelRegion } from "@/components/skeleton/Skeleton";
+import { useShowSkeleton } from "@/components/skeleton/useShowSkeleton";
 
 interface Props {
   onChanged: () => void;
@@ -66,6 +68,7 @@ export default function RolesTab({ onChanged }: Props) {
   const [roles, setRoles] = useState<AdminRole[] | null>(null);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
+  const showSkel = useShowSkeleton(loading && !roles && !loadError);
   const [error, setError] = useState<string | null>(null);
   const [status, setStatus] = useState<string | null>(null);
 
@@ -282,9 +285,9 @@ export default function RolesTab({ onChanged }: Props) {
             {status}
           </div>
         )}
-        {loading && !roles && <div className="py-8 text-sm text-muted">Loading roles…</div>}
       </div>
 
+      {showSkel && <RolesSkeleton />}
       {roles && (
         <div className="flex flex-wrap border-t border-[var(--border)]">
           {/* Role list */}
@@ -573,5 +576,46 @@ function GroupRows({ group, children }: { group: string; children: React.ReactNo
       </tr>
       {children}
     </>
+  );
+}
+
+// skel-01: first-load skeleton — the role list (rows the height of the real buttons) beside the
+// editor's title block and permissions grid (Permission · View · Edit).
+function RolesSkeleton() {
+  return (
+    <SkelRegion label="Loading roles…" className="flex flex-wrap border-t border-[var(--border)]">
+      <div className="flex-[1_1_260px] max-w-full sm:max-w-[320px] border-b sm:border-b-0 sm:border-r border-[var(--border)]">
+        <div className="flex items-center justify-between gap-2 p-3 border-b border-[var(--border)] h-[57px]">
+          <SkelBar w={60} h={14} />
+          <SkelBar w={90} h={32} className="rounded" />
+        </div>
+        {[0, 1, 2, 3, 4, 5].map((i) => (
+          <div key={i} className="min-h-[52px] px-3 py-2 flex flex-col justify-center gap-1.5 border-b border-[var(--border-light)]">
+            <SkelBar w={["60%", "45%", "70%", "50%", "40%", "65%"][i]} h={14} />
+            <SkelBar w={56} h={10} />
+          </div>
+        ))}
+      </div>
+      <div className="flex-[999_1_520px] min-w-0 p-4 space-y-4">
+        <div className="space-y-2">
+          <SkelBar w={200} h={20} />
+          <SkelBar w={140} h={10} />
+        </div>
+        <div className="border border-[var(--border)] rounded">
+          <div className="grid grid-cols-[minmax(0,1fr)_60px_60px] items-center px-3 py-2 border-b border-[var(--border)] text-xs font-semibold uppercase tracking-wider text-muted">
+            <span>Permission</span>
+            <span className="text-center">View</span>
+            <span className="text-center">Edit</span>
+          </div>
+          {Array.from({ length: 10 }, (_, i) => (
+            <div key={i} className="grid grid-cols-[minmax(0,1fr)_60px_60px] items-center px-3 h-11 border-b border-[var(--border-light)] last:border-b-0">
+              <SkelBar w={["55%", "40%", "65%", "48%", "35%"][i % 5]} h={12} />
+              <SkelBar w={20} h={20} className="justify-self-center rounded" />
+              <SkelBar w={20} h={20} className="justify-self-center rounded" />
+            </div>
+          ))}
+        </div>
+      </div>
+    </SkelRegion>
   );
 }

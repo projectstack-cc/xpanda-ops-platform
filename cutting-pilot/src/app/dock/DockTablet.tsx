@@ -13,6 +13,8 @@ import DockBayPanel from "@/components/loading/tablet/DockBayPanel";
 import DockBayPicker from "@/components/loading/tablet/DockBayPicker";
 import { DOCK_TABLET as P } from "@/components/loading/tablet/palette";
 import { useDockActions } from "@/components/loading/useDockActions";
+import { SkelBar, SkelRegion } from "@/components/skeleton/Skeleton";
+import { useShowSkeleton } from "@/components/skeleton/useShowSkeleton";
 import type { DockAssignment, DockBay } from "@/components/loading/dockTypes";
 
 // Same key as dock-08's in-board pair view, so tablets already set up keep their pair.
@@ -44,6 +46,8 @@ export default function DockTablet({ isAdmin, permissions }: DockTabletProps) {
   const [signedOut, setSignedOut] = useState(false);
   const [lastSuccessAt, setLastSuccessAt] = useState<number | null>(null);
   const hasGoodDataRef = useRef(false);
+  // skel-01: first load only; the error / "Reconnecting…" text always wins.
+  const showSkel = useShowSkeleton(!loaded && !loadError);
 
   const [pairBayNumbers, setPairBayNumbers] = useState<number[]>([]);
   const [pairResolved, setPairResolved] = useState(false);
@@ -293,9 +297,15 @@ export default function DockTablet({ isAdmin, permissions }: DockTabletProps) {
           </a>
         </div>
       ) : !loaded || (loadError && !hasGoodDataRef.current) ? (
-        <div className="flex-1 flex items-center justify-center" style={{ fontSize: 20, color: P.muted }}>
-          {loadError ?? "Loading dock…"}
-        </div>
+        loadError ? (
+          <div className="flex-1 flex items-center justify-center" style={{ fontSize: 20, color: P.muted }}>
+            {loadError}
+          </div>
+        ) : showSkel ? (
+          <DockTabletSkeleton panels={pairResolved && pairBayNumbers.length === 1 ? 1 : 2} />
+        ) : (
+          <div className="flex-1" />
+        )
       ) : (
         <main
           className="flex-1 min-h-0 grid"
@@ -423,3 +433,58 @@ export default function DockTablet({ isAdmin, permissions }: DockTabletProps) {
     </div>
   );
 }
+
+// skel-01: the tablet is light-only on its own palette, where --ghost-bg barely shows; the blocks
+// use the palette's muted ink, thinned. Shape = the bay panels (band: title · status; then cards).
+const TABLET_SKEL = { background: `color-mix(in srgb, ${P.muted} 16%, transparent)` };
+
+function DockTabletSkeleton({ panels }: { panels: 1 | 2 }) {
+  return (
+    <main className="flex-1 min-h-0 flex flex-col">
+      <SkelRegion label="Loading dock…" rootClassName="flex-1 min-h-0 flex flex-col" className="flex-1 min-h-0">
+        <div
+          className="h-full grid"
+          style={{
+            gap: 16,
+            padding: 16,
+            gridTemplateColumns: panels === 2 ? "repeat(2, minmax(0,1fr))" : "minmax(0,1fr)",
+            gridTemplateRows: "minmax(0,1fr)",
+          }}
+        >
+          {Array.from({ length: panels }, (_, i) => (
+            <div
+              key={i}
+              className="flex flex-col h-full min-h-0"
+              style={{ background: P.surface, border: `2px solid ${P.cardBorder}`, borderRadius: 16, overflow: "hidden" }}
+            >
+              <div
+                className="grid items-center"
+                style={{ gridTemplateColumns: "minmax(0,1fr) auto minmax(0,1fr)", padding: "14px 20px", borderBottom: `2px solid ${P.cardBorder}`, minHeight: 72 }}
+              >
+                <span />
+                <SkelBar w={150} h={34} style={TABLET_SKEL} />
+                <span className="justify-self-end flex flex-col items-end gap-2">
+                  <SkelBar w={70} h={10} style={TABLET_SKEL} />
+                  <SkelBar w={110} h={22} style={TABLET_SKEL} />
+                </span>
+              </div>
+              <div className="flex-1 min-h-0 flex flex-col" style={{ padding: 16, gap: 12 }}>
+                {[0, 1].map((c) => (
+                  <div key={c} className="flex flex-col" style={{ border: `1px solid ${P.cardBorder}`, borderRadius: 14, padding: "16px 18px", gap: 12 }}>
+                    <SkelBar w="55%" h={24} style={TABLET_SKEL} />
+                    <SkelBar w="35%" h={16} style={TABLET_SKEL} />
+                    <div className="flex" style={{ gap: 12 }}>
+                      <SkelBar w={140} h={56} style={TABLET_SKEL} />
+                      <SkelBar w={140} h={56} style={TABLET_SKEL} />
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          ))}
+        </div>
+      </SkelRegion>
+    </main>
+  );
+}
+

@@ -46,6 +46,8 @@ import { isOpenButtonClick, isRowOpenClick } from "@/lib/rowClick";
 import { LiveLoadChip, liveTimeLabel } from "@/components/LiveLoadMarker";
 import ChangeBanner from "@/components/changeAlerts/ChangeBanner";
 import { useChangeAlerts } from "@/lib/changeAlerts/useChangeAlerts";
+import { SkelBar, SkelDayHeader, SkelRegion, SkelTable } from "@/components/skeleton/Skeleton";
+import { useShowSkeleton } from "@/components/skeleton/useShowSkeleton";
 
 export interface BoardJob {
   id: string;
@@ -183,6 +185,10 @@ export default function ProductionBoard({ userName, isAdmin, permissions }: Prod
     if (weekOffset === null) return null;
     return getMondayForOffset(weekOffset);
   }, [weekOffset]);
+
+  // skel-01: skeleton on the first load only (refreshes keep the rows); an error always wins.
+  const firstLoad = loading && !data && !error;
+  const showSkel = useShowSkeleton(firstLoad);
 
   const load = useCallback(async () => {
     try {
@@ -612,7 +618,12 @@ export default function ProductionBoard({ userName, isAdmin, permissions }: Prod
           </div>
         </div>
 
-        {data && <StatusCards counts={data.counts} onSelect={setActiveBucket} />}
+        {/* skel-01: the tiles stay in place on the first load (skeleton counts), so nothing jumps. */}
+        {(data || firstLoad) && (
+          <div className={!data && !showSkel ? "skel-wait" : undefined}>
+            <StatusCards counts={data?.counts} onSelect={setActiveBucket} loading={!data} />
+          </div>
+        )}
 
         {/* Toolbar: View Switcher, Week Controls, Search & Filter */}
         <DashboardToolbar
@@ -670,11 +681,8 @@ export default function ProductionBoard({ userName, isAdmin, permissions }: Prod
         )}
 
         {/* Main Content Area */}
-        {loading && !data ? (
-          <div className="rounded-xl border border-[var(--card-border)] bg-surface p-12 text-center text-sm text-muted">
-            <RefreshCw size={20} className="animate-spin mx-auto mb-2 text-muted" />
-            Loading jobs…
-          </div>
+        {firstLoad ? (
+          showSkel ? <BoardSkeleton view={view} /> : null
         ) : view === "calendar" ? (
           <CalendarView jobs={data?.jobs ?? []} onSelectJob={openPanel} />
         ) : (
@@ -790,5 +798,68 @@ export default function ProductionBoard({ userName, isAdmin, permissions }: Prod
       {/* The BOL viewer is z-50, above the panel's phone overlay (z-[45]). */}
       <BolViewerModal jobId={bolJobId} onClose={() => setBolJobId(null)} viewOnly onEdit={() => {}} />
     </div>
+  );
+}
+
+// skel-01: first-load skeleton in the shape of the list (a day group: header + ROW_GRID table) or
+// the md+ calendar (month bar + a 7-column grid of week cells; a stack of day cards on phones).
+function BoardSkeleton({ view }: { view: "list" | "calendar" }) {
+  if (view === "calendar") {
+    return (
+      <SkelRegion label="Loading jobs…" className="space-y-3">
+        <div className="md:hidden space-y-2">
+          {[0, 1, 2, 3, 4].map((i) => (
+            <div key={i} className="rounded-xl border border-[var(--card-border)] bg-surface p-3 space-y-2">
+              <SkelBar w={120} h={14} />
+              <SkelBar w="70%" h={10} />
+            </div>
+          ))}
+        </div>
+        <div className="hidden md:block space-y-3">
+          <div className="flex items-center justify-center gap-3 py-2">
+            <SkelBar w={36} h={36} className="rounded-lg" />
+            <div className="min-w-[180px] h-7 flex items-center justify-center">
+              <SkelBar w={140} h={18} />
+            </div>
+            <SkelBar w={36} h={36} className="rounded-lg" />
+            <SkelBar w={64} h={36} className="rounded-lg" />
+          </div>
+          <div className="overflow-hidden rounded-xl border border-[var(--card-border)] bg-surface shadow-sm">
+            <div className="grid grid-cols-7 border-b border-[var(--line)] bg-[var(--ghost-bg)] text-center text-xs font-semibold text-muted py-2">
+              {["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"].map((d) => (
+                <div key={d}>{d}</div>
+              ))}
+            </div>
+            <div className="grid grid-cols-7 gap-1 p-1">
+              {Array.from({ length: 35 }, (_, i) => (
+                <div key={i} className="min-h-[96px] rounded-md border border-[var(--line)] p-1 space-y-1.5">
+                  <SkelBar w={18} h={10} />
+                  {i % 3 !== 2 && <SkelBar w="85%" h={14} />}
+                  {i % 4 === 1 && <SkelBar w="70%" h={14} />}
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+      </SkelRegion>
+    );
+  }
+  return (
+    <SkelRegion label="Loading jobs…" className="space-y-6">
+      {[6, 4].map((rows, g) => (
+        <div key={g} className="space-y-2">
+          <SkelDayHeader />
+          <SkelTable
+            rows={rows}
+            cols={6}
+            colWidths={["6px", "minmax(0,2.2fr)", "minmax(0,1.1fr)", "minmax(0,1.2fr)", "minmax(0,1fr)", "11.5rem"]}
+            headers={["", "Customer", "Ship-to", "Lines", "Crew", ""]}
+            headerClassName="py-2"
+            rowH={58}
+            mobileRowH={84}
+          />
+        </div>
+      ))}
+    </SkelRegion>
   );
 }

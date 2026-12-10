@@ -30,6 +30,8 @@ import { useDockActions } from "@/components/loading/useDockActions";
 import TeamView from "./TeamView";
 import { sortAssignments, type LdSortOrder } from "@/components/loading/sortAssignments";
 import { BAY_ACTIVE_STATUSES, inCurrentWeek, type DockAssignment, type DockBay } from "@/components/loading/dockTypes";
+import { SkelBar, SkelCards, SkelRegion } from "@/components/skeleton/Skeleton";
+import { useShowSkeleton } from "@/components/skeleton/useShowSkeleton";
 
 // Byte-exact match to logistics/loading.html's LD_COLLAPSE_KEY so an operator's section-collapse
 // state survives the legacy->v2 cutover.
@@ -61,6 +63,7 @@ export default function DockBoard({ userName, isAdmin, permissions }: DockBoardP
   const [assignments, setAssignments] = useState<DockAssignment[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
+  const showSkel = useShowSkeleton(loading && !loadError);
   const [showAll, setShowAll] = useState(false);
   const [searchTerm, setSearchTerm] = useState("");
   const [sortOrder, setSortOrder] = useState<LdSortOrder>("inv_asc");
@@ -537,7 +540,8 @@ export default function DockBoard({ userName, isAdmin, permissions }: DockBoardP
           </div>
         )}
 
-        {loading && !loadError && <p className="text-sm text-muted">Loading dock board…</p>}
+        {/* skel-01: first load only (the 15 s poll never sets loading again); an error wins. */}
+        {showSkel && <DockBoardSkeleton />}
 
         {!loading && !loadError && view === "team" && (
           <TeamView
@@ -729,5 +733,41 @@ export default function DockBoard({ userName, isAdmin, permissions }: DockBoardP
         onReload={() => load()}
       />
     </div>
+  );
+}
+
+// skel-01: first-load skeleton — the Awaiting row, then six bay columns with 2-3 compact cards each
+// (COMPACT_CARD_H, inside the same BAY_BODY_MIN_H body as the real bays).
+function DockBoardSkeleton() {
+  return (
+    <SkelRegion label="Loading dock board…" className="space-y-5">
+      <section className="space-y-2">
+        <div className="px-2.5 h-4 flex items-center">
+          <SkelBar w={180} h={10} />
+        </div>
+        <div className={ROW_INSET}>
+          <SkelCards count={2} h={COMPACT_CARD_H} className={TILE_GRID} />
+        </div>
+      </section>
+      <section className="space-y-2">
+        <div className="px-2.5 h-4 flex items-center">
+          <SkelBar w={48} h={10} />
+        </div>
+        <div className={ROW_INSET}>
+          <div className={TILE_GRID}>
+            {[2, 3, 2, 2, 3, 2].map((n, i) => (
+              <div key={i} className="rounded border border-[var(--line)] bg-[var(--surface-2)] flex flex-col min-w-0">
+                <div className="p-2 border-b border-[var(--line)] flex justify-center h-[37px] items-center">
+                  <SkelBar w={52} h={12} />
+                </div>
+                <div className="p-2" style={{ minHeight: BAY_BODY_MIN_H }}>
+                  <SkelCards count={n} h={COMPACT_CARD_H} className="space-y-1.5" />
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      </section>
+    </SkelRegion>
   );
 }

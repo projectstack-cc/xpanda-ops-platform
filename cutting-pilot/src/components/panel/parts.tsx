@@ -90,7 +90,8 @@ export function Field({ label, children }: { label: string; children: ReactNode 
   );
 }
 
-const bar = "rounded bg-[var(--ghost-bg)] animate-pulse motion-reduce:animate-none";
+// skel-01: the shared `.skel` pulse (globals.css), same as every skeleton screen.
+const bar = "skel";
 
 export function HeadingSkeleton() {
   return (
