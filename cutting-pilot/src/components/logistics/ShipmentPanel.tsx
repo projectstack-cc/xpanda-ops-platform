@@ -23,6 +23,11 @@
 // team=logistics: "BOL changes" → Reprinted & verified (logistics.bol edit, kind bol) and "Line
 // changes" → Acknowledge line changes (logistics.dashboard edit, kind lines); each clears only its kind.
 // Order-linked shipments only. The dashboard's banner click scrolls to it (changesScroll).
+// lgx-link-02 -- a "Trailer group & zones" section between Parts and BOL & documents, reusing the Job
+// Board's OrderLinksSection (picker fed by GET /v2/api/board/link-candidates) and OffloadZonesSection.
+// Editable with jobs.archive edit (canEditJob) on an active order only, the OrderPanel rule; writes go
+// through the existing legacy PUT /api/jobs + PUT /api/jobs/:id/zones and PUT /v2/api/board/trailer-stops.
+// When the order already has a BOL or saved load plan, a non-blocking notice says to rebuild + reprint.
 import { useEffect, useMemo, useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import { Eye, FilePlus, FileText, Truck } from "lucide-react";
@@ -35,6 +40,9 @@ import type { LoadTimeRow } from "@/components/orders/LoadTimesEditor";
 import { formatEtDateTime } from "@/lib/etDateTime";
 import { formatUsdCents } from "@/lib/money";
 import ChangesSection from "@/components/changeAlerts/ChangesSection";
+import OrderLinksSection from "@/components/board/OrderLinksSection";
+import OffloadZonesSection from "@/components/board/OffloadZonesSection";
+import { BOARD_ACTIVE_STATUSES } from "@/lib/board/statusOptions";
 import type { JobAlerts } from "@/lib/changeAlerts/types";
 import IconAction from "./IconAction";
 import LoadingSheetButton from "./LoadingSheetButton";
@@ -88,6 +96,8 @@ export interface ShipmentPanelProps {
   canManageLoading: boolean;
   canUseLoadBuilder: boolean;
   canEditBol: boolean;
+  /** lgx-link-02: jobs.archive edit (trailer group, stops, zones) -- boardPermissions(...).canEditJob. */
+  canEditJob?: boolean;
   onEdit: (shipment: ShipmentListItem) => void;
   onViewBol: (jobId: string) => void;
   onGenerateBol: (jobId: string) => void;
@@ -135,6 +145,7 @@ function ShipmentPanelBody({
   canManageLoading,
   canUseLoadBuilder,
   canEditBol,
+  canEditJob = false,
   onEdit,
   onViewBol,
   onGenerateBol,
@@ -369,6 +380,11 @@ function ShipmentPanelBody({
   const effDays = new Set(allLoads.map((ld) => String(ld.load_ship_date ?? "").trim().slice(0, 10) || orderDay));
   const multiDay = effDays.size > 1;
   const parts = detail?.line_items ?? [];
+  // lgx-link-02: shipped / archived orders are read-only, as in OrderPanel.
+  const jobActive = BOARD_ACTIVE_STATUSES.has(detail?.job_status ?? "");
+  const editJob = canEditJob && jobActive;
+  const zonesOn = Boolean(Number(detail?.offload_zones_enabled ?? 0)); // SQLite 0/1, or a boolean
+  const hasPlan = bolCount > 0 || Boolean(Number(detail?.has_saved_load ?? 0));
   const lines = detail ? addressLines(detail) : [];
   const changedTimes = (loadTimes ?? []).some((t) => t.changed_at && !t.change_acked_at);
 
@@ -631,6 +647,31 @@ function ShipmentPanelBody({
                   >
                     Show all {parts.length}
                   </button>
+                )}
+              </Section>
+            )}
+
+            {jobId && detail && (
+              <Section title="Trailer group & zones">
+                <OrderLinksSection
+                  jobId={jobId}
+                  trailerGroupId={detail.job_trailer_group_id ?? null}
+                  canEdit={editJob}
+                  onChanged={onChanged}
+                />
+                <OffloadZonesSection
+                  jobId={jobId}
+                  enabled={zonesOn}
+                  lineItems={parts}
+                  canEdit={editJob}
+                  disabled={false}
+                  onChanged={onChanged}
+                />
+                {editJob && hasPlan && (
+                  <p className="text-xs text-[var(--warn-text)]">
+                    This order already has a {bolCount > 0 ? "BOL" : "saved load plan"}. After changing zones, rebuild the
+                    load in Load Builder and regenerate the BOL. The printed zone columns don&apos;t update on their own.
+                  </p>
                 )}
               </Section>
             )}

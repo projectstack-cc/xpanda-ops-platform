@@ -51,6 +51,7 @@ import StatBreakdownModal from "@/components/logistics/StatBreakdownModal";
 import ChangeBanner from "@/components/changeAlerts/ChangeBanner";
 import { useChangeAlerts } from "@/lib/changeAlerts/useChangeAlerts";
 import { changeMarkOf } from "@/lib/changeAlerts/types";
+import { boardPermissions } from "@/lib/board/permissions";
 import type { ShipmentDetail, ShipmentListItem, LogisticsStats } from "@/components/logistics/types";
 import type { BolRecord } from "@/lib/bolShared";
 import { SkelDayHeader, SkelRegion, SkelTable } from "@/components/skeleton/Skeleton";
@@ -168,6 +169,8 @@ export default function ShipmentDashboard({
   // lbr-11: Load Builder is v2-only — same audience as middleware's logistics.load-builder gate.
   const canUseLoadBuilder = isAdmin || permissions?.["logistics.load-builder"]?.view === true;
   const canEditBol = isAdmin || permissions?.["logistics.bol"]?.edit === true;
+  // lgx-link-02: trailer group / stops / zones in the shipment panel, the Job Board's rule (jobs.archive edit).
+  const canEditJob = boardPermissions(isAdmin, permissions).canEditJob;
 
   const activeWeekInfo = useMemo(() => {
     if (weekOffset === null) return null;
@@ -756,6 +759,7 @@ export default function ShipmentDashboard({
         canManageLoading={canManageLoading}
         canUseLoadBuilder={canUseLoadBuilder}
         canEditBol={canEditBol}
+        canEditJob={canEditJob}
         onEdit={setEditingShipment}
         onViewBol={setViewerJobId}
         onGenerateBol={setGenerateJobId}

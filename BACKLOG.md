@@ -405,7 +405,6 @@ Scope: Claude project `claude/home-nav-scope.md` + `claude/shell-phase-inventory
 - [ ] **Prod stale "Time changed" backlog.** 24 jobs / 40 load rows had unacked `job_load_times` changes on 2026-12-01; only the 7 in-scope ones show on the desk. The rest (past-dated, shipped, loading, archived) stay unacked — the logistics badge still clears them one by one; bulk-ack them only if Steve asks.
 - [ ] **Batch: per-load times/carriers are left to the schedule sync and the board.** ord-dash-03 batch rows never PUT `job_load_times` / per-load carriers (load count is always 1 and no delivery-time pattern is entered); the schedule sync sets times for invoiced orders, and anything else is set from the Job Board. Add per-row load count / delivery time only if Steve asks.
 - [ ] **Orders desk i18n (en/es/ht).** `/v2/orders` is English-only (like Reports); move its strings and `deskLabels.ts` labels to the lang dictionaries.
-- [ ] **Desk Edit omits `boardJobs`**, so trailer-group link candidates are empty in the desk's Edit modal; pass a candidate list if Steve links trailers from the desk.
 - [ ] **Orders desk — density conflicts aren't persisted.** If the desk should flag them, store a per-line flag at create (schema change).
 - [ ] **jb-11 follow-up — add the Priority control to `/v2/orders` (order entry)** so priority can be set at
   creation (today it defaults to Normal). Reuse `components/board/PrioritySelect.tsx` + `lib/priority.ts`.
@@ -503,7 +502,7 @@ Scope: Claude project `claude/home-nav-scope.md` + `claude/shell-phase-inventory
 
 ## Logistics (v2)
 
-- [ ] **lgx-link-02 — logistics panel UI for trailer group + zones (pending).**
+- [ ] **lgx-link-02 follow-up — Zone edits after a BOL exists: consider a chg `bol` alert (needs the zones PUT ported to v2).** lgx-link-02 shows only a non-blocking notice in the shipment panel.
 - [ ] **ts-02 follow-up — Swap after a truck ships.** If a swap is wanted after a truck ships, revisit (ts guard = BOL lock: `POST /v2/api/bols/swap-loads` refuses in transit / delivered / archived / cancelled loads).
 - [ ] **ord-pickup-01 follow-up — Logistics `ShipmentEditModal` has no Customer pickup toggle; add one only if Kevin asks.** Pickup is editable from the Orders desk full edit (`OrderEditModal`) since ord-pickup-01.
 - [ ] **`loadingSheet.selfcheck.ts` "live: non-live sheet unchanged" is flaky (seen stops-02).** Failed once with equal-length, different bytes; passed on 4 reruns and on HEAD. Likely a timestamp in the PDF the `CreationDate/ModDate` strip doesn't catch. Diff the two byte strings when it next fails.

@@ -8,14 +8,17 @@
 // dirty and refreshes its line items + dirty snapshot in onChanged().
 import { useState } from "react";
 import { validateZoneRows } from "@/lib/offloadZones";
-import type { OrderLineItem } from "@/components/orders/OrderEntryForm";
 import ZoneEditorModal from "./ZoneEditorModal";
+
+// lgx-link-02: structural, so the /v2/logistics shipment panel can pass ShipmentDetail.line_items;
+// OrderLineItem (the Job Board callers) has both fields optional and still fits.
+export interface ZoneSummaryItem { zone_label?: string | null; offload_seq?: number | null }
 
 interface OffloadZonesSectionProps {
   jobId: string;
   enabled: boolean;
   /** The edit modal's current local items — only for the quick valid-or-not check + summary. */
-  lineItems: OrderLineItem[];
+  lineItems: ZoneSummaryItem[];
   canEdit: boolean;
   /** True while the edit modal has unsaved changes. */
   disabled: boolean;

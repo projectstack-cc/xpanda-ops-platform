@@ -763,7 +763,6 @@ export default function ProductionBoard({ userName, isAdmin, permissions }: Prod
         isAdmin={isAdmin}
         permissions={permissions}
         assignableUsers={assignableUsers}
-        boardJobs={data?.jobs ?? []}
         onChanged={reloadAll}
         onViewBol={setBolJobId}
         liveLoads={panelJob?.live_load ? partialLiveLoads(panelJob) ?? [] : null}

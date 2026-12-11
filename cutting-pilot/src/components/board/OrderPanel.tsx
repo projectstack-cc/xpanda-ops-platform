@@ -61,7 +61,6 @@ import OrderLinksSection from "./OrderLinksSection";
 import PriorityChipMenu from "./PriorityChipMenu";
 import ProcessPicker from "./ProcessPicker";
 import StatusChipMenu from "./StatusChipMenu";
-import type { BoardJob } from "./ProductionBoard";
 import { boardPermissions, type PermissionMap } from "@/lib/board/permissions";
 import { printCutList } from "@/lib/board/printCutList";
 import { splitDaysLabel } from "@/lib/board/splitDays";
@@ -135,8 +134,6 @@ interface OrderPanelProps {
   isAdmin: boolean;
   permissions: PermissionMap;
   assignableUsers: AssignableUser[];
-  /** The board's active jobs — trailer-group candidates (OrderLinksSection). */
-  boardJobs: BoardJob[];
   onChanged: () => void;
   onViewBol: (jobId: string) => void;
   /** From the board row: null = not live; [] = every load live; [n…] = only those loads. */
@@ -278,7 +275,6 @@ function PanelBody({
   isAdmin,
   permissions,
   assignableUsers,
-  boardJobs,
   onChanged,
   onViewBol,
   liveLoads,
@@ -1019,9 +1015,7 @@ function PanelBody({
                 <div id="jbr-more" className="space-y-5">
                   <OrderLinksSection
                     jobId={job.id}
-                    shipDate={job.ship_date}
                     trailerGroupId={job.trailer_group_id}
-                    boardJobs={boardJobs}
                     canEdit={canEditJob}
                     onChanged={() => void reloadAfterTool()}
                   />

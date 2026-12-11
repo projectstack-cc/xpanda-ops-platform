@@ -35,7 +35,6 @@ import LoadTimesEditor, {
   type LoadTimeDraft,
   type LoadTimesData,
 } from "@/components/orders/LoadTimesEditor";
-import type { BoardJob } from "./ProductionBoard";
 import { LINE_REQUIRED_MESSAGE, hasProductionLine, mergeProcesses, parseProcesses, type JobProcess } from "@/lib/processes";
 import { linesMissingDims, missingDimsMessage } from "@/lib/orderLineDims";
 import { boardPermissions } from "@/lib/board/permissions";
@@ -111,8 +110,6 @@ interface AssignableUser {
 
 interface OrderEditModalProps {
   jobId: string | null;
-  // jb-06: board payload — trailer-group link candidates are filtered from it (legacy rule).
-  boardJobs?: BoardJob[];
   onClose: () => void;
   onSaved: () => void;
   // Read-only user context for manager gating of the Assignees chip section. The
@@ -147,7 +144,7 @@ function toOrderLineItems(items: StoredLineItem[] | undefined): OrderLineItem[] 
   }));
 }
 
-export default function OrderEditModal({ jobId, onClose, onSaved, boardJobs = [], isAdmin = false, permissions = {} }: OrderEditModalProps) {
+export default function OrderEditModal({ jobId, onClose, onSaved, isAdmin = false, permissions = {} }: OrderEditModalProps) {
   const [loading, setLoading] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
@@ -992,9 +989,7 @@ export default function OrderEditModal({ jobId, onClose, onSaved, boardJobs = []
           {/* jb-06: Trailer group — immediate-save links, after the schedule/shipping area (combo removed in combo-01) */}
           <OrderLinksSection
             jobId={job.id}
-            shipDate={savedShipDate}
             trailerGroupId={job.trailer_group_id}
-            boardJobs={boardJobs}
             canEdit={canEditJob}
             onChanged={handleLinksChanged}
           />

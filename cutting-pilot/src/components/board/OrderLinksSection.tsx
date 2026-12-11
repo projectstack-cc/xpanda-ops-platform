@@ -5,14 +5,17 @@
 // Every trailer-group rule (same ship_date, merging, "never leave a group of one", the 4-stop cap)
 // stays server-side in routes/jobs.js — this component only mirrors legacy's candidate filter and
 // shows the server's error strings verbatim. Never touches the edit modal's dirty state.
-import { useEffect, useState } from "react";
+// lgx-link-02 — candidates come from GET /v2/api/board/link-candidates (lgx-link-01), fetched when the
+// picker opens, instead of the board rows held in memory: /v2/logistics's week and status filters
+// would hide valid candidates, the in-memory rows could undercount a group, and the Orders desk had
+// none at all. The component also mounts in the /v2/logistics shipment panel.
+import { useEffect, useRef, useState } from "react";
 import { Truck } from "lucide-react";
 import SearchPickerModal, { type SearchPickerItem } from "@/components/SearchPickerModal";
-import { countLocalGroups } from "@/lib/linkedGroups";
-// jb-16: most stops per trailer group. The server is authoritative (409 group_full); boardJobs can
-// undercount a group, so this only decides what the UI offers.
+// jb-16: most stops per trailer group. The server is authoritative (409 group_full); this only
+// decides what the UI offers.
 import { MAX_TRAILER_GROUP_JOBS, stopLabel, isStopLocked } from "@/lib/trailerStops";
-import type { BoardJob } from "./ProductionBoard";
+import type { LinkCandidate } from "@/lib/board/linkCandidates";
 
 interface GroupMember {
   id: string;
@@ -26,10 +29,7 @@ interface GroupMember {
 
 interface OrderLinksSectionProps {
   jobId: string;
-  /** The SAVED ship date — the server compares against the stored row, not the live form field. */
-  shipDate: string | null;
   trailerGroupId: string | null;
-  boardJobs: BoardJob[];
   canEdit: boolean;
   onChanged: () => void;
 }
@@ -38,7 +38,7 @@ const ghostBtn =
   "min-h-[44px] px-4 rounded-md border border-[var(--input-border)] text-text text-sm font-semibold cursor-pointer hover:bg-[var(--ghost-bg)] disabled:opacity-50 disabled:cursor-not-allowed";
 
 export default function OrderLinksSection({
-  jobId, shipDate, trailerGroupId, boardJobs, canEdit, onChanged,
+  jobId, trailerGroupId, canEdit, onChanged,
 }: OrderLinksSectionProps) {
   // ── Trailer group ─────────────────────────────────────────────
   const [members, setMembers] = useState<GroupMember[]>([]);
@@ -67,30 +67,56 @@ export default function OrderLinksSection({
     return () => { cancelled = true; };
   }, [jobId, trailerGroupId, membersVersion]);
 
-  const boardGroupCounts = countLocalGroups(boardJobs);
-  // The server's member list once loaded; the board's count while it loads (or if it failed).
-  const groupSize = !membersLoading && members.length > 0
-    ? members.length
-    : (trailerGroupId ? boardGroupCounts.get(trailerGroupId) ?? 0 : 0);
+  // Members are known only once loaded; while loading (or after a failed load) groupSize stays
+  // unknown and "Add Another Stop" hides — a guess is worse than a short wait.
+  const membersKnown = !membersLoading && members.length > 0;
+  const groupSize = membersKnown ? members.length : 0;
   const groupFull = groupSize >= MAX_TRAILER_GROUP_JOBS;
 
-  // Same filter as legacy openTrailerGroupPicker: not self, not archived (the board payload is
-  // already non-archived), same ship_date, and unlinked — or, when this job is unlinked too, in a
-  // group with room to join. A grouped job never lists other groups (409 group_conflict) or its own.
-  const candidates: SearchPickerItem[] = boardJobs
-    .filter((j) =>
-      j.id !== jobId &&
-      (j.ship_date || "") === (shipDate || "") &&
-      (!j.trailer_group_id ||
-        (!trailerGroupId && (boardGroupCounts.get(j.trailer_group_id) ?? 0) < MAX_TRAILER_GROUP_JOBS)),
-    )
-    .map((j) => ({
-      id: j.id,
-      primary: j.customer || "Untitled",
-      secondary: `${j.invoice_number || "—"} · ${j.ship_date || "—"}${
-        j.trailer_group_id ? ` · in group (${boardGroupCounts.get(j.trailer_group_id) ?? 0})` : ""
-      }`,
-    }));
+  // lgx-link-02: the picker's list, fetched each time it opens (link-candidates applies legacy's
+  // filter server-side: same ship_date, not archived, and unlinked — or, when this job is unlinked
+  // too, in a group with room). Stale responses are dropped by the sequence check.
+  const [candidates, setCandidates] = useState<SearchPickerItem[]>([]);
+  const [candidatesLoading, setCandidatesLoading] = useState(false);
+  const [candidatesError, setCandidatesError] = useState<string | null>(null);
+  const candidatesSeq = useRef(0);
+
+  useEffect(() => {
+    if (!groupPickerOpen) return;
+    const seq = ++candidatesSeq.current;
+    setCandidates([]);
+    setCandidatesError(null);
+    setCandidatesLoading(true);
+    fetch(`/v2/api/board/link-candidates?job_id=${encodeURIComponent(jobId)}`)
+      .then((r) => r.json().then((d) => ({ ok: r.ok, d })))
+      .then(({ ok, d }) => {
+        if (seq !== candidatesSeq.current) return;
+        if (!ok || !d?.ok || !Array.isArray(d.candidates)) {
+          setCandidatesError(d?.error || "Couldn't load orders to link.");
+          return;
+        }
+        setCandidates(
+          (d.candidates as LinkCandidate[]).map((j) => ({
+            id: j.id,
+            primary: j.customer || "Untitled",
+            secondary: `${j.invoice_number || "—"} · ${j.ship_date || "—"}${
+              j.trailer_group_id ? ` · in group (${j.group_size})` : ""
+            }`,
+          })),
+        );
+      })
+      .catch(() => {
+        if (seq === candidatesSeq.current) setCandidatesError("Network error — couldn't reach the server.");
+      })
+      .finally(() => {
+        if (seq === candidatesSeq.current) setCandidatesLoading(false);
+      });
+  }, [groupPickerOpen, jobId]);
+
+  // Closing (or unmounting) invalidates any request still in flight.
+  useEffect(() => {
+    if (!groupPickerOpen) candidatesSeq.current++;
+  }, [groupPickerOpen]);
 
   async function putJob(payload: Record<string, unknown>, fallbackError: string): Promise<string | null> {
     try {
@@ -253,7 +279,7 @@ export default function OrderLinksSection({
             </div>
           )}
           <div className="flex flex-wrap items-center gap-2">
-            {canEdit && !groupFull && (
+            {canEdit && membersKnown && !groupFull && (
               <button type="button" onClick={() => { setGroupError(null); setGroupPickerOpen(true); }} disabled={!!groupBusy} className={ghostBtn}>
                 {groupBusy === "link" ? "Linking…" : "Add Another Stop"}
               </button>
@@ -285,8 +311,10 @@ export default function OrderLinksSection({
         onClose={() => setGroupPickerOpen(false)}
         title={trailerGroupId ? "Add another stop" : "Link to another job"}
         items={candidates}
+        loading={candidatesLoading}
+        error={candidatesError}
         onPick={handleLinkGroup}
-        emptyText="No other orders ship the same day."
+        emptyText="No other open orders ship the same day."
         searchPlaceholder="Search customer or invoice…"
       />
     </section>
