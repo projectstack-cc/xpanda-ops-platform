@@ -669,6 +669,16 @@ current series).
 
 ## Floor Chat (v2)
 
+- **chat-04 — Admin → Chat tab (real admin only). No API change, no migration, no new permission; English only like the rest of `/v2/admin`.**
+  - **Access:** `computeAdminAccess` gains `chat: real && !simulatingRole`, so the tab is real-admin only and disappears while testing as a role (Users/Roles stay so the admin can stop). Management with `admin` view sees Activity but no Chat tab, and `?tab=chat` falls back. The chat admin API already self-checks real admin (chat-02).
+  - **Tab chip:** `AdminDashboard` fetches `/v2/api/chat/admin/reports?status=open` on mount and after a resolve, and shows the count as a danger chip on the Chat tab.
+  - **`ChatAdminTab`** (+ panels in `src/components/admin/chat/`): sub-tabs Messages · Blocked · Reports (n open) · Filter words, kept in `?tab=chat&chat=<sub>` (replaceState). It opens on Reports when any are open, otherwise Messages. A retention note sits under the strip.
+    - **Messages:** channel, search (300 ms debounce), range (24 h / 7 d / 30 d / 90 d / custom ET days), hidden all/only/none, reported-only. 100 per page with Load more. Hidden chip ("by {name} · {time}") and Reported ×n. Hide (inline confirm) and Copy (`[ET time] [channel] author: body`). Tables at md+, cards below.
+    - **Blocked:** range filter, matched words as chips, "Allow a word…" posts an `allow` term (lang any); 409 shows "Already allowed".
+    - **Reports:** Open / Resolved / All cards with reporter, reason ("No reason given"), the message or "Message purged". Resolve (inline confirm) updates the chip; Hide message; Copy appends "Reported by {name}: {reason}".
+    - **Filter words:** built-in list counts only (words not shown), add form (1–60 chars, lowercased, Any/EN/ES/HT, Block/Allow with helper text, 409 "Already in the list"), table newest first with a client filter box and Remove (inline confirm).
+  - **Verified locally** (wrangler dev `--local`, real middleware, seeded D1, then restored): Playwright walkthrough of access, every filter, Load more, Hide, Copy, quick allow (blocked post then goes through), resolve and chip decrement, purged message, term add (post blocked 422), duplicate and Remove (post 200); the other admin tabs; screenshots at desktop and 390 px in light and dark.
+
 - **chat-03 — Floor chat screen `/v2/chat`, nav item, header unread badge, home callout, EN/ES/HT (react-component-agent §9b). No migration, no new permission. API change limited to the shared `loadChatUnread(DB, userId)` in `lib/chat/server.ts`, now used by both `GET /v2/api/chat/unread` and `GET /v2/api/home/me` so the two counts can't drift. ES/HT UI strings are best effort and need native-speaker review (BACKLOG).**
   - **Page:** server shell like `/v2/notes` (`validateSession` → `PlatformHeader` "Chat" → `ChatBoard`), plus chat-only `ChatAckModal`, `ChatMessageRow` and `ChatComposer` under `src/app/chat/`.
   - **Ack gate:** `ChatAckModal` (`Modal dismissible={false}`: no X, Escape and backdrop do nothing) covers who sees messages, that everything is kept (hidden and filtered messages included), the conduct rule and Report. "I understand" posts `ack`; "Leave" links to `/v2/`. Channel messages aren't fetched until the user acknowledges. A 403 `ack_required` on send reopens it.

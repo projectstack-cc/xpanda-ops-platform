@@ -24,9 +24,9 @@ export interface AdminStats {
   users_active: number; users_total: number; roles: number;
   users_without_role: number; activity_24h: number; activity_7d: number;
 }
-export type AdminTab = "users" | "roles" | "parts" | "activity";
+export type AdminTab = "users" | "roles" | "parts" | "activity" | "chat";
 export interface AdminAccess {
-  users: boolean; roles: boolean; parts: boolean; activity: boolean;
+  users: boolean; roles: boolean; parts: boolean; activity: boolean; chat: boolean;
   isRealAdmin: boolean; simulatingRole: { id: string; name: string } | null;
 }
 
@@ -40,6 +40,9 @@ export function computeAdminAccess(s: SessionUser): AdminAccess {
     roles: real,
     activity: real || hasPermission(s, "admin", "view"),
     parts: real || hasPermission(s, "manufacturing.calculators", "view"),
+    // chat-04: Admin → Chat is real-admin only (the chat admin API self-checks requireRealAdmin) and, unlike
+    // Users/Roles (which stay so the admin can stop testing), it disappears while testing as a role.
+    chat: real && !s.simulatingRole,
     isRealAdmin: real,
     simulatingRole: s.simulatingRole,
   };

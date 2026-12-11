@@ -357,7 +357,7 @@ Scope: Claude project `claude/home-nav-scope.md` + `claude/shell-phase-inventory
 
 ## Floor Chat (v2)
 
-- [ ] **chat-04** — Admin view: all messages incl. hidden, blocked attempts, reports (resolve), filter term editor (block/allow).
+- [ ] **Chat floor test** — Steve: post in each channel from a phone + a shared tablet, trip the filter, report a message, review it in Admin → Chat.
 - [ ] **Chat HT wordlist — native-speaker review** of the Haitian Creole seed terms.
 - [ ] **Chat ES/HT UI strings — native-speaker review.**
 

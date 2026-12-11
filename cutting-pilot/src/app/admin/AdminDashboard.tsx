@@ -10,6 +10,7 @@ import MetricTile from "@/components/dashboard/MetricTile";
 import { useShowSkeleton } from "@/components/skeleton/useShowSkeleton";
 import UsersTab from "@/components/admin/UsersTab";
 import ActivityTab from "@/components/admin/ActivityTab";
+import ChatAdminTab from "@/components/admin/ChatAdminTab";
 import RolesTab from "@/components/admin/RolesTab";
 import PartsLibrary from "@/components/parts/PartsLibrary";
 import { adminApi } from "@/lib/admin/client";
@@ -24,11 +25,12 @@ interface Props {
   initialTab: AdminTab;
 }
 
-const TABS: { key: AdminTab; label: string }[] = [
+const TABS: { key: AdminTab; label: string; badge?: number }[] = [
   { key: "users", label: "Users" },
   { key: "roles", label: "Roles" },
   { key: "parts", label: "Parts" },
   { key: "activity", label: "Activity" },
+  { key: "chat", label: "Chat" },
 ];
 
 export default function AdminDashboard({ userName, userId, isAdmin, permissions, access, initialTab }: Props) {
@@ -51,12 +53,28 @@ export default function AdminDashboard({ userName, userId, isAdmin, permissions,
     void refreshStats();
   }, [refreshStats]);
 
+  // chat-04: open-report count for the Chat tab chip (once on mount, again after a resolve).
+  const [openReports, setOpenReports] = useState<number | null>(null);
+  const refreshOpenReports = useCallback(async () => {
+    if (!access.chat) return;
+    try {
+      const res = await fetch("/v2/api/chat/admin/reports?status=open", { cache: "no-store" });
+      const json = await res.json().catch(() => null);
+      setOpenReports(res.ok && json?.ok ? (json.reports ?? []).length : 0);
+    } catch {
+      setOpenReports(0);
+    }
+  }, [access.chat]);
+  useEffect(() => {
+    void refreshOpenReports();
+  }, [refreshOpenReports]);
+
   const setTab = (t: AdminTab) => {
     setTabState(t);
     window.history.replaceState(null, "", `/v2/admin?tab=${t}`);
   };
 
-  const visibleTabs = TABS.filter((t) => access[t.key]);
+  const visibleTabs = TABS.filter((t) => access[t.key]).map((t) => (t.key === "chat" ? { ...t, badge: openReports ?? 0 } : t));
 
   return (
     <div className="min-h-screen flex flex-col bg-bg">
@@ -114,11 +132,16 @@ export default function AdminDashboard({ userName, userId, isAdmin, permissions,
                   type="button"
                   onClick={() => setTab(t.key)}
                   aria-current={active ? "page" : undefined}
-                  className={`min-h-[44px] px-4 text-sm font-semibold border-b-2 -mb-px cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] ${
+                  className={`inline-flex items-center whitespace-nowrap shrink-0 min-h-[44px] px-4 text-sm font-semibold border-b-2 -mb-px cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] ${
                     active ? "border-[var(--brand)] text-text" : "border-transparent text-muted hover:text-text"
                   }`}
                 >
                   {t.label}
+                  {!!t.badge && (
+                    <span className="ml-1.5 inline-block min-w-[18px] h-[18px] px-1 rounded-full bg-[var(--danger-bg)] text-[var(--danger-text)] text-[11px] leading-[18px] font-mono tabular-nums text-center" data-testid="admin-chat-badge">
+                      {t.badge}
+                    </span>
+                  )}
                 </button>
               );
             })}
@@ -136,6 +159,7 @@ export default function AdminDashboard({ userName, userId, isAdmin, permissions,
             </div>
           )}
           {tab === "activity" && access.activity && <ActivityTab />}
+          {tab === "chat" && access.chat && <ChatAdminTab adminName={userName} openReports={openReports} onReportsChanged={refreshOpenReports} />}
         </div>
       </div>
     </div>

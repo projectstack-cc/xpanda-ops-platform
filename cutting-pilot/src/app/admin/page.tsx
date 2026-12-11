@@ -15,7 +15,7 @@ export const metadata = {
   title: "xPanda Admin",
 };
 
-const TAB_ORDER: AdminTab[] = ["users", "roles", "parts", "activity"];
+const TAB_ORDER: AdminTab[] = ["users", "roles", "parts", "activity", "chat"];
 
 export default async function AdminPage({ searchParams }: { searchParams: { tab?: string } }) {
   const h = await headers();
