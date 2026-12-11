@@ -278,6 +278,7 @@ Scope: Claude project `claude/home-nav-scope.md` + `claude/shell-phase-inventory
 ## Manufacturing / Cutting (React pilot)
 
 
+- [ ] **br-02 — Block Request UI: Request blocks modal + status list on /v2/cutting; flashing pending-request popup (15 s poll) on /v2/cutting/crosscutter; requester tag on CC queue cards.**
 - [ ] **cc-blocks-01 follow-up — check block IDs against the Production Log.** Block IDs are validated by format only. Once the Production Log is on the floor, consider checking them against `production_molding_blocks` (and filling in the block's lot/density) — blocked on floor rollout.
 - [ ] **cc-blocks-01 follow-up — legacy tile wording.** The legacy `manufacturing/index.html` Cross/Hole Cutter tile still says "Chunk task assignments" (en/es/ht i18n keys) — reword if wanted.
 - [ ] **cutting-ids-01 follow-up — after deploy, re-run the orphan count; new orphans should be 0**

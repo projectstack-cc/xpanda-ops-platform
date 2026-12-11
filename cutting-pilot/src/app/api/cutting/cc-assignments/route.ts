@@ -3,6 +3,7 @@
 // Fully decoupled from jobs — no job_id, no jobs.status writes.
 // cc-blocks-01: also returns size_text and block_ids (the IDs already recorded on each open
 // assignment, so the Stop/Complete modals can warn about a duplicate before submitting).
+// br-01: also returns request { line, requested_by_name, needed_by } | null (from cc_block_requests).
 import { NextResponse, type NextRequest } from "next/server";
 import { getEnv } from "@/lib/db";
 
@@ -14,6 +15,7 @@ export async function GET(request: NextRequest) {
     const rows = await DB.prepare(
       `SELECT a.id, a.label, a.size_text, a.target_chunks, a.qty_done, a.status, a.sort_order,
               cs.operator_name AS busy_by,
+              (SELECT r.line || '|' || r.requested_by_name || '|' || r.needed_by FROM cc_block_requests r WHERE r.assignment_id = a.id LIMIT 1) AS request_csv,
               (SELECT GROUP_CONCAT(b.block_id, ',') FROM cc_block_ids b WHERE b.assignment_id = a.id) AS block_ids_csv
        FROM cc_assignments a
        LEFT JOIN chunk_sessions cs
@@ -30,15 +32,26 @@ export async function GET(request: NextRequest) {
       sort_order: number;
       busy_by: string | null;
       block_ids_csv: string | null;
+      request_csv: string | null;
     }>();
 
     return NextResponse.json({
       ok: true,
       can_manage: canManage,
-      assignments: (rows.results || []).map(({ block_ids_csv, ...a }) => ({
-        ...a,
-        block_ids: block_ids_csv ? block_ids_csv.split(",") : [],
-      })),
+      assignments: (rows.results || []).map(({ block_ids_csv, request_csv, ...a }) => {
+        // br-01: who asked for it (null when the assignment didn't come from a block request).
+        let req: { line: string; requested_by_name: string; needed_by: string } | null = null;
+        if (request_csv) {
+          const [line, ...rest] = request_csv.split("|");
+          const needed_by = rest.pop() || "";
+          req = { line, requested_by_name: rest.join("|"), needed_by };
+        }
+        return {
+          ...a,
+          block_ids: block_ids_csv ? block_ids_csv.split(",") : [],
+          request: req,
+        };
+      }),
     });
   } catch (e: any) {
     return NextResponse.json(

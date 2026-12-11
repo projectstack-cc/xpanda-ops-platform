@@ -21,6 +21,7 @@ export interface CcAssignment {
   sort_order: number;
   busy_by: string | null;
   block_ids: string[];               // cc-blocks-01: IDs already recorded (dupe warnings)
+  request?: { line: string; requested_by_name: string; needed_by: string } | null; // br-01
 }
 
 // cc-blocks-01: last-used "MM/DD-" block-ID prefix, remembered across modal opens and reloads.
