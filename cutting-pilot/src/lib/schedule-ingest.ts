@@ -8,6 +8,8 @@ import { getAccessToken, type GoogleAuthEnv } from "./google-auth";
 import type { PushEnv } from "./push";
 import { syncLoadTimesForJobs } from "./loadTimesSync";
 import { syncShipDatesFromSchedule } from "./shipDateSync";
+import { etNowWallClock } from "@/lib/etDateTime";
+import { windowWeekTabs } from "@/lib/schedule/rollingWindow";
 
 // dlv-02: PushEnv's optional VAPID keys ride along so the per-load delivery-time sync can push its
 // change alerts (custom-worker.ts passes the full Worker env).
@@ -97,8 +99,8 @@ function parseTabName(tab: string): Date | null {
 // XLSX.read() fully parses every sheet by default — confirmed live via wrangler tail: the
 // scheduled handler was hitting Cloudflare's CPU time limit and getting killed before a
 // single row was written, every single poll. The `sheets` read option restricts actual
-// parsing to the named tabs (SheetNames still lists everything, but only these two get
-// decompressed+parsed) — cut local benchmark parse time from ~16s to ~5s for the same file.
+// parsing to the named tabs (SheetNames still lists everything, but only the requested tabs —
+// two, or three Fri–Sun for the TV's rolling window (sched-roll-01) — get decompressed+parsed) — cut local benchmark parse time from ~16s to ~5s for the same file.
 
 /**
  * One Drive API file download (`alt=media`) for the whole workbook, then each requested
@@ -428,10 +430,17 @@ function buildInsertStatement(
 
 // ─── Orchestration ────────────────────────────────────────────────────────────
 
-/** Full poll run: refresh token → fetch both tabs → parse → match/upsert/prune. */
+/**
+ * Full poll run: refresh token → fetch the current and next ship-week tabs, plus any week the
+ * Schedule TV's rolling 7-ship-day window reaches (the week after next, Fri–Sun; sched-roll-01)
+ * → parse → match/upsert/prune.
+ */
 export async function runSchedulePoll(env: ScheduleEnv): Promise<void> {
   const token = await getAccessToken(env);
-  const tabs = currentAndNextShipWeekTabs(new Date());
+  const tabs = Array.from(new Set([
+    ...currentAndNextShipWeekTabs(new Date()),
+    ...windowWeekTabs(etNowWallClock().date),
+  ]));
   const sheetData = await fetchSheetTabs(env, token, tabs);
 
   const parsedRows: ParsedRow[] = [];

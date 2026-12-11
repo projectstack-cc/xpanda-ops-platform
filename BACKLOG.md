@@ -473,6 +473,8 @@ Scope: Claude project `claude/home-nav-scope.md` + `claude/shell-phase-inventory
 
 *(All shipped items moved to `CHANGELOG.md` — 2026-09-04 backlog cleanup.)*
 
+- [ ] **sched-roll-01 follow-up — Steve eyeball of the TV on a Tue and a Fri (week marker legibility, band labels).**
+- [ ] **sched-roll-01 follow-up — remove the TV's calendar-week fallback** (`ScheduleBoard.tsx` branch for a response without `window`) and `WeekBand`'s TV-only `dayCount` / `aside` props once a week has passed in prod.
 - [ ] **sched-dual-01 follow-up — Steve/production supervisor eyeball: dual pills on TV + desk (narrow column, multi-load "Loading X of Y" + Cutting).**
 - [ ] **Pre-existing ladder gap (not changed by sched-dual-01):** a job with some lines complete and the rest not_started (none in_progress, no session) reads "Not Started". Decide whether that should be "In Production – x%".
 - [ ] **sched-mobile-01 follow-up — StatusBadge + detail modal on phones.** `StatusBadge` was left at TV sizing on mobile (out of scope); bump it if it reads small on a real phone. Eyeball `OrderDetailModal` at 390px.

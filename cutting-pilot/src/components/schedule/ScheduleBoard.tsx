@@ -1,7 +1,10 @@
 "use client";
 // src/components/schedule/ScheduleBoard.tsx
-// Floor/office TV board: two stacked week bands (current on top, next below), both visible
-// on one screen at once — no auto-scroll, no rotation. Polls GET /v2/api/schedule-board every
+// Floor/office TV board: a rolling 7-ship-day window (sched-roll-01) — days 1–5 on top, days 6–7
+// below beside Today's Assignments. The server computes the window (ET calendar date; Sat/Sun
+// start at the coming Monday; rolls at ET midnight), so the client has no clock logic. A response
+// without `window` falls back to the old calendar-week bands. The desk board keeps calendar weeks.
+// Everything visible on one screen at once — no auto-scroll, no rotation. Polls GET /v2/api/schedule-board every
 // 60s and swaps data in place; on fetch error it keeps the last-good render and shows a
 // subtle stale indicator instead of ever blanking the wall.
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -9,6 +12,8 @@ import { AlertTriangle } from "lucide-react";
 import PlatformHeader from "@/components/PlatformHeader";
 import type { ScheduleBoardResponse } from "@/types/schedule";
 import WeekBand from "./WeekBand";
+import RollingBand from "./RollingBand";
+import { shipWeekTabForDate } from "@/lib/schedule/rollingWindow";
 import FreshnessClock from "./FreshnessClock";
 import TodaysAssignments from "./TodaysAssignments";
 import { LiveLoadLegend } from "@/components/LiveLoadMarker";
@@ -268,6 +273,7 @@ export default function ScheduleBoard({ userName, isAdmin, permissions }: Schedu
   const [currentTab, nextTab] = data.weeks;
   const currentDays = data.days.filter((d) => d.ship_week === currentTab);
   const nextDays = data.days.filter((d) => d.ship_week === nextTab);
+  const win = data.window?.length === 7 ? data.window : null;
 
   return (
     <div ref={rootRef} className="h-screen flex flex-col bg-bg overflow-hidden">
@@ -309,20 +315,42 @@ export default function ScheduleBoard({ userName, isAdmin, permissions }: Schedu
           </div>
 
           <div className="flex-1 min-h-0 flex flex-col gap-px bg-[var(--line)]">
-            <WeekBand
-              weekLabel={formatWeekLabel(currentTab, "THIS WEEK")}
-              weekTab={currentTab}
-              days={currentDays}
-              birthdays={data.birthdays ?? []}
-            />
-            <WeekBand
-              weekLabel={formatWeekLabel(nextTab, "NEXT WEEK")}
-              weekTab={nextTab}
-              days={nextDays}
-              birthdays={data.birthdays ?? []}
-              dayCount={2}
-              aside={<TodaysAssignments />}
-            />
+            {win ? (
+              <>
+                <RollingBand
+                  dates={win.slice(0, 5)}
+                  dayGroups={data.days}
+                  birthdays={data.birthdays ?? []}
+                  anchorTab={shipWeekTabForDate(win[0])}
+                />
+                <RollingBand
+                  dates={win.slice(5)}
+                  prevDate={win[4]}
+                  dayGroups={data.days}
+                  birthdays={data.birthdays ?? []}
+                  anchorTab={shipWeekTabForDate(win[0])}
+                  aside={<TodaysAssignments />}
+                />
+              </>
+            ) : (
+              <>
+                {/* Fallback (stale response without `window`): the pre-sched-roll-01 calendar weeks. */}
+                <WeekBand
+                  weekLabel={formatWeekLabel(currentTab, "THIS WEEK")}
+                  weekTab={currentTab}
+                  days={currentDays}
+                  birthdays={data.birthdays ?? []}
+                />
+                <WeekBand
+                  weekLabel={formatWeekLabel(nextTab, "NEXT WEEK")}
+                  weekTab={nextTab}
+                  days={nextDays}
+                  birthdays={data.birthdays ?? []}
+                  dayCount={2}
+                  aside={<TodaysAssignments />}
+                />
+              </>
+            )}
           </div>
         </div>
       </div>

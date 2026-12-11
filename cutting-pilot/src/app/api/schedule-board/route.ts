@@ -8,6 +8,8 @@ import { NextResponse } from "next/server";
 import type { D1Database } from "@cloudflare/workers-types";
 import { getEnv } from "@/lib/db";
 import { currentAndNextShipWeekTabs } from "@/lib/schedule-ingest";
+import { etNowWallClock } from "@/lib/etDateTime";
+import { rollingWindowDates, windowWeekTabs } from "@/lib/schedule/rollingWindow";
 import { deriveStatuses, type ScheduleStatus } from "@/lib/schedule-status";
 import { fetchLiveLoadByJob, isLiveLoadCarrier } from "@/lib/logistics/liveLoad";
 
@@ -147,16 +149,21 @@ export async function GET() {
   const { DB } = await getEnv();
   try {
     const [currentTab, nextTab] = currentAndNextShipWeekTabs(new Date());
+    // sched-roll-01: the TV's rolling 7-ship-day window (ET) and every tab it spans. The desk keeps
+    // filtering by `weeks`, so extra-week day groups are invisible to it.
+    const etToday = etNowWallClock().date;
+    const windowDates = rollingWindowDates(etToday);
+    const queryTabs = Array.from(new Set([currentTab, nextTab, ...windowWeekTabs(etToday)]));
 
     const { results } = await DB.prepare(
       `SELECT invoice_number, ship_week, ship_date, day_of_week, sort_order, customer,
               load_count, method, location, delivery_time, carrier, total_bdft,
               scrap_pickup, sheet_status, match_job_id, last_seen_at
        FROM schedule_rows
-       WHERE ship_week IN (?, ?)
+       WHERE ship_week IN (${queryTabs.map(() => "?").join(", ")})
        ORDER BY ship_week ASC, sort_order ASC`
     )
-      .bind(currentTab, nextTab)
+      .bind(...queryTabs)
       .all<ScheduleRowDb>();
 
     const rows = results ?? [];
@@ -177,7 +184,7 @@ export async function GET() {
       fetchLiveLoadByJob(DB, jobIds),
     ]);
 
-    // One entry per calendar date (ship_date is unique across the two fetched weeks — they
+    // One entry per calendar date (ship_date is unique across the fetched weeks, 2–3 of them — they
     // never overlap — so this never collides two different weekdays together).
     const groups = new Map<string, DayGroup>();
     for (const row of rows) {
@@ -249,6 +256,7 @@ export async function GET() {
       generated_at: new Date().toISOString(),
       source_updated_at: sourceUpdatedAt,
       weeks: [currentTab, nextTab],
+      window: windowDates,
       days,
       birthdays: birthdayRows ?? [],
     });

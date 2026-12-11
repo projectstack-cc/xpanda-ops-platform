@@ -31,16 +31,26 @@ interface DayColumnProps {
   // board → AutoScrollColumn + non-clickable rows, unchanged.
   interactive?: boolean;
   onSelectOrder?: (jobId: string) => void;
+  // sched-roll-01 (TV only): a small week pill after the date ("NEXT WK" / "WK OF M/D").
+  weekTag?: string;
+  // sched-roll-01 (TV only): first column of a new ship week → thicker neutral left divider.
+  weekStart?: boolean;
 }
 
-export default function DayColumn({ dayOfWeek, shipDate, rows, birthdays, interactive, onSelectOrder }: DayColumnProps) {
+export default function DayColumn({ dayOfWeek, shipDate, rows, birthdays, interactive, onSelectOrder, weekTag, weekStart }: DayColumnProps) {
   const ScrollWrapper = interactive ? InteractiveScrollColumn : AutoScrollColumn;
   const localCount = countLocalGroups(rows);
   const ordered = withGroupsAdjacent(rows, localCount);
   const blocks = buildBlocks(ordered, localCount);
 
   return (
-    <div className="min-h-0 min-w-0 flex flex-col bg-[var(--surface)]">
+    <div
+      className={
+        weekStart
+          ? "min-h-0 min-w-0 flex flex-col bg-[var(--surface)] border-l-4 border-[var(--text-faint)]"
+          : "min-h-0 min-w-0 flex flex-col bg-[var(--surface)]"
+      }
+    >
       <div
         className={
           interactive
@@ -57,7 +67,14 @@ export default function DayColumn({ dayOfWeek, shipDate, rows, birthdays, intera
         >
           {formatDayHeader(dayOfWeek, shipDate)}
         </span>
-        <span className={interactive ? "font-mono tabular-nums text-xs sm:text-[10px] text-text-faint" : "font-mono tabular-nums text-[10px] text-text-faint"}>{rows.length}</span>
+        {weekTag && (
+          <span className="min-w-0 flex-1 truncate">
+            <span className="inline-block max-w-full truncate align-baseline rounded px-1 font-mono text-[clamp(0.5625rem,0.85vh,0.7rem)] font-semibold uppercase tracking-wide leading-tight bg-[var(--surface-2)] text-muted border border-[var(--line)]">
+              {weekTag}
+            </span>
+          </span>
+        )}
+        <span className={interactive ? "font-mono tabular-nums text-xs sm:text-[10px] text-text-faint" : `${weekTag ? "shrink-0 " : ""}font-mono tabular-nums text-[10px] text-text-faint`}>{rows.length}</span>
       </div>
 
       <ScrollWrapper>

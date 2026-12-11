@@ -53,6 +53,8 @@ export interface ScheduleBoardResponse {
   generated_at: string;
   source_updated_at: string | null;
   weeks: string[];
+  /** sched-roll-01: TV rolling window, 7 weekday dates (ET). */
+  window?: string[];
   days: ScheduleDayGroup[];
   birthdays: Birthday[];
 }
