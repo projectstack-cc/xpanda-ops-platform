@@ -357,7 +357,6 @@ Scope: Claude project `claude/home-nav-scope.md` + `claude/shell-phase-inventory
 
 ## Floor Chat (v2)
 
-- [ ] **chat-02** — API: channels, list/post (filter → blocked attempt log), hide, report, ack, unread; purge job on the existing */5 cron (90 d / 365 d flagged).
 - [ ] **chat-03** — Chat UI (/v2/chat): channel tabs, composer, blocked-send notice (EN/ES/HT), report, monitoring notice + one-time acknowledgement, unread badge in nav + floor home.
 - [ ] **chat-04** — Admin view: all messages incl. hidden, blocked attempts, reports (resolve), filter term editor (block/allow).
 - [ ] **Chat HT wordlist — native-speaker review** of the Haitian Creole seed terms.

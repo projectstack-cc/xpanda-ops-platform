@@ -97,8 +97,8 @@ const EN: readonly SeedTerm[] = [
   { term: "douchebag", lang: "en" }, { term: "scumbag", lang: "en" },
   { term: "moron", lang: "en" }, { term: "imbecile", lang: "en" },
   // threats
-  { term: "kill you", lang: "en" }, { term: "i'll kill", lang: "en" }, { term: "ill kill", lang: "en" },
-  { term: "i will kill", lang: "en" }, { term: "kill yourself", lang: "en" }, { term: "kys", lang: "en" },
+  { term: "kill you", lang: "en" },
+  { term: "kill yourself", lang: "en" }, { term: "kys", lang: "en" },
   { term: "shoot you", lang: "en" }, { term: "i'll shoot", lang: "en" }, { term: "ill shoot", lang: "en" },
   { term: "stab you", lang: "en" }, { term: "slit your throat", lang: "en" },
   { term: "you're dead", lang: "en" }, { term: "youre dead", lang: "en" }, { term: "ur dead", lang: "en" },

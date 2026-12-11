@@ -51,6 +51,10 @@ const PERMISSION_MAP: Array<{ prefix: string; keys: string[] }> = [
   { prefix: "/v2/api/notes/mark-viewed", keys: ["notes.manage"] },
   { prefix: "/v2/api/notes", keys: ["notes"] },
   { prefix: "/v2/notes", keys: ["notes"] },
+  // chat-02: Floor chat. Admin API = real admin (routes also self-check requireRealAdmin).
+  { prefix: "/v2/api/chat/admin", keys: ["admin"] },
+  { prefix: "/v2/api/chat", keys: ["chat"] },
+  { prefix: "/v2/chat", keys: ["chat"] },
   { prefix: "/v2/api/blocks", keys: ["manufacturing.blocks"] },
   // marina-01: Marina Foam inspection (/v2/qc/marina) — its own key, ABOVE the general qc rows (first match
   // wins), so `qc` alone does not open it. GET→view, mutate→edit. Admins always pass.
