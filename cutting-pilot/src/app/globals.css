@@ -230,6 +230,19 @@ html.wall-cursor-hidden * {
   .late-pulse-text { animation: none; }
 }
 
+/* br-02: Cross Cutter block-request popup — the late-pulse ring/fill pattern in the warn/amber
+   tokens (red means late/problem on the dock board). The fill animates the panel background
+   instead of an overlay so the big request text stays fully legible. Reduced motion: a static
+   thick amber ring, no animation. */
+.br-pulse { animation: br-pulse-ring 1.2s ease-in-out infinite; }
+@keyframes br-pulse-ring {
+  0%, 100% { box-shadow: inset 0 0 0 3px var(--warn-text), var(--shadow-md); background-color: var(--surface); }
+  50%      { box-shadow: inset 0 0 0 8px var(--warn-text), 0 0 24px var(--warn-text); background-color: var(--warn-bg); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .br-pulse { animation: none; box-shadow: inset 0 0 0 6px var(--warn-text), var(--shadow-md) !important; }
+}
+
 /* skel-01: skeleton loading blocks (components/skeleton/). A gentle pulse, no shimmer; the fill is
    the existing --ghost-bg token (light + dark values), so no new colours. Reduced motion gets a
    static block. */

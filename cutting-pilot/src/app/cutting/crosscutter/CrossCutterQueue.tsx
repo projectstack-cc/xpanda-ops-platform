@@ -217,6 +217,17 @@ export default function CrossCutterQueue({
                     {a.qty_done}/{a.target_chunks} blocks
                   </span>
                   {a.size_text && <p className="text-xs text-muted mt-0.5">{a.size_text}</p>}
+                  {a.request && (
+                    // br-02: who asked for it (block request).
+                    <p className="text-xs text-[var(--info-text)] mt-0.5 flex items-center gap-1.5 flex-wrap">
+                      <span>From {a.request.line} · {a.request.requested_by_name}</span>
+                      {a.request.needed_by === "asap" && (
+                        <span className="px-1.5 py-px rounded text-[10px] font-bold tracking-wide bg-[var(--warn-bg)] text-[var(--warn-text)]">
+                          ASAP
+                        </span>
+                      )}
+                    </p>
+                  )}
                 </div>
                 <div className="flex items-center gap-2 shrink-0">
                   {canManage && (

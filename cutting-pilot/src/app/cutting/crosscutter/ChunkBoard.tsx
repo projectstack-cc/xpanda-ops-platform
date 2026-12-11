@@ -8,6 +8,7 @@ import CrossCutterQueue from "./CrossCutterQueue";
 import HoleCutterSlots from "./HoleCutterSlots";
 import ChunkStopModal from "./ChunkStopModal";
 import ChunkCompleteModal from "./ChunkCompleteModal";
+import BlockRequestPopup from "./BlockRequestPopup";
 
 export type Board = "cc" | "hc";
 
@@ -473,6 +474,9 @@ export default function ChunkBoard() {
         onSubmit={submitComplete}
         acting={acting}
       />
+
+      {/* br-02: flashing block-request popup (own 15 s poll; closes only via Accept / Can't do). */}
+      <BlockRequestPopup onAccepted={() => fetchAll(true)} showToast={showToast} />
     </div>
   );
 }
