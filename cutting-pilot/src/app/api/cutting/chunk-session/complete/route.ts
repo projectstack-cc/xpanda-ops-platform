@@ -10,6 +10,8 @@
 // Returns { ok:true, qty_done, target_chunks, block_ids_added }.
 // hc: body { board:"hc", ref_id } — no-op on inventory (slots persist forever); only the caller's
 // open session (if any) is closed. Returns { ok:true }.
+// cc-tally-01: the closing run's advisory tally (0 if no open session) goes in the cc activity detail
+// only; counting is unchanged.
 import { NextResponse, type NextRequest } from "next/server";
 import { getEnv } from "@/lib/db";
 import { checkBlockIdsBody } from "@/lib/cutting/blockIds";
@@ -69,10 +71,11 @@ export async function POST(request: NextRequest) {
 
       // Capture the caller's open session (if any) so the ID rows point at the run they closed.
       const openSession = await DB.prepare(
-        `SELECT id FROM chunk_sessions
+        `SELECT id, tally FROM chunk_sessions
          WHERE operator_id = ? AND board = 'cc' AND ref_id = ? AND status = 'open' LIMIT 1`
-      ).bind(operatorId, ref_id).first<{ id: string }>();
+      ).bind(operatorId, ref_id).first<{ id: string; tally: number | null }>();
       const sessionId = openSession?.id ?? null;
+      const runTally = Number(openSession?.tally ?? 0);
 
       const stmts: ReturnType<typeof DB.prepare>[] = [
         closeSession,
@@ -123,6 +126,7 @@ export async function POST(request: NextRequest) {
           qty_done: qtyDone,
           target_chunks: targetChunks,
           over_target: overTarget,
+          tally: runTally,
         }),
         operatorId,
         now

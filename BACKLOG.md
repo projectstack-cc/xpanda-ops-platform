@@ -279,7 +279,8 @@ Scope: Claude project `claude/home-nav-scope.md` + `claude/shell-phase-inventory
 
 
 - [ ] **br-02 follow-up — Steve floor test: Main/Blue Line operators send a real request; Cross Cutter popup legible from the saw; 15 s feels fast enough.**
-- [ ] **Cutting boards EN/ES/HT** — /v2/cutting and /v2/cutting/crosscutter (incl. Block Request modal + popup) are English-only.**
+- [ ] **cc-tally-01 follow-up — Steve floor test: Tally on the CC saw tablet (glove taps, refresh survives, mismatch note).**
+- [ ] **Cutting boards EN/ES/HT** — /v2/cutting and /v2/cutting/crosscutter (incl. Block Request modal + popup, and cc-tally-01's Tally / −1 / "X left" / "Target reached" / "You tallied N this run" / mismatch-note strings) are English-only.**
 - [ ] **cc-blocks-01 follow-up — check block IDs against the Production Log.** Block IDs are validated by format only. Once the Production Log is on the floor, consider checking them against `production_molding_blocks` (and filling in the block's lot/density) — blocked on floor rollout.
 - [ ] **cc-blocks-01 follow-up — legacy tile wording.** The legacy `manufacturing/index.html` Cross/Hole Cutter tile still says "Chunk task assignments" (en/es/ht i18n keys) — reword if wanted.
 - [ ] **cutting-ids-01 follow-up — after deploy, re-run the orphan count; new orphans should be 0**

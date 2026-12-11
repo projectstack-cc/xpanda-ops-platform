@@ -16,6 +16,8 @@ interface Props {
   onEdit: (id: string, patch: { label?: string; target_chunks?: number; size_text?: string }) => void;
   onDelete: (id: string) => void;
   onReorder: (order: string[]) => void;
+  /** cc-tally-01: the running operator's Tally (+1) / undo (−1). Advisory; the block IDs stay official. */
+  onTally: (id: string, delta: 1 | -1) => void;
 }
 
 export default function CrossCutterQueue({
@@ -30,6 +32,7 @@ export default function CrossCutterQueue({
   onEdit,
   onDelete,
   onReorder,
+  onTally,
 }: Props) {
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editLabel, setEditLabel] = useState("");
@@ -165,6 +168,10 @@ export default function CrossCutterQueue({
       {assignments.map((a, index) => {
         const isMine = myOpen?.board === "cc" && myOpen.ref_id === a.id;
         const isBusyByOther = !!a.busy_by && !isMine;
+        // cc-tally-01: live countdown while a run is open (anyone can see it; only the runner taps).
+        const runOpen = isMine || isBusyByOther;
+        const runTally = a.run_tally ?? 0;
+        const left = a.target_chunks - a.qty_done - runTally;
         const isEditing = editingId === a.id;
         const isDeleting = deletingId === a.id;
 
@@ -216,6 +223,18 @@ export default function CrossCutterQueue({
                   <span className="ml-2 font-mono tabular-nums text-xs text-muted">
                     {a.qty_done}/{a.target_chunks} blocks
                   </span>
+                  {runOpen && a.target_chunks > 0 && (
+                    // cc-tally-01: advisory "X left" (target − qty_done − run tally); over-target is allowed.
+                    <span
+                      className={`ml-2 inline-block px-2 py-0.5 rounded font-mono tabular-nums text-sm font-bold ${
+                        left <= 0
+                          ? "bg-[var(--success-bg)] text-[var(--success-text)]"
+                          : "bg-[var(--info-bg)] text-[var(--info-text)]"
+                      }`}
+                    >
+                      {left <= 0 ? "Target reached" : `${Math.max(left, 0)} left`}
+                    </span>
+                  )}
                   {a.size_text && <p className="text-xs text-muted mt-0.5">{a.size_text}</p>}
                   {a.request && (
                     // br-02: who asked for it (block request).
@@ -321,6 +340,27 @@ export default function CrossCutterQueue({
               )}
               {isMine && (
                 <>
+                  {/* cc-tally-01: Tally (+1) and −1, the runner only. Own row, the biggest target on the card
+                      (glove taps at the saw); never greyed out by `acting`. */}
+                  <div className="w-full flex gap-2">
+                    <button
+                      type="button"
+                      onClick={() => onTally(a.id, 1)}
+                      aria-label={`Tally one block for ${a.label} (${runTally} so far)`}
+                      className="flex-1 min-h-[56px] min-w-[56px] px-5 py-3 bg-[var(--primary-bg)] text-[var(--primary-text)] rounded-lg text-lg font-bold cursor-pointer hover:opacity-90 active:opacity-80 select-none touch-manipulation focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]"
+                    >
+                      Tally · <span className="font-mono tabular-nums">{runTally}</span>
+                    </button>
+                    <button
+                      type="button"
+                      disabled={runTally === 0}
+                      onClick={() => onTally(a.id, -1)}
+                      aria-label={`Undo last tally for ${a.label}`}
+                      className="min-h-[56px] min-w-[56px] px-4 py-2 bg-[var(--ghost-bg)] text-text border border-border rounded-lg text-base font-semibold font-mono tabular-nums cursor-pointer hover:bg-[var(--border-light)] disabled:opacity-40 disabled:cursor-not-allowed select-none touch-manipulation focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]"
+                    >
+                      −1
+                    </button>
+                  </div>
                   <button
                     type="button"
                     disabled={acting}

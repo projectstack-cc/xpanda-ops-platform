@@ -2,7 +2,7 @@
 // Design read: chunk-task board for Cross Cutter / Hole Cutter operators on a shared floor
 // tablet, cockpit-dense, two-tab layout (manager-ordered queue + two fixed inventory slots).
 // Fully decoupled from jobs — no job_id anywhere in this surface.
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Scissors, CircleDot } from "lucide-react";
 import CrossCutterQueue from "./CrossCutterQueue";
 import HoleCutterSlots from "./HoleCutterSlots";
@@ -22,6 +22,7 @@ export interface CcAssignment {
   sort_order: number;
   busy_by: string | null;
   block_ids: string[];               // cc-blocks-01: IDs already recorded (dupe warnings)
+  run_tally: number;                 // cc-tally-01: tally on the open run (0 if none)
   request?: { line: string; requested_by_name: string; needed_by: string } | null; // br-01
 }
 
@@ -92,6 +93,7 @@ export default function ChunkBoard() {
     currentOnHand?: number;
     sizeText?: string | null;
     existingBlockIds?: string[];
+    runTally?: number; // cc-tally-01
   } | null>(null);
   const [completeTarget, setCompleteTarget] = useState<{
     board: Board;
@@ -101,7 +103,10 @@ export default function ChunkBoard() {
     targetChunks?: number;
     sizeText?: string | null;
     existingBlockIds?: string[];
+    runTally?: number; // cc-tally-01
   } | null>(null);
+  // cc-tally-01: its own in-flight flag (not `acting`), so taps never grey out Stop / Complete.
+  const tallying = useRef(false);
 
   function showToast(msg: string, ok = true) {
     setToast({ msg, ok });
@@ -182,6 +187,7 @@ export default function ChunkBoard() {
       currentOnHand,
       sizeText: a?.size_text ?? null,
       existingBlockIds: a?.block_ids ?? [],
+      runTally: a?.run_tally ?? 0,
     });
   }
 
@@ -220,6 +226,7 @@ export default function ChunkBoard() {
       targetChunks,
       sizeText: a?.size_text ?? null,
       existingBlockIds: a?.block_ids ?? [],
+      runTally: a?.run_tally ?? 0,
     });
   }
 
@@ -307,6 +314,33 @@ export default function ChunkBoard() {
       showToast("Network error.", false);
     } finally {
       setActing(false);
+    }
+  }
+
+  // cc-tally-01: advisory run tally. The card updates at once (no network wait); the server's clamped
+  // value wins on reply; a failure toasts and resyncs. A tap while one is in flight is ignored.
+  async function tally(id: string, delta: 1 | -1) {
+    if (tallying.current) return;
+    tallying.current = true;
+    setAssignments((prev) => prev.map((x) => (x.id === id ? { ...x, run_tally: Math.max(0, (x.run_tally ?? 0) + delta) } : x)));
+    try {
+      const res = await fetch("/v2/api/cutting/chunk-session/tally", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ delta }),
+      });
+      const data = await res.json().catch(() => ({}) as any);
+      if (res.ok && data?.ok) {
+        setAssignments((prev) => prev.map((x) => (x.id === data.ref_id ? { ...x, run_tally: Number(data.tally) || 0 } : x)));
+      } else {
+        showToast(data?.error === "no_open_session" ? "No open run — tally not saved." : "Tally not saved.", false);
+        await fetchAll(true);
+      }
+    } catch {
+      showToast("Network error — tally not saved.", false);
+      await fetchAll(true);
+    } finally {
+      tallying.current = false;
     }
   }
 
@@ -429,6 +463,7 @@ export default function ChunkBoard() {
               onEdit={updateAssignment}
               onDelete={deleteAssignment}
               onReorder={reorder}
+              onTally={tally}
             />
           )}
 
@@ -453,6 +488,7 @@ export default function ChunkBoard() {
         currentOnHand={stopTarget?.currentOnHand}
         sizeText={stopTarget?.sizeText}
         existingBlockIds={stopTarget?.existingBlockIds}
+        runTally={stopTarget?.runTally}
         blockPrefix={blockPrefix}
         onBlockPrefixChange={changeBlockPrefix}
         onSubmit={submitStop}
@@ -469,6 +505,7 @@ export default function ChunkBoard() {
         targetChunks={completeTarget?.targetChunks}
         sizeText={completeTarget?.sizeText}
         existingBlockIds={completeTarget?.existingBlockIds}
+        runTally={completeTarget?.runTally}
         blockPrefix={blockPrefix}
         onBlockPrefixChange={changeBlockPrefix}
         onSubmit={submitComplete}

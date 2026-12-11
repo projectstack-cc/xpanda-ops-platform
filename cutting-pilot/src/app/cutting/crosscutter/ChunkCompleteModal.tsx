@@ -18,6 +18,8 @@ interface Props {
   targetChunks?: number;
   sizeText?: string | null;
   existingBlockIds?: string[];
+  /** cc-tally-01: the run's advisory tally (cc only); shown with a mismatch note vs the IDs entered. */
+  runTally?: number;
   blockPrefix: string;
   onBlockPrefixChange: (prefix: string) => void;
   onSubmit: (values: { block_ids?: string[] }) => void;
@@ -33,6 +35,7 @@ export default function ChunkCompleteModal({
   targetChunks,
   sizeText,
   existingBlockIds,
+  runTally = 0,
   blockPrefix,
   onBlockPrefixChange,
   onSubmit,
@@ -40,6 +43,8 @@ export default function ChunkCompleteModal({
 }: Props) {
   const [blockIds, setBlockIds] = useState<string[]>([]);
   const [pendingId, setPendingId] = useState<string | null>(null);
+  // cc-tally-01: IDs entered so far, counting a valid typed-but-not-added ID (it is submitted too).
+  const entered = blockIds.length + (pendingId ? 1 : 0);
 
   useEffect(() => {
     if (isOpen) {
@@ -71,6 +76,20 @@ export default function ChunkCompleteModal({
         {variant === "cc" ? (
           <div>
             {sizeText && <p className="-mt-2 mb-3 text-sm text-muted">{sizeText}</p>}
+            {/* cc-tally-01: the run's advisory tally vs the IDs entered (incl. a typed-but-not-added ID).
+                Non-blocking: the IDs are what gets recorded. */}
+            {runTally > 0 && (
+              <div className="mb-3 space-y-2">
+                <p className="text-sm text-text">
+                  You tallied <strong className="font-mono tabular-nums">{runTally}</strong> this run
+                </p>
+                {entered !== runTally && (
+                  <p role="note" className="text-sm rounded border border-[var(--warn-border)] bg-[var(--warn-bg)] text-[var(--warn-text)] px-3 py-2">
+                    IDs entered ({entered}) don&apos;t match your tally ({runTally}). The IDs are what gets recorded.
+                  </p>
+                )}
+              </div>
+            )}
             {isOpen && (
               <BlockIdInput
                 id="complete-block-ids"

@@ -6,6 +6,7 @@
 //   400 duplicate_in_request { duplicates }, 409 duplicate_block_id { duplicates } (already recorded
 //   on this assignment). One DB.batch: close session, qty_done += n, one cc_block_ids row per ID.
 // hc: { holed_delta, on_hand } (on_hand is an absolute physical count) — unchanged.
+// cc-tally-01: the run's advisory tally is recorded in the cc activity detail only (counts unchanged).
 import { NextResponse, type NextRequest } from "next/server";
 import { getEnv } from "@/lib/db";
 import { checkBlockIdsBody } from "@/lib/cutting/blockIds";
@@ -27,13 +28,14 @@ export async function POST(request: NextRequest) {
     }
 
     const session = await DB.prepare(
-      `SELECT id, board, ref_id, operator_name FROM chunk_sessions
+      `SELECT id, board, ref_id, operator_name, tally FROM chunk_sessions
        WHERE operator_id = ? AND status = 'open' LIMIT 1`
     ).bind(operatorId).first<{
       id: string;
       board: string;
       ref_id: string;
       operator_name: string;
+      tally: number | null;
     }>();
 
     if (!session) {
@@ -115,7 +117,7 @@ export async function POST(request: NextRequest) {
         : `${session.operator_name} stopped Hole Cutter (${session.ref_id})`,
       JSON.stringify(
         session.board === "cc"
-          ? { board: session.board, ref_id: session.ref_id, block_ids: blockIds, blocks: blockIds.length }
+          ? { board: session.board, ref_id: session.ref_id, block_ids: blockIds, blocks: blockIds.length, tally: Number(session.tally ?? 0) }
           : { board: session.board, ref_id: session.ref_id, body }
       ),
       operatorId,
