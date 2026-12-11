@@ -5,9 +5,10 @@ import { usePathname } from "next/navigation";
 import { ChevronDown, Menu, Settings, X } from "lucide-react";
 import ThemeToggle from "@/components/ThemeToggle";
 import NotificationBell from "@/components/NotificationBell";
+import ChatUnreadButton from "@/components/ChatUnreadButton";
 import SignOutSessionModal, { type OpenSession } from "@/components/SignOutSessionModal";
 import { HeaderLangMenu, LangSegmented } from "@/components/HeaderLangMenu";
-import { ADMIN_ITEM, activeGroup, activeHref, canSeeItem, visibleGroups, type VisibleGroup } from "@/lib/nav";
+import { ADMIN_ITEM, NAV_GROUPS, activeGroup, activeHref, canSeeItem, visibleGroups, type VisibleGroup } from "@/lib/nav";
 
 // Schedule board only (`autoHide` prop) — idle delay before the overlay nav auto-hides.
 const NAV_AUTO_HIDE_IDLE_MS = 5_000;
@@ -297,6 +298,11 @@ export default function PlatformHeader({
   const activeItemHref = activeHref(navPath);
   const activeGroupId = activeGroup(navPath);
   const showAdmin = canSeeItem(ADMIN_ITEM, isAdmin, permissions);
+  // chat-03: the chat unread badge, for users who can see the Chat nav item. Not on /v2/chat itself (its tabs
+  // carry the counts) and never on autoHide wall TVs.
+  const chatItem = NAV_GROUPS.flatMap((g) => g.items).find((i) => i.href === "/v2/chat");
+  const onChatPage = activeHref(navPath) === "/v2/chat";
+  const showChat = !autoHide && !onChatPage && !!chatItem && canSeeItem(chatItem, isAdmin, permissions);
   const adminActive = activeItemHref === ADMIN_ITEM.href;
 
   // Mobile drawer: the group containing the current page starts expanded, the others collapsed.
@@ -435,6 +441,7 @@ export default function PlatformHeader({
         <div className="flex-1 md:hidden" />
 
         {/* Notification bell — the shared legacy bell (notif-bell-01), one instance at every width */}
+        {showChat && <ChatUnreadButton className="shrink-0" />}
         <NotificationBell className="shrink-0 mx-1" />
 
         {/* Mobile hamburger (hidden on md+) */}

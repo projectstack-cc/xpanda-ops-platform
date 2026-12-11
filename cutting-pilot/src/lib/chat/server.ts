@@ -95,6 +95,12 @@ export const UNREAD_JOIN_WHERE = `
    AND m.author_id != ?
    AND (r.last_read_at IS NULL OR m.created_at > r.last_read_at)`;
 
+/** chat-03: the badge total (one query). Shared by GET /v2/api/chat/unread and GET /v2/api/home/me so they can't drift. */
+export async function loadChatUnread(DB: D1Database, userId: string): Promise<number> {
+  const r = await DB.prepare(`SELECT COUNT(*) AS total ${UNREAD_JOIN_WHERE}`).bind(userId, userId).first<{ total: number }>();
+  return Number(r?.total) || 0;
+}
+
 // ── message shape (non-admin) ──
 export interface ChatMessageOut {
   id: string; body: string; author_name: string; created_at: string; mine: boolean; reported_by_me: boolean;

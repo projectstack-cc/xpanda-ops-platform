@@ -12,8 +12,8 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   Anchor, Boxes, Calculator, Calendar, CheckCircle2, ClipboardList, Clock, Columns2, FileCheck, FilePlus, FileSpreadsheet,
-  FileStack, Layers, ListChecks, Maximize2, MessageSquare, PackageOpen, PencilLine, Scissors, Settings, Tag, TriangleAlert,
-  Truck, Wrench, X, type LucideIcon,
+  FileStack, Layers, ListChecks, Maximize2, MessageSquare, MessagesSquare, PackageOpen, PencilLine, Scissors, Settings, Tag,
+  TriangleAlert, Truck, Wrench, X, type LucideIcon,
 } from "lucide-react";
 import { useLang } from "@/components/lang";
 import { ADMIN_ITEM, canSeeItem, visibleGroups, type NavIcon, type NavItem, type Perms } from "@/lib/nav";
@@ -25,8 +25,8 @@ const TZ = "America/New_York";
 
 const ICONS: Record<NavIcon, LucideIcon> = {
   Anchor, Boxes, Calculator, Calendar, CheckCircle2, ClipboardList, Clock, Columns2, FileCheck, FilePlus, FileSpreadsheet,
-  FileStack, Layers, ListChecks, Maximize2, MessageSquare, PackageOpen, PencilLine, Scissors, Settings, Tag, TriangleAlert,
-  Truck, Wrench,
+  FileStack, Layers, ListChecks, Maximize2, MessageSquare, MessagesSquare, PackageOpen, PencilLine, Scissors, Settings, Tag,
+  TriangleAlert, Truck, Wrench,
 };
 
 const FOCUS = "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand)] focus-visible:ring-offset-2";
@@ -91,7 +91,7 @@ function useHomeMe(): Load {
       const res = await fetch("/v2/api/home/me", { cache: "no-store" });
       const json = await res.json().catch(() => null);
       if (!res.ok || !json?.ok) throw new Error(`home/me ${res.status}`);
-      setLoad({ state: "ok", data: { tasks: json.tasks ?? [], notes: json.notes ?? null } });
+      setLoad({ state: "ok", data: { tasks: json.tasks ?? [], notes: json.notes ?? null, chat: json.chat ?? null } });
     } catch {
       setLoad((cur) => ({ state: "error", data: cur.state === "loading" ? null : cur.data }));
     }
@@ -126,15 +126,16 @@ function AccessDenied({ onClose }: { onClose: () => void }) {
 
 function hasMyDay(d: HomeMe | null): boolean {
   if (!d) return false;
-  return d.tasks.length > 0 || (d.notes?.unviewed ?? 0) > 0;
+  return d.tasks.length > 0 || (d.notes?.unviewed ?? 0) > 0 || (d.chat?.unread ?? 0) > 0;
 }
 
 function MyDay({ load, canJobs }: { load: Load; canJobs: boolean }) {
   const { t } = useLang();
   const data = load.state === "loading" ? null : load.data;
   const notes = data?.notes && data.notes.unviewed > 0 ? data.notes : null;
+  const chat = data?.chat && data.chat.unread > 0 ? data.chat : null;
   const tasks = data?.tasks ?? [];
-  const empty = data !== null && tasks.length === 0 && !notes;
+  const empty = data !== null && tasks.length === 0 && !notes && !chat;
 
   return (
     <section aria-labelledby="home-myday-h" data-testid="my-day" className={`${CARD} p-4 md:p-5 flex flex-col md:flex-row gap-4 md:gap-6`}>
@@ -174,6 +175,8 @@ function MyDay({ load, canJobs }: { load: Load; canJobs: boolean }) {
           </ol>
         )}
       </div>
+      {(notes || chat) && (
+      <div className="md:flex-none md:w-[300px] flex flex-col gap-3">
       {notes && (
         <a
           href="/v2/notes"
@@ -189,6 +192,26 @@ function MyDay({ load, canJobs }: { load: Load; canJobs: boolean }) {
           {notes.latest && <span className="text-[17px] text-text break-words">{notes.latest}</span>}
           <span className="text-sm text-muted">{t("home.notesTap")}</span>
         </a>
+      )}
+      {chat && (
+        <a
+          href="/v2/chat"
+          data-testid="chat-callout"
+          className={`rounded-xl bg-[var(--info-bg)] border border-[var(--info-border)] p-4 flex flex-col gap-1.5 no-underline text-text hover:opacity-90 ${FOCUS}`}
+        >
+          <span className="flex items-center justify-between gap-2 text-[15px] font-semibold text-text">
+            <span className="inline-flex items-center gap-2">
+              <MessagesSquare size={18} aria-hidden="true" className="text-muted" />
+              {t("chat.homeTitle")}
+            </span>
+            <span className="rounded-full px-2.5 border border-[var(--info-border)] bg-[var(--surface)] text-text font-mono tabular-nums" data-testid="chat-count">
+              {chat.unread === 1 ? t("chat.homeNew1") : fill(t("chat.homeNew"), { n: chat.unread })}
+            </span>
+          </span>
+          <span className="text-sm text-muted">{t("chat.homeTap")}</span>
+        </a>
+      )}
+      </div>
       )}
     </section>
   );

@@ -669,6 +669,33 @@ current series).
 
 ## Floor Chat (v2)
 
+- **chat-03 — Floor chat screen `/v2/chat`, nav item, header unread badge, home callout, EN/ES/HT (react-component-agent §9b). No migration, no new permission. API change limited to the shared `loadChatUnread(DB, userId)` in `lib/chat/server.ts`, now used by both `GET /v2/api/chat/unread` and `GET /v2/api/home/me` so the two counts can't drift. ES/HT UI strings are best effort and need native-speaker review (BACKLOG).**
+  - **Page:** server shell like `/v2/notes` (`validateSession` → `PlatformHeader` "Chat" → `ChatBoard`), plus chat-only `ChatAckModal`, `ChatMessageRow` and `ChatComposer` under `src/app/chat/`.
+  - **Ack gate:** `ChatAckModal` (`Modal dismissible={false}`: no X, Escape and backdrop do nothing) covers who sees messages, that everything is kept (hidden and filtered messages included), the conduct rule and Report. "I understand" posts `ack`; "Leave" links to `/v2/`. Channel messages aren't fetched until the user acknowledges. A 403 `ack_required` on send reopens it.
+  - **Board:**
+    - **Tabs:** with unread chips, remembered in `xpanda_chat_channel_v1`. On phones they're a 3-up segmented control whose labels wrap to two lines, so no select is needed at 390 px.
+    - **Monitoring strip:** a permanent, non-dismissible "Messages are monitored by management." line.
+    - **Messages:** the newest page loads on open, and "Load older" pages back (`before` = oldest, scroll position kept, deduped by id). Rows show author + ET time (with the date when it isn't today). Same-author runs within 5 min drop the repeated header. Your own messages sit on the right.
+    - **Polling:** every 10 s while visible, using the inclusive `after` and merging by id (no duplicates). Channel counts refresh every 30 s; both pause while the tab is hidden and refetch when it's visible again.
+    - **Scrolling and read state:** the list auto-scrolls only when you're near the bottom; otherwise a "New messages" pill appears. `read` is posted on open and on arrival at the bottom, throttled to once per 10 s per channel with a trailing call.
+    - **Errors and states:** fetch errors keep the list and show "Reconnecting…". There is an empty state and skeletons on first load only.
+  - **Composer:** an auto-growing 1–6 row textarea with a live `n / 500` counter using the server's count. Send is disabled when empty or over the limit. Enter sends on desktop and Shift+Enter adds a line; on touch, Enter is a newline. A 422 shows the `chat.blocked` notice and keeps the text, a 429 shows `chat.slowDown`, and a 400 shows the server's error.
+  - **Per-message ⋯ menu:** an inline menu that closes on an outside click or Escape. Report (others' messages) takes an optional reason (≤200) and shows a toast plus a "Reported" tag; a repeat 409 just keeps the tag. Hide (your own, or any for the real Admin) uses an inline confirm and removes the message from the list. Bodies are plain text: `whitespace-pre-wrap`, `overflow-wrap:anywhere`, never HTML.
+  - **Nav / header / home:**
+    - **Nav item:** `Chat` added after Shift Notes in `lib/nav.ts` (icon `MessagesSquare`, added to `NAV_ICONS` and HomePage `ICONS`).
+    - **Header badge:** `ChatUnreadButton` sits next to the bell for users who can see the Chat item, never on `/v2/chat` and never on `autoHide`. It polls every 60 s while visible, caps the chip at "9+", and has an aria-label like "Chat, N unread".
+    - **Home callout:** `/v2/api/home/me` now returns `chat: { unread } | null`, gated on `headerCanView(…, "chat")`. The home shows an info-toned Chat callout ("N new messages" / "Tap to open chat") when unread > 0, stacked with the Shift Notes callout in one 300 px column, and `hasMyDay` counts chat unread.
+  - **i18n:** a `// chat-03` block of `chat.*` keys (EN/ES/HT), including translated channel names. `chat.blocked` EN = "Message not sent — reword it."
+  - **Verified:** `tsc --noEmit` clean; `cf-build` green (on-color guard OK); `nav.selfcheck` 123/123, chat `server` 28/28, `filter` 78/78. Playwright walkthrough on `wrangler dev --local` (real middleware, seeded local D1 incl. a 70-message Production channel): 76/76 checks.
+    - **Ack gate:** no X; Escape and backdrop do nothing; Leave goes home; not asked again after reload.
+    - **Posting and polling:** B sees A's post within one poll, with no duplicate after 3 more polls. B's badge, home callout and tab count show 1, then clear after B opens the channel.
+    - **Blocked send:** the notice appears, the text is kept, and neither the 422 nor the UI ever shows the word.
+    - **Report / hide:** report → tag; report again → no error. Hiding your own message removes it for both users; the admin can hide another user's message.
+    - **Display:** Load older 50 → 70 with the scroll anchor unchanged; a 500-character message with no spaces wraps; newlines are kept; `<b>x</b>` shows literally; no horizontal scroll at 390 px; the New messages pill works.
+    - **Languages:** ES/HT change the ack modal, strip, tabs, placeholder and blocked notice.
+    - **No `chat` key:** no tile, no badge, no callout, `/v2/chat` redirects (307 → `/?access_denied=1`), the channels API returns 403, and `home/me.chat` is null.
+    - **Screenshots and errors:** 390 px light/dark/ES/HT and iPad light/dark captured, with no page errors. Local D1 restored afterwards.
+
 - **chat-02 — Floor chat API, `chat` permission key, daily purge (next-platform-agent §9a, admin-auth-agent §8). No UI (chat-03 / chat-04). DATA: the `chat` key seed (`{view:true, edit:true}` on Cutting Team, Loading Team, Management, Production Team, Staff, Read Only; TV Display and Seal Express deliberately without it) was applied to prod D1 by the Orchestrator on 2026-12-11, before push; the statement is appended to the local `DB_Migrations/chat.sql` record.**
   - **Permission + gate:** `chat` ("Floor Chat (read / post)", own `Chat` group) in `lib/permissions.ts`. `PERMISSION_MAP`: `/v2/api/chat/admin` → `admin` (above the general row; first match wins), `/v2/api/chat` and `/v2/chat` → `chat`.
   - **`lib/chat/server.ts`:** `now()` / `daysAgo()` (UTC `YYYY-MM-DD HH:MM:SS`); `getFilter(DB)` caches the built filter per isolate, keyed on `COUNT(*)||MAX(created_at)` of `chat_filter_terms` (one query per send; term edits apply on the next send, no deploy); `requireChatUser` (identity only from `X-User-Id` / `X-User-Name`); `channelExists` (active only); the shared unread rule and the non-admin message SELECT (no `author_id`). No `next/server` import, so the cron bundle stays lean.

@@ -3,15 +3,14 @@
 // Gated on `chat` (view) by middleware.
 import { NextResponse, type NextRequest } from "next/server";
 import { getEnv } from "@/lib/db";
-import { requireChatUser, UNREAD_JOIN_WHERE } from "@/lib/chat/server";
+import { loadChatUnread, requireChatUser } from "@/lib/chat/server";
 
 export async function GET(request: NextRequest) {
   const user = requireChatUser(request);
   if (user instanceof Response) return user;
   const { DB } = await getEnv();
   try {
-    const r = await DB.prepare(`SELECT COUNT(*) AS total ${UNREAD_JOIN_WHERE}`).bind(user.id, user.id).first<{ total: number }>();
-    return NextResponse.json({ ok: true, total: Number(r?.total) || 0 });
+    return NextResponse.json({ ok: true, total: await loadChatUnread(DB, user.id) });
   } catch (e: any) {
     return NextResponse.json({ ok: false, error: "Server error.", detail: String(e?.message || e) }, { status: 500 });
   }

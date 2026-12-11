@@ -3,6 +3,7 @@
 // shows exactly what the Schedule TV and the Shift Notes card show (home-02: safety left "My day"):
 // - tasks: lib/tasks/db loadDayTasks (what /v2/api/tasks/board reads), filtered to the caller's own tasks;
 // - notes: loadUnviewedNotes (what /v2/api/notes/unviewed-count reads).
+// - chat (chat-03): loadChatUnread (what /v2/api/chat/unread reads).
 import type { D1Database } from "@cloudflare/workers-types";
 import { loadDayTasks, type DayTask } from "@/lib/tasks/db";
 import { SHIFT_ORDER, formatSlot, type ShiftKey } from "@/lib/tasks/board";
@@ -20,9 +21,13 @@ export interface HomeTask {
 
 export interface HomeNotes { unviewed: number; latest?: string }
 
+export interface HomeChat { unread: number }
+
 export interface HomeMe {
   tasks: HomeTask[];
   notes: HomeNotes | null;
+  /** chat-03: null without `chat` view. */
+  chat: HomeChat | null;
 }
 
 const shiftRank = (s: ShiftKey | null) => (s === null ? SHIFT_ORDER.length : SHIFT_ORDER.indexOf(s));

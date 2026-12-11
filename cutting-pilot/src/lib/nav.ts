@@ -13,7 +13,7 @@ export type Perms = Record<string, { view?: boolean; edit?: boolean }>;
 /** home-01: the lucide icons nav items may use (all already used elsewhere in the platform). */
 export const NAV_ICONS = [
   "Anchor", "Boxes", "Calculator", "Calendar", "CheckCircle2", "ClipboardList", "Clock", "Columns2", "FileCheck",
-  "FilePlus", "FileSpreadsheet", "FileStack", "Layers", "ListChecks", "Maximize2", "MessageSquare", "PackageOpen",
+  "FilePlus", "FileSpreadsheet", "FileStack", "Layers", "ListChecks", "Maximize2", "MessageSquare", "MessagesSquare", "PackageOpen",
   "PencilLine", "Scissors", "Settings", "Tag", "TriangleAlert", "Truck", "Wrench",
 ] as const;
 export type NavIcon = (typeof NAV_ICONS)[number];
@@ -73,6 +73,7 @@ export const NAV_GROUPS: NavGroup[] = [
       { label: "Production schedule", href: "/v2/production/schedule", perms: ["production.manage"], icon: "Clock" },
       { label: "Production TV", href: "/v2/production/tv", perms: ["production.tv", "production.log"], icon: "Maximize2" },
       { label: "Shift Notes", href: "/v2/notes", perms: ["notes"], icon: "MessageSquare" },
+      { label: "Chat", href: "/v2/chat", perms: ["chat"], icon: "MessagesSquare", desc: "Cutting · Logistics / Dock · Production" },
     ],
   },
   {
