@@ -41,7 +41,17 @@ type DayName = (typeof DAY_NAMES)[number];
 // handling below. The sheet's own PENDING block stays the source of truth for that list.
 type Section = DayName;
 
-const INV_REGEX = /INV\s*(\d+)/i;
+// Base invoice + optional replacement suffix (sched-r-01). Numeric load suffixes (-001) are NOT
+// captured — multi-day splits must still reduce to the base invoice (see upsert docblock below).
+const INV_REGEX = /INV\s*(\d+)(?:\s*-\s*(R\d?)\b)?/i;
+
+/** Invoice key for a schedule-sheet col F cell: "4639", "4639-R", "4639-R2", or null. */
+export function parseScheduleInvoice(raw: string | null | undefined): string | null {
+  const m = String(raw ?? "").match(INV_REGEX);
+  if (!m) return null;
+  return m[2] ? `${m[1]}-${m[2].toUpperCase()}` : m[1];
+}
+
 const CONTINUATION_MARKER = "^^^";
 const JOBS_LOOKUP_CHUNK = 90; // D1 100-bound-param ceiling
 
@@ -214,11 +224,11 @@ export function parseSchedule(rows: string[][], shipWeek: string): ParsedRow[] {
     if (!currentSection) continue; // nothing captured before the first section header, or past PENDING
 
     const rawDeliveryTime = cell(row, 5); // col F
-    const invMatch = rawDeliveryTime.match(INV_REGEX);
-    if (!invMatch) continue; // no INV# — can't join, can't key
+    const invoiceNumber = parseScheduleInvoice(rawDeliveryTime);
+    if (!invoiceNumber) continue; // no INV# — can't join, can't key
 
     out.push({
-      invoice_number: invMatch[1],
+      invoice_number: invoiceNumber,
       ship_week: shipWeek,
       ship_date: shipDateFor(shipWeek, currentSection),
       day_of_week: currentSection,
@@ -270,7 +280,9 @@ function scheduleRowKey(row: { invoice_number: string; ship_week: string; day_of
  * ship_week) — because a single large order routinely splits its base invoice across
  * multiple delivery days within the same week (confirmed live: "INV 4203-001 thru 003" on
  * Tuesday and "INV 4203-004 thru 007" on Wednesday both reduce to base invoice 4203 under the
- * `INV\s*(\d+)` regex; a two-field key would have silently dropped one row every poll).
+ * INV regex; a two-field key would have silently dropped one row every poll). Replacement
+ * suffixes (`-R`, `-R2`) are the one exception and stay on the key (sched-r-01), so a replacement
+ * row links to its own `NNNN-R` job and never to the original order.
  * `schedule_rows` has no UNIQUE constraint for this (see 1/5), so the upsert-or-insert decision
  * is still made in application code — but as ONE pre-fetched snapshot of existing rows for the
  * fetched weeks, not a SELECT per row. If two parsed rows this run land on the same key (the

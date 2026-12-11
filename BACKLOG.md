@@ -490,6 +490,7 @@ Scope: Claude project `claude/home-nav-scope.md` + `claude/shell-phase-inventory
 - [ ] **sched-mobile-01 follow-up — StatusBadge + detail modal on phones.** `StatusBadge` was left at TV sizing on mobile (out of scope); bump it if it reads small on a real phone. Eyeball `OrderDetailModal` at 390px.
 - [ ] **sched-mobile-01 follow-up — Steve phone eyeball of /v2/schedule/desk.**
 - [ ] **sched-desk-01 follow-up — Desk order modal: prints/packing-slip reads share the `schedule.desk` read-only alt — if more modal sections are added (e.g. View BOL), extend `READ_ONLY_ALT_KEYS` + `API_READ_ONLY_ALT_KEYS` together.**
+- [ ] **sched-r-01 follow-up — two other readers don't know the `-R` suffix (not changed in sched-r-01).** (a) `lib/loadTimes.ts` `DITTO_RE` (`INV\s*\d+(?:[\s-]*\d+)*…\^+`) won't treat an `INV 4639-R ^^^` row as a ditto. (b) `lib/reports/incidents.ts` `orderKey()` reduces a `4639-R` job ref to `4639`, so an incident on a replacement counts against the original order — likely intended for incident rate; confirm.
 
 ## Loading Board (v2)
 
