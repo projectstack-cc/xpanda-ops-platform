@@ -667,6 +667,16 @@ current series).
 
 ---
 
+## Floor Chat (v2)
+
+- **chat-01 — Floor chat word filter (EN/ES/HT) + migration record (next-platform-agent §9a). Pure library + self-check only: no routes, no UI, no middleware, no new permission. MIGRATION `DB_Migrations/chat.sql` — already applied to prod D1 by the Orchestrator via the D1 connector on 2026-12-11, before push (7 `chat_*` tables, `idx_chat_messages_channel`, 3 channel rows: Cutting, Logistics / Dock, Production); the local file is the record only.**
+  - **`src/lib/chat/constants.ts`:** body max 500, retention 90 d / flagged 365 d, langs, EN blocked-send copy.
+  - **`src/lib/chat/seedTerms.ts`:** data-only EN / ES (MX, PR, DR, CU, CA variants) / HT seed lists covering profanity, sexual/anatomical vulgarity, slurs (race/ethnicity/nationality, orientation, gender identity, disability, religion), demeaning insults and threat phrases. Whole-token by default; `substring` only on long unambiguous roots. Words ordinary in one ES variety (concha, coger, pico, bicho, papaya, cola, huevo, leche, paja, polla, …) deliberately not seeded and listed in a comment; `coño` not seeded (folds to `cono`). HT list flagged for native-speaker review. `EN_SLURS` groups the EN slurs by category for the self-check.
+  - **`src/lib/chat/filter.ts`:** `normalize` (strip zero-width, lowercase, NFKD + strip marks, look-alike map only inside lettered chunks so `INV 4527` / `174/24` never change, tokenize on non-letters); `buildFilter(seed, admin)` builds the index once — whole-token match on 1- and 2-collapse variants (`fuuuuck`), split-letter joins (`f.u.c.k`), phrases across punctuation (`hijo, de puta`), substring roots, admin `block` (whole-token) and `allow` (removes seed and admin-block terms); scans both the look-alike-mapped and unmapped streams (so `fuck!` still hits); never throws (fails open). `validateBody`: strip invisibles, CRLF→LF, 3+ newlines→2, trim, 1..500 code points.
+  - **Verified:** `npx tsx --tsconfig tsconfig.json src/lib/chat/filter.selfcheck.ts` 74/74 (every seed term self-blocks; Scunthorpe/class/shitake/pendiente/concha/coger/floor text pass; admin allow/block; validateBody bounds; avg ≈0.17 ms per 500-char message over 200 runs). `tsc --noEmit` clean, `npm run cf-build` green. Not imported anywhere yet (chat-02).
+
+---
+
 ## QuickBooks Intake (v2)
 
 - **qb-02 — CloudEvents webhook + QB review-queue backend (v2).** Backend + API only (queue UI is qb-03).
