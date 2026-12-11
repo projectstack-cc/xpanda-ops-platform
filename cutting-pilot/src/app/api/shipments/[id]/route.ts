@@ -46,6 +46,10 @@
 //     the full port. (cutting-decouple-01: the force-complete-cutting-lines backstop was removed
 //     from both apps -- cutting completes only via the v2 cutting board's own signal.)
 //
+// lgx-link-01: GET also returns the linked job's status / ship_date / trailer_group_id /
+// offload_zones_enabled, has_saved_load, and line-item id / offload_seq / zone_label, so the panel's
+// "Trailer group & zones" section (lgx-link-02) renders without a second request.
+//
 // DELETE mirrors jobs.js's handleApiShipments DELETE branch (~1470-1488) exactly: no
 // LOCKED_STATUSES check (a locked shipment can still be deleted, deliberately not a dead end),
 // no cascade, gated by the same canEditDashboard() as PUT/GET.
@@ -149,6 +153,9 @@ export async function GET(_request: NextRequest, ctx: { params: Promise<{ id: st
       `SELECT shipments.*,
               j.ship_to_company, j.ship_to_attention, j.ship_to_street, j.ship_to_street2,
               j.ship_to_city, j.ship_to_state, j.ship_to_zip, j.packing_slip_filename,
+              j.status AS job_status, j.ship_date AS job_ship_date, j.trailer_group_id AS job_trailer_group_id,
+              j.offload_zones_enabled AS offload_zones_enabled,
+              (j.id IS NOT NULL AND EXISTS (SELECT 1 FROM saved_loads sl WHERE sl.job_id = j.id)) AS has_saved_load,
               (j.packing_slip_key IS NOT NULL OR j.packing_slip_pdf IS NOT NULL) AS has_packing_slip
          FROM shipments
          LEFT JOIN jobs j ON j.id = shipments.job_id
@@ -162,7 +169,7 @@ export async function GET(_request: NextRequest, ctx: { params: Promise<{ id: st
     let lineItems: any[] = [];
     if (shipment.job_id) {
       const li = await DB.prepare(
-        "SELECT part_number, description, quantity, dimensions FROM job_line_items WHERE job_id = ? ORDER BY sort_order ASC"
+        "SELECT id, part_number, description, quantity, dimensions, offload_seq, zone_label FROM job_line_items WHERE job_id = ? ORDER BY sort_order ASC"
       ).bind(shipment.job_id).all();
       lineItems = li.results ?? [];
     }

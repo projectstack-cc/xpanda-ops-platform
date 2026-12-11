@@ -104,6 +104,16 @@ export interface ShipmentDetail {
   /** lgx-slip-01: the linked job has a packing slip (R2 key or legacy base64); served by GET /v2/api/shipments/:id/packing-slip. */
   has_packing_slip?: number | boolean;
   packing_slip_filename?: string | null;
+  /** lgx-link-01: the linked job's lifecycle status (jobs.status); null on an unlinked shipment. */
+  job_status?: string | null;
+  /** lgx-link-01: the linked job's STORED ship_date (the link rules compare against it). */
+  job_ship_date?: string | null;
+  /** lgx-link-01: the linked job's trailer_group_id; null when unlinked. */
+  job_trailer_group_id?: string | null;
+  /** lgx-link-01: jobs.offload_zones_enabled (SQLite 0/1). */
+  offload_zones_enabled?: number | boolean | null;
+  /** lgx-link-01: the job has a saved load plan (saved_loads.job_id), for the stale-plan notice. */
+  has_saved_load?: number | boolean;
 }
 
 export interface ShipmentLoad {
@@ -140,6 +150,10 @@ export interface JobLineItem {
   // GET /v2/api/jobs/:id's SELECT * -- was just missing from this narrower TS type. Writer
   // trims empty to "" rather than null, so check truthiness, not `!== null`.
   dimensions?: string | null;
+  // lgx-link-01: from GET /v2/api/shipments/:id, for the panel's offload-zone summary.
+  id?: string;
+  offload_seq?: number | null;
+  zone_label?: string | null;
 }
 
 export interface JobForBol {

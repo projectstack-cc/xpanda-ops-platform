@@ -503,6 +503,7 @@ Scope: Claude project `claude/home-nav-scope.md` + `claude/shell-phase-inventory
 
 ## Logistics (v2)
 
+- [ ] **lgx-link-02 — logistics panel UI for trailer group + zones (pending).**
 - [ ] **ts-02 follow-up — Swap after a truck ships.** If a swap is wanted after a truck ships, revisit (ts guard = BOL lock: `POST /v2/api/bols/swap-loads` refuses in transit / delivered / archived / cancelled loads).
 - [ ] **ord-pickup-01 follow-up — Logistics `ShipmentEditModal` has no Customer pickup toggle; add one only if Kevin asks.** Pickup is editable from the Orders desk full edit (`OrderEditModal`) since ord-pickup-01.
 - [ ] **`loadingSheet.selfcheck.ts` "live: non-live sheet unchanged" is flaky (seen stops-02).** Failed once with equal-length, different bytes; passed on 4 reruns and on HEAD. Likely a timestamp in the PDF the `CreationDate/ModDate` strip doesn't catch. Diff the two byte strings when it next fails.
