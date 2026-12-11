@@ -46,6 +46,8 @@ export interface LoadBuilderAccess {
 
 export const NO_SAVE_REASON = "You can view loads but not save them (needs Load Builder edit access).";
 export const NO_BOL_REASON = "Generating BOLs needs BOL edit access.";
+// ts-02: Swap trucks writes both the saved load and the BOLs.
+export const NO_SWAP_REASON = "Swapping trucks needs Load Builder and BOL edit access.";
 
 export function plural(n: number, one: string, many: string): string {
   return `${n} ${n === 1 ? one : many}`;

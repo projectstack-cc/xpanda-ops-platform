@@ -19,7 +19,7 @@
 // (swatch, label, pieces), `Load order (wall → doors): …`, and zoneOrderWarning's non-blocking note
 // when stacks sit out of delivery order. Non-zoned cards are unchanged.
 import { useMemo, type ReactNode } from "react";
-import { FileText, FolderOpen, Pencil, RotateCcw, Save } from "lucide-react";
+import { ArrowLeftRight, FileText, FolderOpen, Pencil, RotateCcw, Save } from "lucide-react";
 import MetricTile from "@/components/dashboard/MetricTile";
 import TrailerDiagram from "@/components/logistics/TrailerDiagram";
 import TrailerScrollBox from "@/components/logistics/TrailerScrollBox";
@@ -30,7 +30,7 @@ import type { CartLine, Dimensions, PackOptions, PackPlan, PackSku, PackTrailer 
 import { thicknessColor, thicknessLabel } from "@/lib/thicknessPalette";
 import { isZonedTrailer, loadOrderWallToDoors, zoneOrderWarning, zoneSegments } from "@/lib/zoneLayout";
 import CustomizeEditor from "./CustomizeEditor";
-import { BTN_GHOST, BTN_OUTLINE, BTN_PRIMARY, CARD, NO_BOL_REASON, NO_SAVE_REASON, plural, trailerBadge } from "./loadBuilderUi";
+import { BTN_GHOST, BTN_OUTLINE, BTN_PRIMARY, CARD, NO_BOL_REASON, NO_SAVE_REASON, NO_SWAP_REASON, plural, trailerBadge } from "./loadBuilderUi";
 
 export interface ResultsSelection {
   trailerIndex: number;
@@ -63,6 +63,8 @@ interface ResultsTabProps {
 
   onRepack: () => void;
   onCustomize: () => void;
+  /** ts-02: opens the Swap trucks modal (LoadPlanView owns it). */
+  onSwapTrucks: () => void;
   onGenerateBols: () => void;
   onSave: () => void;
   onLoadSaved: () => void;
@@ -70,6 +72,8 @@ interface ResultsTabProps {
   /** lbr-06: logistics.load-builder edit / logistics.bol edit — the buttons disable with a reason. */
   canSave: boolean;
   canGenerateBol: boolean;
+  /** ts-02: canSave && canGenerateBol — swapping writes both the saved load and the BOLs. */
+  canSwapTrucks: boolean;
   onGoToLoad: () => void;
 
   editorKey: string;
@@ -251,6 +255,18 @@ export default function ResultsTab(p: ResultsTabProps) {
           <button type="button" onClick={p.onCustomize} disabled={trucks === 0} className={BTN_OUTLINE}>
             <Pencil size={16} aria-hidden="true" /> Customize
           </button>
+          {/* ts-02: Swap trucks — 2+ trucks; the existing reason line below already covers a missing permission. */}
+          {trucks > 1 && (
+            <button
+              type="button"
+              onClick={p.onSwapTrucks}
+              disabled={!p.canSwapTrucks}
+              title={p.canSwapTrucks ? "Trade two trucks' freight" : NO_SWAP_REASON}
+              className={BTN_GHOST}
+            >
+              <ArrowLeftRight size={16} aria-hidden="true" /> Swap trucks
+            </button>
+          )}
           <button
             type="button"
             onClick={p.onGenerateBols}

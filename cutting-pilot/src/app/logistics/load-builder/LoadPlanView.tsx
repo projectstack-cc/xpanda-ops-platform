@@ -104,6 +104,9 @@ import LoadBuilderTabs, { isLoadBuilderTab, type LoadBuilderTab } from "./LoadBu
 import LoadTab from "./LoadTab";
 import PartsTab from "./PartsTab";
 import ResultsTab from "./ResultsTab";
+// ts-02: Swap trucks.
+import SwapTrucksModal from "./SwapTrucksModal";
+import { swapTrailers } from "@/lib/logistics/truckSwap";
 import { plural, type LoadBuilderAccess } from "./loadBuilderUi";
 
 // lb-ui-06: shipped runner-height values, confirmed against legacy's own dropdown
@@ -219,6 +222,11 @@ export default function LoadPlanView({ access }: { access: LoadBuilderAccess }) 
   // lb-ui-09: "Generate BOLs" trigger — nullable-object convention BolGenerateModal's own jobId
   // prop already uses, not a bare boolean, so the effect that builds it stays keyed off real data.
   const [genBolOpen, setGenBolOpen] = useState(false);
+  // ts-02: Swap trucks modal + the save-after-render marker (see handleSwapConfirm).
+  const [swapOpen, setSwapOpen] = useState(false);
+  const [swapBusy, setSwapBusy] = useState(false);
+  const [swapError, setSwapError] = useState<string | null>(null);
+  const [swapSavePending, setSwapSavePending] = useState<{ a: number; b: number; bols: string[]; swapped: boolean; label: string } | null>(null);
 
   // lb-ui-04: saved loads. currentSavedLoadId/Name track "this is the saved load you loaded or last
   // saved" -- set on a successful Save (create) or Load, cleared only on a genuine source switch
@@ -394,6 +402,67 @@ export default function LoadPlanView({ access }: { access: LoadBuilderAccess }) 
     const t = setTimeout(() => setToast(null), 4000);
     return () => clearTimeout(t);
   }, [toast]);
+
+  // ts-02: save the swapped plan to the order AFTER the render that rebuilt currentSnapshot —
+  // persistence.saveToOrder() reads latest.current (updated during render), so calling it in the
+  // same handler as setEditedPlan would save the old plan.
+  useEffect(() => {
+    if (!swapSavePending) return;
+    const info = swapSavePending;
+    setSwapSavePending(null);
+    void (async () => {
+      const ok = await persistence.saveToOrder();
+      const trucks = `Trucks ${info.a + 1} and ${info.b + 1} swapped`;
+      if (!ok) {
+        setToast({ kind: "error", message: `Trucks swapped${info.swapped ? " and BOLs updated" : ""}, but the load couldn't be saved. Use Update save.` });
+      } else if (info.swapped && info.bols.length === 2) {
+        setToast({ kind: "success", message: `${trucks} — BOLs ${info.bols[0]} and ${info.bols[1]} updated, load saved to order ${info.label}.` });
+      } else {
+        setToast({ kind: "success", message: `${trucks} — load saved to order ${info.label}.` });
+      }
+    })();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [swapSavePending]);
+
+  // ts-02: server first (pulled order: the two BOLs trade freight, ts-01), then the plan. A failed
+  // server call leaves the plan untouched and shows inline in the modal. bolState is NOT swapped —
+  // the card BOL # inputs stay with their slot, like delivery times and carriers.
+  async function handleSwapConfirm(a: number, b: number) {
+    const jobId = pulledSource?.jobId ?? null;
+    setSwapError(null);
+    let swapped = false;
+    let bols: string[] = [];
+    if (jobId) {
+      setSwapBusy(true);
+      try {
+        const res = await fetch("/v2/api/bols/swap-loads", {
+          method: "POST",
+          credentials: "same-origin",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ job_id: jobId, load_a: a + 1, load_b: b + 1 }),
+        });
+        const data = await res.json().catch(() => ({}) as any);
+        if (!res.ok || !data?.ok) {
+          setSwapError(res.status === 501 ? "BOL writes are turned off right now." : data?.message || data?.error || `HTTP ${res.status}`);
+          return;
+        }
+        swapped = !!data.swapped;
+        bols = Array.isArray(data.bols)
+          ? [...data.bols].sort((x: any, y: any) => Number(x.load_number) - Number(y.load_number)).map((x: any) => String(x.bol_number ?? ""))
+          : [];
+      } catch (e) {
+        setSwapError(e instanceof Error && e.message ? `Couldn't reach the server: ${e.message}` : "Couldn't reach the server.");
+        return;
+      } finally {
+        setSwapBusy(false);
+      }
+    }
+    setSwapOpen(false);
+    setEditedPlan(swapTrailers(plan, a, b));
+    setSelected(null);
+    if (jobId) setSwapSavePending({ a, b, bols, swapped, label: orderLabel });
+    else setToast({ kind: "success", message: `Trucks ${a + 1} and ${b + 1} swapped.` });
+  }
 
   async function autoSaveAfterBol() {
     const label = orderLabel;
@@ -873,6 +942,12 @@ export default function LoadPlanView({ access }: { access: LoadBuilderAccess }) 
           onConsolidateChange={handleConsolidateChange}
           onRepack={handleRepack}
           onCustomize={() => setMode("edit")}
+          // ts-02
+          onSwapTrucks={() => {
+            setSwapError(null);
+            setSwapOpen(true);
+          }}
+          canSwapTrucks={access.canSave && access.canGenerateBol}
           onGenerateBols={() => setGenBolOpen(true)}
           onSave={openSaveModal}
           onLoadSaved={() => setPickerModalOpen(true)}
@@ -922,6 +997,19 @@ export default function LoadPlanView({ access }: { access: LoadBuilderAccess }) 
           // undoes the BOL — a failed save only raises a Retry toast.
           if (generated && pulledSource && access.canSave) void autoSaveAfterBol();
         }}
+      />
+
+      {/* ts-02: Swap trucks */}
+      <SwapTrucksModal
+        isOpen={swapOpen}
+        trailers={plan.trailers}
+        skus={effectiveSkus}
+        zoned={!!pulledSource?.zoneMode}
+        linkedToOrder={!!pulledSource?.jobId}
+        busy={swapBusy}
+        error={swapError}
+        onCancel={() => setSwapOpen(false)}
+        onConfirm={(a, b) => void handleSwapConfirm(a, b)}
       />
 
       <SaveLoadModal
