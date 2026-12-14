@@ -516,6 +516,7 @@ Scope: Claude project `claude/home-nav-scope.md` + `claude/shell-phase-inventory
 
 ## Logistics (v2)
 
+- [ ] **pflag-02 follow-up — Price flag: add the price-check column to the CSV/print export in InvoiceResultToolbar if the team wants it.**
 - [ ] **ors-01 follow-up — check BOLs generated Nov 30–Dec 14 2026 to new addresses for a missing fuel surcharge** (mileage was unavailable while ORS was down).
 - [ ] **lgx-link-02 follow-up — Zone edits after a BOL exists: consider a chg `bol` alert (needs the zones PUT ported to v2).** lgx-link-02 shows only a non-blocking notice in the shipment panel.
 - [ ] **ts-02 follow-up — Swap after a truck ships.** If a swap is wanted after a truck ships, revisit (ts guard = BOL lock: `POST /v2/api/bols/swap-loads` refuses in transit / delivered / archived / cancelled loads).

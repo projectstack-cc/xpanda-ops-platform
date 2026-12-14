@@ -14,6 +14,8 @@ import ZipLinesModal from "@/components/logistics/ZipLinesModal";
 import FinancialsPanel from "@/components/logistics/FinancialsPanel";
 import InvoiceResultToolbar from "@/components/logistics/InvoiceResultToolbar";
 import ResolveUnmatchedModal, { type UnresolvedLine } from "@/components/logistics/ResolveUnmatchedModal";
+import { PriceFlagBadge, PriceOutliersPanel } from "@/components/logistics/PriceFlag";
+import type { PriceFlagInfo } from "@/lib/logistics/priceFlag";
 
 interface Props {
   userName: string;
@@ -37,6 +39,22 @@ interface ResultLine {
   pricePerMile: number | null;
   excludedFromStats: boolean;
   note: string | null;
+  priceFlag?: PriceFlagInfo | null;
+}
+
+// pflag-02: patch one line's priceFlag inside an InvoiceResult after a reason save.
+function withPriceFlag(
+  result: InvoiceResult,
+  invoiceNumber: string,
+  lineNo: number,
+  priceFlag: PriceFlagInfo | null
+): InvoiceResult {
+  return {
+    ...result,
+    lines: result.lines.map((l) =>
+      l.lineNo === lineNo && (l.invoiceNumber ?? result.invoice.invoiceNumber) === invoiceNumber ? { ...l, priceFlag } : l
+    ),
+  };
 }
 
 interface ZipVarianceEntry {
@@ -306,6 +324,11 @@ export default function InvoiceAnalytics({ userName, isAdmin, permissions }: Pro
                   <MatchRateBanner summary={result.summary} vendor={result.invoice.vendor} invoiceNumber={result.invoice.invoiceNumber} />
                   <SummaryCards summary={result.summary} />
                   <LineTable lines={result.lines} />
+                  <PriceOutliersPanel
+                    lines={result.lines}
+                    invoiceNumber={result.invoice.invoiceNumber}
+                    onUpdated={(inv, lineNo, pf) => setResult((prev) => (prev ? withPriceFlag(prev, inv, lineNo, pf) : prev))}
+                  />
                   <FlagsPanels flags={result.flags} />
                 </div>
                 <ResolveUnmatchedModal
@@ -430,6 +453,7 @@ function LineTable({ lines }: { lines: ResultLine[] }) {
             <th className="px-3 py-2">Miles</th>
             <th className="px-3 py-2">Amount</th>
             <th className="px-3 py-2">$/mile</th>
+            <th className="px-3 py-2">Price check</th>
             <th className="px-3 py-2">Status</th>
           </tr>
         </thead>
@@ -451,6 +475,9 @@ function LineTable({ lines }: { lines: ResultLine[] }) {
               <td className="px-3 py-2 whitespace-nowrap">{l.miles != null ? miles(l.miles) : "mileage unavailable"}</td>
               <td className="px-3 py-2 whitespace-nowrap">{money(l.amount)}</td>
               <td className="px-3 py-2 whitespace-nowrap">{l.pricePerMile != null ? `$${l.pricePerMile.toFixed(2)}` : "—"}</td>
+              <td className="px-3 py-2 whitespace-nowrap">
+                <PriceFlagBadge amount={l.amount} priceFlag={l.priceFlag} />
+              </td>
               <td className="px-3 py-2 whitespace-nowrap">
                 <span className={`inline-flex items-center px-2 py-0.5 rounded text-xs font-medium ${STATUS_BADGE[l.matchStatus]}`}>
                   {STATUS_LABEL[l.matchStatus]}
@@ -539,7 +566,26 @@ function HistoryPanel() {
   const [payload, setPayload] = useState<MonthResponse | null>(null);
   const [selected, setSelected] = useState<string | null>(null);
   const [resolveOpen, setResolveOpen] = useState(false);
+  const [flaggedOnly, setFlaggedOnly] = useState(false);
+  const [rechecking, setRechecking] = useState(false);
   const requestIdRef = useRef(0);
+
+  async function recheckPrices() {
+    setRechecking(true);
+    try {
+      const res = await fetch("/v2/api/logistics/price-flag/recheck", { method: "POST", credentials: "same-origin" });
+      const body = await res.json().catch(() => ({}));
+      if (!res.ok || !body.ok) {
+        setError(body.error || "Could not recheck prices.");
+        return;
+      }
+      loadMonth(selected ?? payload?.month ?? undefined);
+    } catch (e: any) {
+      setError(e?.message || "Could not reach the server.");
+    } finally {
+      setRechecking(false);
+    }
+  }
 
   function loadMonth(month?: string) {
     const id = ++requestIdRef.current;
@@ -603,6 +649,18 @@ function HistoryPanel() {
           ))}
         </select>
         {loading && <span className="text-xs text-muted">Loading…</span>}
+        <label className="ml-auto inline-flex items-center gap-2 text-sm text-text min-h-[44px] cursor-pointer">
+          <input type="checkbox" checked={flaggedOnly} onChange={(e) => setFlaggedOnly(e.target.checked)} />
+          Flagged only
+        </label>
+        <button
+          type="button"
+          onClick={recheckPrices}
+          disabled={rechecking || loading}
+          className="min-h-[44px] px-4 rounded-md border border-[var(--card-border)] text-sm font-medium text-text hover:bg-[var(--surface-2)] disabled:opacity-50 cursor-pointer"
+        >
+          {rechecking ? "Rechecking…" : "Recheck prices"}
+        </button>
       </div>
 
       {error && <p className="text-sm text-[var(--warn-text)]">{error}</p>}
@@ -637,7 +695,14 @@ function HistoryPanel() {
               invoiceNumber={payload.result.invoice.invoiceNumber}
             />
             <SummaryCards summary={payload.result.summary} />
-            <LineTable lines={payload.result.lines} />
+            <LineTable lines={flaggedOnly ? payload.result.lines.filter((l) => l.priceFlag) : payload.result.lines} />
+            <PriceOutliersPanel
+              lines={payload.result.lines}
+              invoiceNumber={payload.result.invoice.invoiceNumber}
+              onUpdated={(inv, lineNo, pf) =>
+                setPayload((prev) => (prev && prev.result ? { ...prev, result: withPriceFlag(prev.result, inv, lineNo, pf) } : prev))
+              }
+            />
             <FlagsPanels flags={payload.result.flags} />
           </div>
           <ResolveUnmatchedModal
