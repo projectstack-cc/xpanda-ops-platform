@@ -168,8 +168,12 @@ Scope: Claude project `claude/home-nav-scope.md` + `claude/shell-phase-inventory
   only running/idle. Needs a data-model decision (per-session counts) before it can show a bar.
 - [ ] **Account, legal, track** — port `account/password.html`, `legal/`, and the public `track/index.html` (needs a
   public-route exemption in `middleware.ts`). **Track in progress (trk-01…04):** trk-01 shipped the v2 API
-  (`/v2/api/public/track/:token`), `delivery_reports` and the middleware exemption; trk-02 page, trk-03 office flags,
-  trk-04 cutover to come.
+  (`/v2/api/public/track/:token`), `delivery_reports` and the middleware exemption; trk-02 shipped the page
+  `/v2/track/:token` (dark); trk-03 office flags, trk-04 cutover to come.
+- [ ] **trk-02 follow-up — native-speaker review of `track.*` ES/HT** (`lib/i18n.ts`, the driver track page).
+- [ ] **trk-02 follow-up — the driver page needs signal to first load.** Once loaded, a delivery is queued offline
+  (IndexedDB) and the PDF assets are cached in memory, but opening `/v2/track/<token>` with no signal fails. A
+  service-worker cache for `/v2/track` is a possible later step.
 - [ ] **trk-01 follow-up — driver page zones for BOLs without a zone snapshot.** The track lookup reads a load's zones
   from its BOL's `render_overrides.zoneColumns.zoneData` (written when a zoned truck's BOL is generated in v2). A zoned
   order whose BOL has no snapshot (legacy-generated, or generated before lbz-bol-02) shows no zones on the driver page.
