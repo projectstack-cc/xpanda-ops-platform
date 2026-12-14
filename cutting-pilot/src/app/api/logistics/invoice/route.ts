@@ -13,7 +13,7 @@ import { geocode, drivingMiles, routePathMiles, type GeoPoint } from "@/lib/logi
 import { computeZipVariance, computeInversions, type FlagRow } from "@/lib/logistics/flags";
 import { lookupBolDestinations, type DestRow } from "@/lib/logistics/bolLookup";
 import { logActivity } from "@/lib/activityLog";
-import { recomputePriceFlags, priceFlagFromRow, PRICE_FLAG_COLUMNS } from "@/lib/logistics/priceFlag";
+import { recomputePriceFlags, priceFlagFromRow, PRICE_FLAG_COLUMNS, PRICE_CLEAN_SQL } from "@/lib/logistics/priceFlag";
 
 interface InLine {
   lineNo: number;
@@ -615,7 +615,11 @@ export async function POST(req: Request) {
     const unmatchedCount = resolved.filter((r) => r.matchStatus === "unmatched").length;
     const multiDestCount = resolved.filter((r) => r.matchStatus === "multi_destination").length;
     const totalAmount = resolved.reduce((s, r) => s + r.amount, 0);
-    const matchedRows = resolved.filter((r) => r.matchStatus === "matched" && r.miles != null);
+    const matchedRows = resolved.filter((r) => {
+      if (r.matchStatus !== "matched" || r.miles == null) return false;
+      const pf = priceFlagByLine.get(r.lineNo);
+      return !pf || pf.reason === "ok"; // pflag-03: price-clean lines only
+    });
     const avgMiles = matchedRows.length
       ? matchedRows.reduce((s, r) => s + (r.miles ?? 0), 0) / matchedRows.length
       : 0;
@@ -626,7 +630,7 @@ export async function POST(req: Request) {
 
     const flagRows = await DB.prepare(
       `SELECT ship_to_zip, ship_to_city, amount, miles FROM freight_invoice_lines
-       WHERE match_status = 'matched' AND ship_to_zip IS NOT NULL AND miles IS NOT NULL`
+       WHERE match_status = 'matched' AND ship_to_zip IS NOT NULL AND miles IS NOT NULL AND ${PRICE_CLEAN_SQL}`
     ).all<{ ship_to_zip: string; ship_to_city: string; amount: number; miles: number }>();
     const historyRows: FlagRow[] = (flagRows.results ?? []).map((r) => ({
       zip: r.ship_to_zip,

@@ -106,7 +106,9 @@ export async function GET(request: Request) {
     const unmatchedCount = rows.filter((r) => r.match_status === "unmatched").length;
     const multiDestCount = rows.filter((r) => r.match_status === "multi_destination").length;
     const totalAmount = rows.reduce((s, r) => s + r.amount, 0);
-    const matchedRows = rows.filter((r) => r.match_status === "matched" && r.miles != null);
+    const matchedRows = rows.filter(
+      (r) => r.match_status === "matched" && r.miles != null && (r.price_flag == null || r.flag_reason === "ok")
+    );
     const avgMiles = matchedRows.length ? matchedRows.reduce((s, r) => s + (r.miles ?? 0), 0) / matchedRows.length : 0;
     const avgPrice = matchedRows.length ? matchedRows.reduce((s, r) => s + r.amount, 0) / matchedRows.length : 0;
     const avgPricePerMile = matchedRows.length
@@ -114,7 +116,9 @@ export async function GET(request: Request) {
       : 0;
 
     const flagRows: FlagRow[] = rows
-      .filter((r) => r.match_status === "matched" && r.ship_to_zip && r.miles != null)
+      .filter(
+        (r) => r.match_status === "matched" && r.ship_to_zip && r.miles != null && (r.price_flag == null || r.flag_reason === "ok")
+      )
       .map((r) => ({
         zip: r.ship_to_zip as string,
         city: r.ship_to_city ?? "",

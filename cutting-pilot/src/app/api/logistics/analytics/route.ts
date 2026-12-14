@@ -6,6 +6,7 @@ import { NextResponse } from "next/server";
 import { getEnv } from "@/lib/db";
 import { computePerZip, computeZipVariance, type FlagRow } from "@/lib/logistics/flags";
 import { SERVICE_MONTH_CTE } from "@/lib/logistics/serviceMonth";
+import { PRICE_CLEAN_SQL } from "@/lib/logistics/priceFlag";
 
 interface TotalsRow {
   lineCount: number;
@@ -114,7 +115,7 @@ export async function GET() {
 
     const matchedRows = await DB.prepare(
       `SELECT ship_to_zip, ship_to_city, amount, miles FROM freight_invoice_lines
-       WHERE excluded_from_stats = 0 AND ship_to_zip IS NOT NULL AND miles IS NOT NULL`
+       WHERE excluded_from_stats = 0 AND ship_to_zip IS NOT NULL AND miles IS NOT NULL AND ${PRICE_CLEAN_SQL}`
     ).all<{ ship_to_zip: string; ship_to_city: string; amount: number; miles: number }>();
 
     const flagRows: FlagRow[] = (matchedRows.results ?? []).map((r) => ({

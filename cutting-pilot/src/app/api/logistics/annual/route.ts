@@ -51,6 +51,8 @@ interface YearLineRow {
   miles: number | null;
   price_per_mile: number | null;
   match_status: MatchStatus;
+  price_flag: string | null;
+  flag_reason: string | null;
 }
 
 function bolNumbersFor(row: { bol_numbers: string | null; bol_number: string | null }): string[] {
@@ -165,7 +167,7 @@ export async function GET(request: Request) {
 
     const yearRows = await DB.prepare(
       `${SERVICE_MONTH_CTE}SELECT invoice_date, line_no, ship_date, load_number, po_text, bol_number, bol_numbers,
-              amount, ship_to_city, ship_to_state, ship_to_zip, miles, price_per_mile, match_status
+              amount, ship_to_city, ship_to_state, ship_to_zip, miles, price_per_mile, match_status, price_flag, flag_reason
        FROM invoice_lines
        WHERE substr(service_month, 1, 4) = ?
        ORDER BY service_month ASC, invoice_number ASC, line_no ASC`
@@ -189,7 +191,9 @@ export async function GET(request: Request) {
     }));
 
     const flagRows: FlagRow[] = rows
-      .filter((r) => r.match_status === "matched" && r.ship_to_zip && r.miles != null)
+      .filter(
+        (r) => r.match_status === "matched" && r.ship_to_zip && r.miles != null && (r.price_flag == null || r.flag_reason === "ok")
+      )
       .map((r) => ({
         zip: r.ship_to_zip as string,
         city: r.ship_to_city ?? "",
