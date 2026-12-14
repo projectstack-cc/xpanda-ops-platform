@@ -2,6 +2,7 @@
 // OpenRouteService client. Reads the API key from a parameter (never from env at module
 // top-level) — callers pull it from the Worker secret ORS_API_KEY via getCloudflareContext()
 // in the route handler. ORS uses [lng, lat] coordinate order.
+// Host: api.heigit.org (api.openrouteservice.org was shut down Nov 2026 — ors-01).
 
 export interface GeoPoint {
   lat: number;
@@ -15,11 +16,14 @@ export interface GeoPoint {
 export async function geocode(address: string, apiKey: string): Promise<GeoPoint | null> {
   if (!apiKey) return null;
   try {
-    const url = `https://api.openrouteservice.org/geocode/search?text=${encodeURIComponent(
+    const url = `https://api.heigit.org/pelias/v1/search?text=${encodeURIComponent(
       address
     )}&boundary.country=US&size=1`;
     const res = await fetch(url, { headers: { Authorization: apiKey } });
-    if (!res.ok) return null;
+    if (!res.ok) {
+      console.warn(`[ors] geocode HTTP ${res.status}: ${(await res.text().catch(() => "")).slice(0, 200)}`);
+      return null;
+    }
     const body: any = await res.json();
     const feature = body?.features?.[0];
     if (!feature) return null;
@@ -53,7 +57,7 @@ export async function drivingMilesAndDuration(
 ): Promise<DrivingResult | null> {
   if (!apiKey) return null;
   try {
-    const res = await fetch("https://api.openrouteservice.org/v2/matrix/driving-car", {
+    const res = await fetch("https://api.heigit.org/openrouteservice/v2/matrix/driving-car", {
       method: "POST",
       headers: { Authorization: apiKey, "Content-Type": "application/json" },
       body: JSON.stringify({
@@ -67,7 +71,10 @@ export async function drivingMilesAndDuration(
         units: "mi",
       }),
     });
-    if (!res.ok) return null;
+    if (!res.ok) {
+      console.warn(`[ors] matrix HTTP ${res.status}: ${(await res.text().catch(() => "")).slice(0, 200)}`);
+      return null;
+    }
     const body: any = await res.json();
     const miles = body?.distances?.[0]?.[0];
     const durationSec = body?.durations?.[0]?.[0];
