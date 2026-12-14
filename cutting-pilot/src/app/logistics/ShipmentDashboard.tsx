@@ -235,6 +235,23 @@ export default function ShipmentDashboard({
     load();
   }, [load]);
 
+  // lgx-deep-01: /v2/logistics?job=<id>[&entry=<entry_key>][&changes=1] opens that shipment's panel once, after the
+  // first list load (falls back to ?job_id= for other weeks). Params are stripped so refresh/back don't reopen.
+  const deepLinkDone = useRef(false);
+  useEffect(() => {
+    if (deepLinkDone.current || rows === null) return;
+    deepLinkDone.current = true;
+    const url = new URL(window.location.href);
+    const jobParam = url.searchParams.get("job");
+    if (!jobParam) return;
+    const entryParam = url.searchParams.get("entry");
+    const scrollChanges = url.searchParams.get("changes") === "1";
+    for (const k of ["job", "entry", "changes"]) url.searchParams.delete(k);
+    window.history.replaceState(null, "", url.pathname + (url.search ? url.search : "") + url.hash);
+    void openJob(jobParam, { entryKey: entryParam, scrollChanges });
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- one-shot on first list load
+  }, [rows]);
+
   // Bounded distance/ETA cache warm-up -- list view ONLY, never Calendar (whose 365-day fetch
   // can hold hundreds of rows -- warming that inline would risk an ORS quota burn that degrades
   // Invoice Analytics' own mileage stats). Caps at 2 sequential batches of 8 ids per mount/load
@@ -333,25 +350,35 @@ export default function ShipmentDashboard({
     void refreshAlerts();
   }
 
-  // chg-03: banner row → the order's shipment panel, scrolled to Changes.
-  async function openFromBanner(jobId: string) {
+  // lgx-deep-01: shared by the chg-03 banner and the ?job= deep link. Finds the order's row (this week's list, else
+  // the calendar's, else a ?job_id= lookup for other weeks), preferring `entryKey` for a split-day order, and
+  // opens its panel. `scrollChanges` bumps changesScroll so the panel scrolls to Changes.
+  async function openJob(jobId: string, opts?: { entryKey?: string | null; scrollChanges?: boolean }) {
     const seq = ++bannerOpenSeq.current;
-    const inList = (list: ShipmentListItem[] | null) => list?.find((r) => r.job_id === jobId) ?? null;
-    let row = inList(filteredRows) ?? inList(rows) ?? inList(calendarRows);
+    const pick = (list: ShipmentListItem[] | null) => {
+      const mine = list?.filter((r) => r.job_id === jobId) ?? [];
+      return (opts?.entryKey ? mine.find((r) => (r.entry_key ?? r.id) === opts.entryKey) : null) ?? mine[0] ?? null;
+    };
+    let row = pick(filteredRows) ?? pick(rows) ?? pick(calendarRows);
     if (!row) {
       try {
         const res = await fetch(`/v2/api/shipments?job_id=${encodeURIComponent(jobId)}`);
         const json = await res.json();
-        if (res.ok && json.ok) row = (json.data ?? [])[0] ?? null;
+        if (res.ok && json.ok) row = pick(json.data ?? []);
       } catch {
-        // stays closed; the banner row is still there to retry
+        // stays closed; the caller can retry
       }
-      if (seq !== bannerOpenSeq.current) return; // a later click won
+      if (seq !== bannerOpenSeq.current) return; // a later open won
       if (!row) return;
       setBannerRow(row);
     }
     setPanelKey(row.entry_key ?? row.id);
-    setChangesScroll(++changesSeq.current);
+    if (opts?.scrollChanges) setChangesScroll(++changesSeq.current);
+  }
+
+  // chg-03: banner row → the order's shipment panel, scrolled to Changes.
+  function openFromBanner(jobId: string) {
+    return openJob(jobId, { scrollChanges: true });
   }
 
   function handleShipmentEditClose(saved: boolean) {

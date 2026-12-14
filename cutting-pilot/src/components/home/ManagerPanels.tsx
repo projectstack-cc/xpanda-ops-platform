@@ -182,7 +182,9 @@ function ShipLine({ row }: { row: ShipRow }) {
   return (
     <li>
       <a
-        href="/v2/logistics"
+        href={row.job_id
+          ? `/v2/logistics?job=${encodeURIComponent(row.job_id)}&entry=${encodeURIComponent(row.entry_key)}`
+          : "/v2/logistics"}
         data-testid="ship-row"
         data-entry={row.entry_key}
         data-live={row.live ? "1" : "0"}

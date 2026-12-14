@@ -206,7 +206,7 @@ export function orderChangeRows(alerts: AlertJobRow[]): AttentionRow[] {
       label: `INV ${latest.invoice_number || "—"}: ${latest.summary}`,
       detail: "",
       href: `/v2/board?job=${encodeURIComponent(latest.job_id)}`,
-      ...(bol ? { extra: { label: "Reprint BOL", href: "/v2/logistics" } } : {}),
+      ...(bol ? { extra: { label: "Reprint BOL", href: `/v2/logistics?job=${encodeURIComponent(latest.job_id)}&changes=1` } } : {}),
     }));
 }
 

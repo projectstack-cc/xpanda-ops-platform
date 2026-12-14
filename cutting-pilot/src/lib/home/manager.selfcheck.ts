@@ -86,7 +86,7 @@ const alerts: AlertJobRow[] = [
 const oc = orderChangeRows(alerts);
 eq("order changes: one per job, newest job first", oc.map((r) => r.label), ["INV 4570: Line added", "INV 4561: Line 2 qty 40 → 48"]);
 eq("order change href", oc[1].href, "/v2/board?job=j1");
-eq("order change Reprint BOL on bol job", oc[1].extra, { label: "Reprint BOL", href: "/v2/logistics" });
+eq("order change Reprint BOL on bol job", oc[1].extra, { label: "Reprint BOL", href: `/v2/logistics?job=${encodeURIComponent(alerts[1].job_id)}&changes=1` });
 eq("order change no Reprint BOL on lines-only job", oc[0].extra, undefined);
 eq("bol alert acked by logistics → no Reprint BOL",
   orderChangeRows([{ ...alerts[1], open_logistics: 0 }, alerts[0]])[0].extra, undefined);

@@ -159,8 +159,6 @@ Scope: Claude project `claude/home-nav-scope.md` + `claude/shell-phase-inventory
   `GET /v2/api/home/manager`, rendered into `#home-manager-panels`; safety left "My day"; language moved to a header
   menu. Shipped items in CHANGELOG → Admin / Platform. Steve assigns `home.manager` in /v2/admin → Roles; until a role
   holds it, managers get the floor home.
-- [ ] **home-02 follow-up — logistics `?job=` deep link.** Manager-home shipment rows open `/v2/logistics` (top of the
-  list): the dashboard has no deep link to one shipment. Add `?job=` (open its ShipmentPanel) and point the rows at it.
 - [ ] **home-02 follow-up — QB review rows link the order, not the review.** qb-03 (review UI on `/v2/board`) isn't
   built, so the manager home's QB rows open `/v2/board?job=` (the order panel). Repoint when qb-03 ships.
 - [ ] **home-02 follow-up — check `GET /v2/api/home/manager` timing on prod.** Local: handler 30–47 ms, ~270–300 ms
