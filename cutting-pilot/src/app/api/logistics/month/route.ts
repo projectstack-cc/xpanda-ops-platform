@@ -7,6 +7,7 @@ import { NextResponse } from "next/server";
 import { getEnv } from "@/lib/db";
 import { computeZipVariance, computeInversions, type FlagRow } from "@/lib/logistics/flags";
 import { SERVICE_MONTH_CTE } from "@/lib/logistics/serviceMonth";
+import { priceFlagFromRow, PRICE_FLAG_COLUMNS } from "@/lib/logistics/priceFlag";
 
 type MatchStatus = "matched" | "unmatched" | "multi_destination";
 
@@ -28,6 +29,13 @@ interface MonthLineRow {
   price_per_mile: number | null;
   match_status: MatchStatus;
   excluded_from_stats: number;
+  price_flag: string | null;
+  expected_amount: number | null;
+  flag_basis: string | null;
+  flag_reason: string | null;
+  flag_note: string | null;
+  flag_reviewed_by: string | null;
+  flag_reviewed_at: string | null;
 }
 
 function bolNumbersFor(row: MonthLineRow): string[] {
@@ -68,7 +76,7 @@ export async function GET(request: Request) {
     const lineRows = await DB.prepare(
       `${SERVICE_MONTH_CTE}SELECT invoice_number, invoice_date, vendor, line_no, ship_date, load_number, po_text,
               bol_number, bol_numbers, amount, ship_to_city, ship_to_state, ship_to_zip, miles,
-              price_per_mile, match_status, excluded_from_stats
+              price_per_mile, match_status, excluded_from_stats, ${PRICE_FLAG_COLUMNS}
        FROM invoice_lines
        WHERE service_month = ?
        ORDER BY invoice_number ASC, line_no ASC`
@@ -91,6 +99,7 @@ export async function GET(request: Request) {
       pricePerMile: r.price_per_mile,
       excludedFromStats: r.excluded_from_stats === 1,
       note: noteFor(r.match_status),
+      priceFlag: priceFlagFromRow(r),
     }));
 
     const matchedCount = rows.filter((r) => r.match_status === "matched").length;

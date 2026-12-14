@@ -13,6 +13,7 @@ import { geocode, drivingMiles, routePathMiles, type GeoPoint } from "@/lib/logi
 import { computeZipVariance, computeInversions, type FlagRow } from "@/lib/logistics/flags";
 import { lookupBolDestinations, type DestRow } from "@/lib/logistics/bolLookup";
 import { logActivity } from "@/lib/activityLog";
+import { recomputePriceFlags, priceFlagFromRow, PRICE_FLAG_COLUMNS } from "@/lib/logistics/priceFlag";
 
 interface InLine {
   lineNo: number;
@@ -487,6 +488,14 @@ export async function POST(req: Request) {
       resolved.push(await resolveLine(DB, origin, apiKey, line));
     }
 
+    // pflag-01: reviewer reasons survive a Replace when the line's amount is unchanged (same keying as inv-dup-02).
+    const reasonKey = (loadNumber: string | null | undefined, lineNo: number) =>
+      loadNumber && loadNumber.trim() !== "" ? `load:${loadNumber.trim()}` : `line:${lineNo}`;
+    const priorReasons = new Map<
+      string,
+      { amount: number; flag_reason: string | null; flag_note: string | null; flag_reviewed_by: string | null; flag_reviewed_at: string | null }
+    >();
+
     if (body.confirm === true) {
       // inv-dup-02: snapshot stored matched lines before the delete so a Replace keeps resolutions the
       // fresh ingest can't reproduce (e.g. fixed by hand via resolve-line). Keyed by carrier load #
@@ -543,6 +552,23 @@ export async function POST(req: Request) {
         carried.push(r.lineNo);
       }
 
+      const reasonRows = await DB.prepare(
+        `SELECT line_no, load_number, amount, flag_reason, flag_note, flag_reviewed_by, flag_reviewed_at
+         FROM freight_invoice_lines
+         WHERE invoice_number = ? AND (flag_reason IS NOT NULL OR flag_note IS NOT NULL)`
+      )
+        .bind(body.invoiceNumber)
+        .all<{
+          line_no: number;
+          load_number: string | null;
+          amount: number;
+          flag_reason: string | null;
+          flag_note: string | null;
+          flag_reviewed_by: string | null;
+          flag_reviewed_at: string | null;
+        }>();
+      for (const row of reasonRows.results ?? []) priorReasons.set(reasonKey(row.load_number, row.line_no), row);
+
       await DB.prepare(`DELETE FROM freight_invoice_lines WHERE invoice_number = ?`).bind(body.invoiceNumber).run();
 
       await logActivity(
@@ -564,6 +590,26 @@ export async function POST(req: Request) {
     for (const r of resolved) {
       await persistLine(DB, body, r);
     }
+
+    for (const r of resolved) {
+      const prior = priorReasons.get(reasonKey(r.loadNumber, r.lineNo));
+      if (!prior || Math.abs(prior.amount - r.amount) >= 0.005) continue;
+      await DB.prepare(
+        `UPDATE freight_invoice_lines SET flag_reason = ?, flag_note = ?, flag_reviewed_by = ?, flag_reviewed_at = ?
+         WHERE invoice_number = ? AND line_no = ?`
+      )
+        .bind(prior.flag_reason, prior.flag_note, prior.flag_reviewed_by, prior.flag_reviewed_at, body.invoiceNumber, r.lineNo)
+        .run();
+    }
+
+    await recomputePriceFlags(DB);
+    const flagRowsForInvoice = await DB.prepare(
+      `SELECT line_no, ${PRICE_FLAG_COLUMNS} FROM freight_invoice_lines WHERE invoice_number = ?`
+    )
+      .bind(body.invoiceNumber)
+      .all<Record<string, any>>();
+    const priceFlagByLine = new Map<number, ReturnType<typeof priceFlagFromRow>>();
+    for (const row of flagRowsForInvoice.results ?? []) priceFlagByLine.set(row.line_no, priceFlagFromRow(row));
 
     const matchedCount = resolved.filter((r) => r.matchStatus === "matched").length;
     const unmatchedCount = resolved.filter((r) => r.matchStatus === "unmatched").length;
@@ -615,6 +661,7 @@ export async function POST(req: Request) {
         pricePerMile: r.pricePerMile,
         excludedFromStats: r.excludedFromStats,
         note: r.note ?? null,
+        priceFlag: priceFlagByLine.get(r.lineNo) ?? null,
       })),
       flags: {
         zipVariance: computeZipVariance(historyRows),

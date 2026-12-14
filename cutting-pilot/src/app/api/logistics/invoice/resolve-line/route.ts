@@ -15,6 +15,7 @@ import { FACILITY_ORIGIN_ADDRESS, ORIGIN_CACHE_KEY } from "@/lib/logistics/origi
 import { geocode, drivingMiles, routePathMiles, type GeoPoint } from "@/lib/logistics/ors";
 import { computeZipVariance, computeInversions, type FlagRow } from "@/lib/logistics/flags";
 import { logActivity } from "@/lib/activityLog";
+import { recomputePriceFlags, priceFlagFromRow, PRICE_FLAG_COLUMNS } from "@/lib/logistics/priceFlag";
 
 type MatchStatus = "matched" | "unmatched" | "multi_destination";
 
@@ -57,6 +58,13 @@ interface LineRow {
   price_per_mile: number | null;
   match_status: MatchStatus;
   excluded_from_stats: number;
+  price_flag: string | null;
+  expected_amount: number | null;
+  flag_basis: string | null;
+  flag_reason: string | null;
+  flag_note: string | null;
+  flag_reviewed_by: string | null;
+  flag_reviewed_at: string | null;
 }
 
 // Duplicated from ../route.ts rather than imported (same tradeoff month/route.ts already made
@@ -372,10 +380,12 @@ export async function POST(req: Request) {
       );
     }
 
+    await recomputePriceFlags(DB);
+
     const lineRows = await DB.prepare(
       `SELECT invoice_number, invoice_date, vendor, line_no, ship_date, load_number, po_text,
               bol_number, bol_numbers, amount, ship_to_city, ship_to_state, ship_to_zip, miles,
-              price_per_mile, match_status, excluded_from_stats
+              price_per_mile, match_status, excluded_from_stats, ${PRICE_FLAG_COLUMNS}
        FROM freight_invoice_lines
        WHERE invoice_number = ?
        ORDER BY line_no ASC`
@@ -397,6 +407,7 @@ export async function POST(req: Request) {
       pricePerMile: r.price_per_mile,
       excludedFromStats: r.excluded_from_stats === 1,
       note: noteFor(r.match_status),
+      priceFlag: priceFlagFromRow(r),
     }));
 
     const matchedCount = rows.filter((r) => r.match_status === "matched").length;
