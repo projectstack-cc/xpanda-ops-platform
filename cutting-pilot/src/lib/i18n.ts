@@ -1297,6 +1297,13 @@ export const catalog: Record<string, Record<Lang, string>> = {
   "home.manager.att.more": { en: "+{n} more", es: "+{n} más", ht: "+{n} ankò" },
   "home.manager.att.reprint": { en: "Reprint BOL", es: "Reimprimir BOL", ht: "Re-enprime BOL" },
   "home.manager.kind.order_change": { en: "Change", es: "Cambio", ht: "Chanjman" },
+  // trk-03: open driver delivery problems (refused / partial / damaged).
+  "home.manager.kind.delivery_issue": { en: "Delivery", es: "Entrega", ht: "Livrezon" },
+  "home.manager.att.delivery": { en: "INV {inv} — {what}", es: "INV {inv} — {what}", ht: "INV {inv} — {what}" },
+  "home.manager.att.deliveryLoad": { en: "INV {inv} — {what} · load {x} of {y}", es: "INV {inv} — {what} · carga {x} de {y}", ht: "INV {inv} — {what} · chaj {x} sou {y}" },
+  "home.manager.att.word.refused": { en: "refused", es: "rechazada", ht: "refize" },
+  "home.manager.att.word.partial": { en: "partial", es: "parcial", ht: "an pati" },
+  "home.manager.att.word.damaged": { en: "damaged", es: "dañada", ht: "domaje" },
   "home.manager.kind.to_enter": { en: "To enter", es: "Por ingresar", ht: "Pou antre" },
   "home.manager.kind.qb_review": { en: "QB review", es: "Revisión QB", ht: "Revizyon QB" },
   "home.manager.kind.shift_risk": { en: "At risk", es: "En riesgo", ht: "An danje" },

@@ -30,6 +30,8 @@ export interface ShipmentListItem {
   has_signed_bol?: number | boolean;
   /** dlv-04: the schedule sheet changed a load's delivery time and nobody has acknowledged it (0/1 from SQLite). */
   delivery_time_changed?: number | boolean;
+  /** trk-03: a driver delivery report on the order is refused / partial / damaged and not yet acknowledged (0/1). */
+  delivery_issue_open?: number | boolean;
   /** lgx-printed-01: last loading-sheet print/download (UTC 'YYYY-MM-DD HH:MM:SS'); null = never printed. */
   loading_sheet_printed_at?: string | null;
   loading_sheet_printed_by?: string | null;
@@ -101,6 +103,8 @@ export interface ShipmentDetail {
   loads: ShipmentLoad[];
   /** lgx-minimap-01: destination pin for the drill-down minimap (geocode_cache); null when the address can't be geocoded. */
   dest?: { lat: number; lng: number; address: string } | null;
+  /** trk-03: the driver delivery reports, one per load (BOL), oldest load first. */
+  delivery_reports?: DeliveryReport[];
   /** lgx-slip-01: the linked job has a packing slip (R2 key or legacy base64); served by GET /v2/api/shipments/:id/packing-slip. */
   has_packing_slip?: number | boolean;
   packing_slip_filename?: string | null;
@@ -186,4 +190,22 @@ export interface LoadingAssignmentForJob {
   trailer_number: string | null;
   load_ship_date: string | null;
   loading_status?: string | null; // bol-lock-01: per-load BOL edit lock
+}
+
+// trk-03: one driver delivery report (delivery_reports via GET /v2/api/shipments/:id). photo_urls are
+// /v2/api/delivery-reports/:id/photo/:n; open_issue = refused / partial / damaged and not acknowledged.
+export interface DeliveryReport {
+  id: string;
+  load_number: number | null;
+  load_count: number | null;
+  bol_number: string | null;
+  accepted: "yes" | "no" | "partial";
+  damages: boolean;
+  damage_notes: string | null;
+  additional_info: string | null;
+  created_at: string;
+  ack_at: string | null;
+  ack_by: string | null;
+  open_issue: boolean;
+  photo_urls: string[];
 }

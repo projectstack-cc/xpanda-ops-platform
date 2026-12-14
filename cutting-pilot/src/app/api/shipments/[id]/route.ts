@@ -66,6 +66,7 @@ import { logActivity } from "@/lib/activityLog";
 import { JOB_TO_SHIPMENT_SYNC, coerceJobSyncValue, reconcileLoadingAssignments, type JobSyncField } from "@/lib/logistics/jobSync";
 import { propagateJobCarrierToBols } from "@/lib/logistics/bolCarrier";
 import { recordOrderChangeAlerts } from "@/lib/changeAlerts";
+import { damagePhotoUrls, isOpenDeliveryIssue } from "@/lib/logistics/driverTrack";
 
 // Never job-synced in legacy -- always editable regardless of job-link status. `status` flows the
 // OPPOSITE direction of JOB_OWNED_FIELDS below (shipment -> job, not job -> shipment), so it's
@@ -270,7 +271,42 @@ export async function GET(_request: NextRequest, ctx: { params: Promise<{ id: st
       }
     }
 
-    return NextResponse.json({ ok: true, data: { ...shipment, line_items: lineItems, loads, dest } });
+    // trk-03: the driver delivery reports for every load of the order (one per BOL), with damage photo URLs (never
+    // R2 keys) and whether each is an open issue (driverTrack's one predicate).
+    let deliveryReports: any[] = [];
+    if (shipment.job_id) {
+      try {
+        const dr = await DB.prepare(
+          `SELECT dr.id, dr.load_number, dr.accepted, dr.damages, dr.damage_notes, dr.additional_info, dr.damage_photo_keys,
+                  dr.created_at, dr.ack_at, dr.ack_by, b.load_count, b.bol_number, u.display_name AS ack_by_name
+             FROM delivery_reports dr
+             LEFT JOIN bols b ON b.id = dr.bol_id
+             LEFT JOIN users u ON u.id = dr.ack_by
+            WHERE dr.job_id = ?
+            ORDER BY dr.load_number ASC, dr.created_at ASC`
+        ).bind(shipment.job_id).all<any>();
+        deliveryReports = (dr.results ?? []).map((r: any) => ({
+          id: r.id,
+          load_number: r.load_number,
+          load_count: r.load_count,
+          bol_number: r.bol_number,
+          accepted: r.accepted,
+          damages: Number(r.damages) === 1,
+          damage_notes: r.damage_notes,
+          additional_info: r.additional_info,
+          created_at: r.created_at,
+          ack_at: r.ack_at,
+          ack_by: r.ack_by_name || r.ack_by || null,
+          open_issue: isOpenDeliveryIssue(r),
+          photo_urls: damagePhotoUrls(r.id, r.damage_photo_keys),
+        }));
+      } catch (e) {
+        console.error("delivery_reports lookup failed:", e);
+        deliveryReports = [];
+      }
+    }
+
+    return NextResponse.json({ ok: true, data: { ...shipment, line_items: lineItems, loads, dest, delivery_reports: deliveryReports } });
   } catch (e: any) {
     return NextResponse.json(
       { ok: false, error: "Server error.", detail: String(e?.message || e) },

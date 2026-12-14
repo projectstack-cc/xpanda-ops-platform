@@ -169,7 +169,10 @@ Scope: Claude project `claude/home-nav-scope.md` + `claude/shell-phase-inventory
 - [ ] **Account, legal, track** — port `account/password.html`, `legal/`, and the public `track/index.html` (needs a
   public-route exemption in `middleware.ts`). **Track in progress (trk-01…04):** trk-01 shipped the v2 API
   (`/v2/api/public/track/:token`), `delivery_reports` and the middleware exemption; trk-02 shipped the page
-  `/v2/track/:token` (dark); trk-03 office flags, trk-04 cutover to come.
+  `/v2/track/:token` (dark); trk-03 shipped the office flags (logistics Delivery section + chip, manager-home row);
+  trk-04 cutover to come (after Steve's phone test).
+- [ ] **trk-03 follow-up — a delivery-issues report in /v2/reports**, if Steve wants the history (every refused /
+  partial / damaged delivery, acknowledged or not, from `delivery_reports`).
 - [ ] **trk-02 follow-up — native-speaker review of `track.*` ES/HT** (`lib/i18n.ts`, the driver track page).
 - [ ] **trk-02 follow-up — the driver page needs signal to first load.** Once loaded, a delivery is queued offline
   (IndexedDB) and the PDF assets are cached in memory, but opening `/v2/track/<token>` with no signal fails. A

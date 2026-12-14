@@ -270,6 +270,15 @@ function attentionText(t: (k: string) => string, r: AttentionRow): string {
     case "shift_notes": return count(t, "home.manager.att.notes", n);
     case "no_eta": return count(t, "home.manager.att.noEta", n);
     case "bol_email": return count(t, "home.manager.att.bolEmail", n);
+    case "delivery_issue": {
+      // trk-03: "INV n — refused · load x of y", worded per language.
+      if (!r.issue) return r.label;
+      const what = r.issue.words.map((w) => t(`home.manager.att.word.${w}`)).join(", ");
+      const inv = r.issue.invoice || "—";
+      return r.issue.load != null && r.issue.loads
+        ? fill(t("home.manager.att.deliveryLoad"), { inv, what, x: r.issue.load, y: r.issue.loads })
+        : fill(t("home.manager.att.delivery"), { inv, what });
+    }
     default: return r.label;
   }
 }
@@ -291,7 +300,7 @@ function Attention({ d }: { d: ManagerHome }) {
                 data-kind={r.kind}
                 className={`flex-1 min-w-0 flex items-center gap-2.5 px-2 py-2 min-h-[44px] no-underline text-text rounded-lg ${FOCUS}`}
               >
-                <span className={`${PILL} ${r.kind === "order_change" || r.kind === "shift_risk" ? WARN : NEUTRAL} shrink-0`}>
+                <span className={`${PILL} ${r.kind === "delivery_issue" ? DANGER : r.kind === "order_change" || r.kind === "shift_risk" ? WARN : NEUTRAL} shrink-0`}>
                   {t(`home.manager.kind.${r.kind}`)}
                 </span>
                 <span className="flex-1 min-w-0">

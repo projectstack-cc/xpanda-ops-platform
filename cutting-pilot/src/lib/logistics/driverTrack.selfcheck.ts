@@ -4,6 +4,7 @@
 // Run with: npx tsx src/lib/logistics/driverTrack.selfcheck.ts   (from cutting-pilot/). Exits 1 on any failure.
 import {
   DELIVERY_ISSUE_SQL, MAX_B64, assignmentMatch, isCustomerPickupMethod, isDeliveryIssue, issueWords, mapsUrls,
+  damagePhotoKey, damagePhotoUrls, deliveryOutcomeLabel, isOpenDeliveryIssue, openDeliveryIssueSql,
   oneLineAddress, resolveStage, signedCopyUntil, tokenLooksValid, validateDeliveryPayload, zonesFromOverrides,
 } from "./driverTrack";
 
@@ -50,6 +51,22 @@ eq("issue SQL", DELIVERY_ISSUE_SQL, "(accepted <> 'yes' OR damages = 1)");
 eq("words: refused", issueWords({ accepted: "no", damages: false }), ["refused"]);
 eq("words: partial + damaged", issueWords({ accepted: "partial", damages: true }), ["partial", "damaged"]);
 eq("words: clean", issueWords({ accepted: "yes", damages: 0 }), []);
+
+// ---------------------------------------------------------------- trk-03 open issue (the one predicate)
+eq("open SQL", openDeliveryIssueSql(), "(accepted <> 'yes' OR damages = 1) AND ack_at IS NULL");
+eq("open SQL aliased", openDeliveryIssueSql("dr."), "(dr.accepted <> 'yes' OR dr.damages = 1) AND dr.ack_at IS NULL");
+eq("open: partial, not acked", isOpenDeliveryIssue({ accepted: "partial", damages: 0, ack_at: null }), true);
+eq("open: damaged, acked → closed", isOpenDeliveryIssue({ accepted: "yes", damages: 1, ack_at: "2026-12-14T10:00:00Z" }), false);
+eq("open: clean → never open", isOpenDeliveryIssue({ accepted: "yes", damages: 0, ack_at: null }), false);
+eq("outcome: clean", deliveryOutcomeLabel({ accepted: "yes", damages: 0 }), "Accepted");
+eq("outcome: partial + damaged", deliveryOutcomeLabel({ accepted: "partial", damages: true }), "Partial · Damaged");
+eq("outcome: refused", deliveryOutcomeLabel({ accepted: "no", damages: false }), "Refused");
+eq("photo urls", damagePhotoUrls("r1", JSON.stringify(["k1", "k2"])), ["/v2/api/delivery-reports/r1/photo/1", "/v2/api/delivery-reports/r1/photo/2"]);
+eq("photo urls: none", damagePhotoUrls("r1", null), []);
+eq("photo key n=2", damagePhotoKey(JSON.stringify(["k1", "k2"]), 2), "k2");
+eq("photo key out of range", damagePhotoKey(JSON.stringify(["k1"]), 2), null);
+eq("photo key n=0", damagePhotoKey(JSON.stringify(["k1"]), 0), null);
+eq("photo key bad JSON", damagePhotoKey("{", 1), null);
 
 // ---------------------------------------------------------------- maps
 const addr = { street: "12 Main St", street2: "", city: "Lakeland", state: "FL", zip: "33801" };

@@ -30,6 +30,8 @@ interface PhotoGalleryModalProps {
   addTo?: { assignmentId: string; jobId: string } | null;
   /** dock-05: called after at least one photo uploads, so the caller can refetch counts. */
   onPhotosAdded?: () => void;
+  /** trk-03: modal title (default "Loading photos"); the delivery report's damage photos pass their own. */
+  title?: string;
 }
 
 const defaultImageSrc = (photoId: string) => `/v2/api/loading-photos/${encodeURIComponent(photoId)}/image`;
@@ -42,6 +44,7 @@ export default function PhotoGalleryModal({
   startIndex,
   addTo,
   onPhotosAdded,
+  title = "Loading photos",
 }: PhotoGalleryModalProps) {
   const [photos, setPhotos] = useState<Photo[]>([]);
   const [index, setIndex] = useState(0);
@@ -147,7 +150,7 @@ export default function PhotoGalleryModal({
   const current = photos[index];
 
   return (
-    <Modal isOpen={!!jobId} onClose={onClose} title="Loading photos" size="lg">
+    <Modal isOpen={!!jobId} onClose={onClose} title={title} size="lg">
       {loading && <p className="text-sm text-muted">Loading photos…</p>}
       {error && <p className="text-sm text-[var(--danger-ink)]">{error}</p>}
       {!loading && !error && photos.length === 0 && (

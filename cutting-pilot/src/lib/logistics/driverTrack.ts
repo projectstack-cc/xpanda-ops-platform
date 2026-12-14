@@ -92,6 +92,46 @@ export function isDeliveryIssue(r: { accepted: string; damages: boolean | number
 }
 export const DELIVERY_ISSUE_SQL = "(accepted <> 'yes' OR damages = 1)";
 
+// trk-03: an OPEN delivery issue = an issue nobody has acknowledged. The ONE place this rule lives: the logistics
+// list chip, the panel's Acknowledge, and the manager home all use these two. `a` is a table alias with its dot
+// ("dr."), or "" for an unaliased delivery_reports.
+export function openDeliveryIssueSql(a = ""): string {
+  return `(${a}accepted <> 'yes' OR ${a}damages = 1) AND ${a}ack_at IS NULL`;
+}
+export function isOpenDeliveryIssue(r: { accepted: string; damages: boolean | number; ack_at: string | null | undefined }): boolean {
+  return isDeliveryIssue(r) && !r.ack_at;
+}
+
+/** trk-03: "Refused", "Partial · Damaged", "Damaged", or "Accepted" for a clean delivery. */
+export function deliveryOutcomeLabel(r: { accepted: string; damages: boolean | number }): string {
+  const w = issueWords(r);
+  if (w.length === 0) return "Accepted";
+  return w.map((x) => x.charAt(0).toUpperCase() + x.slice(1)).join(" · ");
+}
+
+/** trk-03: the damage photos' URLs (`/v2/api/delivery-reports/:id/photo/:n`, n from 1). R2 keys never leave the server. */
+export function damagePhotoUrls(reportId: string, keysJson: string | null | undefined): string[] {
+  let keys: unknown = [];
+  try {
+    keys = keysJson ? JSON.parse(keysJson) : [];
+  } catch {
+    keys = [];
+  }
+  const n = Array.isArray(keys) ? keys.filter((k) => typeof k === "string").length : 0;
+  return Array.from({ length: n }, (_, i) => `/v2/api/delivery-reports/${encodeURIComponent(reportId)}/photo/${i + 1}`);
+}
+
+/** trk-03: the R2 key of damage photo `n` (from 1), or null. */
+export function damagePhotoKey(keysJson: string | null | undefined, n: number): string | null {
+  try {
+    const keys = keysJson ? JSON.parse(keysJson) : [];
+    if (!Array.isArray(keys) || !Number.isInteger(n) || n < 1 || n > keys.length) return null;
+    return typeof keys[n - 1] === "string" ? keys[n - 1] : null;
+  } catch {
+    return null;
+  }
+}
+
 /** "refused" / "partial" / "damaged", combined ("partial, damaged"). Empty for a clean delivery. */
 export function issueWords(r: { accepted: string; damages: boolean | number }): string[] {
   const out: string[] = [];

@@ -136,9 +136,12 @@ export default function ShipmentDashboard({
   const lastPanelShipmentRef = useRef<ShipmentListItem | null>(null);
   // lgx-c-03: bumped when a row's "Time changed" pill opens the panel (it scrolls to Shipping).
   const [panelScrollNonce, setPanelScrollNonce] = useState(0);
-  const openPanel = useCallback((s: ShipmentListItem, opts?: { shipping?: boolean }) => {
+  // trk-03: bumped when a row's "Delivery problem" chip opens the panel (it scrolls to Delivery).
+  const [deliveryScrollNonce, setDeliveryScrollNonce] = useState(0);
+  const openPanel = useCallback((s: ShipmentListItem, opts?: { shipping?: boolean; delivery?: boolean }) => {
     setPanelKey(s.entry_key ?? s.id);
     if (opts?.shipping) setPanelScrollNonce((n) => n + 1);
+    if (opts?.delivery) setDeliveryScrollNonce((n) => n + 1);
   }, []);
   // chg-03: open logistics change warnings (polled 60 s) → sticky banner, row chips, the panel's Changes.
   // A banner click opens the order's first shipment row (this week's list, else the calendar's, else a
@@ -792,6 +795,7 @@ export default function ShipmentDashboard({
         onGenerateBol={setGenerateJobId}
         onChanged={handleShipDaysSaved}
         scrollNonce={panelScrollNonce}
+        deliveryScrollNonce={deliveryScrollNonce}
         changeAlerts={panelShipment?.job_id ? changeAlerts.byJobId.get(panelShipment.job_id) : undefined}
         canAckLines={canEditDashboard}
         changesScroll={changesScroll}

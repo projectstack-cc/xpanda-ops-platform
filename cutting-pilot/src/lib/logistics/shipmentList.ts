@@ -4,6 +4,7 @@
 // per-load ship-day expansion as the logistics list.
 import type { D1Database } from "@cloudflare/workers-types";
 import type { LoadDayRow } from "./splitDays";
+import { openDeliveryIssueSql } from "./driverTrack";
 
 // archived-hide-01: a job archived before departure (QB void, cancelled order) drops off the board;
 // shipped-then-archived jobs stay visible so delivered history is intact. NOT EXISTS (not j.archived_at)
@@ -39,6 +40,8 @@ export function listSelect(whereSql: string): string {
   // shipments.* already carries delivered_at (typed on ShipmentListItem since carrier-03).
   // dlv-04: delivery_time_changed = a sheet-driven delivery-time change nobody has acknowledged yet —
   // a correlated EXISTS, never a join (a join on job_load_times would multiply rows per load).
+  // trk-03: delivery_issue_open = a driver delivery report on the order that's refused / partial / damaged and not
+  // yet acknowledged (the "Delivery problem" chip) — also a correlated EXISTS.
   return `SELECT shipments.*, j.invoice_number,
                 j.ship_to_street, j.ship_to_city, j.ship_to_state, j.ship_to_zip,
                 j.trailer_group_id,
@@ -57,6 +60,8 @@ export function listSelect(whereSql: string): string {
                 (LOWER(TRIM(COALESCE(j.method, ''))) = 'customer pickup') AS is_customer_pickup,
                 (SELECT COALESCE(SUM(cc.fee_amount_cents), 0) FROM carrier_charges cc WHERE cc.job_id = shipments.job_id) AS carrier_charges_total_cents,
                 (SELECT COUNT(*) FROM carrier_charges cc WHERE cc.job_id = shipments.job_id) AS carrier_charges_count,
+                EXISTS (SELECT 1 FROM delivery_reports dr
+                         WHERE dr.job_id = shipments.job_id AND ${openDeliveryIssueSql("dr.")}) AS delivery_issue_open,
                 EXISTS (SELECT 1 FROM job_load_times t
                          WHERE t.job_id = shipments.job_id AND t.changed_at IS NOT NULL AND t.change_acked_at IS NULL) AS delivery_time_changed
            FROM shipments

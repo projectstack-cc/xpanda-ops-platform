@@ -27,6 +27,7 @@ import { isLoaded, isSisterCompanyDelivery } from "@/lib/logistics/toLoadSheet";
 import { addDaysEt, toEnterQueue } from "@/lib/orders/desk";
 import { fetchUnmatchedScheduleRows } from "@/lib/orders/deskDb";
 import { listPendingRows } from "@/lib/qb/review";
+import { issueWords, openDeliveryIssueSql } from "@/lib/logistics/driverTrack";
 
 // ------------------------------------------------------------------------------------------------ types
 
@@ -50,7 +51,8 @@ export interface ShipRow {
   customer_pickup: boolean;
 }
 
-export type AttentionKind = "order_change" | "to_enter" | "qb_review" | "shift_risk" | "shift_notes" | "no_eta" | "bol_email";
+// trk-03: delivery_issue = an open driver delivery report (refused / partial / damaged, not acknowledged).
+export type AttentionKind = "delivery_issue" | "order_change" | "to_enter" | "qb_review" | "shift_risk" | "shift_notes" | "no_eta" | "bol_email";
 
 export interface AttentionRow {
   kind: AttentionKind;
@@ -61,6 +63,8 @@ export interface AttentionRow {
   href: string;
   /** Order changes with open BOL alerts: "Reprint BOL" → /v2/logistics. */
   extra?: { label: string; href: string };
+  /** trk-03 delivery_issue rows: the parts the UI words per language ("INV n — refused · load x of y"). */
+  issue?: { invoice: string | null; words: string[]; load: number | null; loads: number | null };
 }
 
 export type CuttingLine = "Main Line" | "Blue Line" | "Cross Cutter" | "Hole Cutter";
@@ -156,7 +160,8 @@ export function shipTime(deliveryTime: string | null | undefined, day: string): 
 }
 
 export const ATTENTION_ORDER: AttentionKind[] = [
-  "order_change", "to_enter", "qb_review", "shift_risk", "shift_notes", "no_eta", "bol_email",
+  // trk-03: a refused / damaged truck outranks everything else.
+  "delivery_issue", "order_change", "to_enter", "qb_review", "shift_risk", "shift_notes", "no_eta", "bol_email",
 ];
 export const ATTENTION_LIST_CAP = 5;
 
@@ -175,6 +180,30 @@ export function capRows(rows: AttentionRow[], moreHref: string, cap = ATTENTION_
 /** A count row, or nothing when the count is 0. */
 export function countRow(kind: AttentionKind, count: number, label: string, href: string, detail = ""): AttentionRow[] {
   return count > 0 ? [{ kind, label, detail, count, href }] : [];
+}
+
+export interface DeliveryIssueJobRow {
+  job_id: string | null;
+  invoice_number: string | null;
+  load_number: number | null;
+  load_count: number | null;
+  accepted: string;
+  damages: number | boolean;
+}
+
+/** trk-03: one row per open delivery report (newest first): "INV n — refused · load x of y" → that order's panel. */
+export function deliveryIssueRows(rows: DeliveryIssueJobRow[]): AttentionRow[] {
+  return rows.map((r) => {
+    const words = issueWords(r);
+    const load = r.load_number != null && r.load_count ? ` · load ${r.load_number} of ${r.load_count}` : "";
+    return {
+      kind: "delivery_issue" as const,
+      label: `INV ${r.invoice_number || "—"} — ${words.join(", ")}${load}`,
+      detail: "",
+      href: r.job_id ? `/v2/logistics?job=${encodeURIComponent(r.job_id)}` : "/v2/logistics",
+      issue: { invoice: r.invoice_number, words, load: r.load_number, loads: r.load_count },
+    };
+  });
 }
 
 export interface AlertJobRow {
@@ -317,6 +346,18 @@ export async function loadShipments(
 }
 
 // ------------------------------------------------------------------------------------------------ attention
+
+async function deliveryIssues(DB: D1Database): Promise<AttentionRow[]> {
+  const { results } = await DB.prepare(
+    `SELECT dr.job_id, j.invoice_number, dr.load_number, b.load_count, dr.accepted, dr.damages
+       FROM delivery_reports dr
+       LEFT JOIN jobs j ON j.id = dr.job_id
+       LEFT JOIN bols b ON b.id = dr.bol_id
+      WHERE ${openDeliveryIssueSql("dr.")}
+      ORDER BY dr.created_at DESC`
+  ).all<DeliveryIssueJobRow>();
+  return capRows(deliveryIssueRows(results ?? []), "/v2/logistics");
+}
 
 async function orderChanges(DB: D1Database): Promise<AttentionRow[]> {
   const { results } = await DB.prepare(
@@ -514,7 +555,7 @@ export async function loadManagerHome(DB: D1Database, nowMs: number): Promise<Ma
   const { today, tomorrow } = etDays(nowMs);
   const shift = currentShift(nowMs);
 
-  const [ships, changes, toEnter, qb, risk, notes, bolEmail, chunk] = await Promise.all([
+  const [ships, changes, toEnter, qb, risk, notes, bolEmail, chunk, deliveryIssueList] = await Promise.all([
     loadShipments(DB, today, tomorrow),
     orderChanges(DB),
     toEnterCount(DB, today),
@@ -523,6 +564,7 @@ export async function loadManagerHome(DB: D1Database, nowMs: number): Promise<Ma
     loadUnviewedNotes(DB),
     bolEmailPending(DB),
     chunkCards(DB, nowMs),
+    deliveryIssues(DB),
   ]);
   const guillotine = await guillotineCards(DB, risk, nowMs);
 
@@ -531,6 +573,7 @@ export async function loadManagerHome(DB: D1Database, nowMs: number): Promise<Ma
     .reduce((n, r) => n + r.loads_total, 0);
 
   const attention = mergeAttention({
+    delivery_issue: deliveryIssueList,
     order_change: changes,
     to_enter: countRow("to_enter", toEnter, `${toEnter} to enter`, "/v2/orders"),
     qb_review: qb,

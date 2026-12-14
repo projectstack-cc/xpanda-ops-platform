@@ -7,6 +7,7 @@ import {
   ATTENTION_ORDER, capRows, countRow, currentShift, etDays, lineState, liveLoadsIn, mergeAttention, minutesSince,
   orderChangeRows, shipStatus, shipTime, type AlertJobRow, type AttentionRow,
 } from "./manager";
+import { deliveryIssueRows } from "./manager"; // trk-03
 
 const results: { name: string; pass: boolean; detail?: string }[] = [];
 function check(name: string, pass: boolean, detail?: string) {
@@ -65,11 +66,29 @@ const merged = mergeAttention({
   to_enter: [row("to_enter")],
   no_eta: [row("no_eta")],
   shift_risk: [row("shift_risk")],
+  delivery_issue: [row("delivery_issue", "d")],
 });
-eq("merge order", merged.map((r) => r.label), ["a", "b", "to_enter", "shift_risk", "shift_notes", "no_eta", "bol_email"]);
+eq("merge order", merged.map((r) => r.label), ["d", "a", "b", "to_enter", "shift_risk", "shift_notes", "no_eta", "bol_email"]);
 eq("merge omits empty kinds", merged.some((r) => r.kind === "qb_review"), false);
 eq("merge empty", mergeAttention({}), []);
-eq("order constant", ATTENTION_ORDER, ["order_change", "to_enter", "qb_review", "shift_risk", "shift_notes", "no_eta", "bol_email"]);
+eq("order constant", ATTENTION_ORDER, ["delivery_issue", "order_change", "to_enter", "qb_review", "shift_risk", "shift_notes", "no_eta", "bol_email"]);
+eq("delivery issue first", ATTENTION_ORDER[0], "delivery_issue");
+
+// ---------------------------------------------------------------- trk-03 delivery issue rows
+const di = deliveryIssueRows([
+  { job_id: "j9", invoice_number: "4600", load_number: 2, load_count: 3, accepted: "partial", damages: 1 },
+  { job_id: "j8", invoice_number: null, load_number: null, load_count: null, accepted: "no", damages: 0 },
+  { job_id: null, invoice_number: "4602", load_number: 1, load_count: 1, accepted: "yes", damages: true },
+]);
+eq("delivery issue label (load x of y)", di[0].label, "INV 4600 — partial, damaged · load 2 of 3");
+eq("delivery issue href → logistics deep link", di[0].href, "/v2/logistics?job=j9");
+eq("delivery issue parts", di[0].issue, { invoice: "4600", words: ["partial", "damaged"], load: 2, loads: 3 });
+eq("delivery issue refused, no load", di[1].label, "INV — — refused");
+eq("delivery issue no job → dashboard", di[2].href, "/v2/logistics");
+eq("delivery issue damaged only", di[2].issue?.words, ["damaged"]);
+eq("delivery issue kind", di.every((r) => r.kind === "delivery_issue"), true);
+const manyDi = deliveryIssueRows(Array.from({ length: 7 }, (_, i) => ({ job_id: `j${i}`, invoice_number: String(i), load_number: null, load_count: null, accepted: "no", damages: 0 })));
+eq("delivery issues use capRows", capRows(manyDi, "/v2/logistics").length, 6);
 eq("countRow 0 → nothing", countRow("to_enter", 0, "0", "/v2/orders"), []);
 eq("countRow 2", countRow("to_enter", 2, "2 to enter", "/v2/orders"), [{ kind: "to_enter", label: "2 to enter", detail: "", count: 2, href: "/v2/orders" }]);
 const seven = Array.from({ length: 7 }, (_, i) => row("qb_review", `q${i}`));

@@ -47,6 +47,7 @@ import type { JobAlerts } from "@/lib/changeAlerts/types";
 import IconAction from "./IconAction";
 import LoadingSheetButton from "./LoadingSheetButton";
 import SignedBolButton from "./SignedBolButton";
+import DeliveryReportsSection from "./DeliveryReportsSection";
 import { CustomerPickupBadge, DistanceEta, StatusBadge, entryLiveLoads, fmtDate } from "./ShipmentRow";
 import type { ShipmentDetail, ShipmentListItem, ShipmentLoad } from "./types";
 
@@ -105,6 +106,8 @@ export interface ShipmentPanelProps {
   onChanged: () => void;
   /** lgx-c-03: bumped when the row's "Time changed" pill opened the panel -- scroll to Shipping once loaded. */
   scrollNonce?: number;
+  /** trk-03: bumped when the row's "Delivery problem" chip opened the panel -- scroll to Delivery once loaded. */
+  deliveryScrollNonce?: number;
   /** chg-03: this order's open logistics change warnings (the dashboard's polled list). */
   changeAlerts?: JobAlerts;
   /** chg-03: logistics.dashboard edit -- "Acknowledge line changes". */
@@ -122,8 +125,10 @@ export default function ShipmentPanel(props: ShipmentPanelProps) {
   const [ackFlash, setAckFlash] = useState<string | null>(null);
   // lgx-c-03: the last scrollNonce acted on, so a refresh remount doesn't scroll again.
   const [scrolledNonce, setScrolledNonce] = useState(0);
+  const [deliveryScrolled, setDeliveryScrolled] = useState(0);
   if (!s) return null;
   const nonce = props.scrollNonce ?? 0;
+  const deliveryNonce = props.deliveryScrollNonce ?? 0;
   const entryKey = s.entry_key ?? s.id;
   return (
     <ShipmentPanelBody
@@ -134,6 +139,8 @@ export default function ShipmentPanel(props: ShipmentPanelProps) {
       onAcknowledged={() => setAckFlash(entryKey)}
       scrollToShipping={nonce > scrolledNonce}
       onScrolled={() => setScrolledNonce(nonce)}
+      scrollToDelivery={deliveryNonce > deliveryScrolled}
+      onDeliveryScrolled={() => setDeliveryScrolled(deliveryNonce)}
     />
   );
 }
@@ -154,6 +161,8 @@ function ShipmentPanelBody({
   onAcknowledged,
   scrollToShipping,
   onScrolled,
+  scrollToDelivery,
+  onDeliveryScrolled,
   changeAlerts,
   canAckLines = false,
   changesScroll = 0,
@@ -165,6 +174,8 @@ function ShipmentPanelBody({
   onAcknowledged: () => void;
   scrollToShipping: boolean;
   onScrolled: () => void;
+  scrollToDelivery: boolean;
+  onDeliveryScrolled: () => void;
 }) {
   const shipmentId = s.id;
   const jobId = s.job_id;
@@ -185,6 +196,8 @@ function ShipmentPanelBody({
   // lgx-c-04: the packing slip opens in DocumentViewerModal (the Job Board panel's viewer).
   const [slipOpen, setSlipOpen] = useState(false);
   const shippingRef = useRef<HTMLDivElement>(null);
+  // trk-03: the Delivery section (driver delivery reports); the row's "Delivery problem" chip scrolls here.
+  const deliveryRef = useRef<HTMLDivElement>(null);
 
   // lgx-c-03: opened from the row's "Time changed" pill -- same scroll as the heading chip, once the
   // Shipping section exists.
@@ -192,6 +205,13 @@ function ShipmentPanelBody({
   // (load times, parts) arrive, so the body is still too short to bring Shipping to the top. For up to
   // 2s it re-aligns whenever the body grows, and stops as soon as the user scrolls themselves.
   const hasDetail = detail !== null;
+  const hasReports = (detail?.delivery_reports?.length ?? 0) > 0;
+  useEffect(() => {
+    if (!scrollToDelivery || !hasDetail) return;
+    onDeliveryScrolled();
+    deliveryRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [scrollToDelivery, hasDetail, hasReports]);
   const followStopRef = useRef<() => void>(() => {});
   useEffect(() => () => followStopRef.current(), []);
   useEffect(() => {
@@ -463,6 +483,16 @@ function ShipmentPanelBody({
                 onAcked={() => onChangeAlertsChanged?.()}
                 scrollRequest={changesScroll}
                 onScrolled={onChangesScrolled}
+              />
+            )}
+            {jobId && detail.delivery_reports && detail.delivery_reports.length > 0 && (
+              <DeliveryReportsSection
+                reports={detail.delivery_reports}
+                jobId={jobId}
+                hasSignedBol={Boolean(s.has_signed_bol)}
+                canAck={canAckLines}
+                onAcked={onChanged}
+                sectionRef={deliveryRef}
               />
             )}
             <Section title="Destination">

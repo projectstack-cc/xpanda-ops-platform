@@ -121,6 +121,8 @@ const PERMISSION_MAP: Array<{ prefix: string; keys: string[] }> = [
   { prefix: "/v2/api/qb", keys: ["jobs"] },
   { prefix: "/v2/api/jobs", keys: ["jobs", "logistics.loading"] },
   { prefix: "/v2/api/shipments", keys: ["logistics.dashboard"] },
+  // trk-03: delivery-report damage photos (GET, view) and Acknowledge (POST, edit) — same key as the shipment detail.
+  { prefix: "/v2/api/delivery-reports", keys: ["logistics.dashboard"] },
   { prefix: "/v2/logistics/bol-email", keys: ["logistics.bol"] },
   { prefix: "/v2/logistics", keys: ["logistics.dashboard"] },
 ];

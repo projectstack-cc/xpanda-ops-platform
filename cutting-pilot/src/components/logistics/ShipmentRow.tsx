@@ -131,8 +131,9 @@ interface ShipmentRowProps {
   shipment: ShipmentListItem;
   onViewBol: (jobId: string) => void;
   onGenerateBol: (jobId: string) => void;
-  /** opts.shipping: opened from the "Time changed" pill -- the panel scrolls to Shipping. */
-  onOpen: (shipment: ShipmentListItem, opts?: { shipping?: boolean }) => void;
+  /** opts.shipping: opened from the "Time changed" pill -- the panel scrolls to Shipping. opts.delivery (trk-03):
+   * from the "Delivery problem" chip -- the panel scrolls to Delivery. */
+  onOpen: (shipment: ShipmentListItem, opts?: { shipping?: boolean; delivery?: boolean }) => void;
   /** lgx-c-02: this row's shipment is open in the side panel. */
   selected?: boolean;
   layout?: ShipmentRowLayout;
@@ -202,6 +203,22 @@ export default function ShipmentRow({
       </span>
     </button>
   );
+  // trk-03: an open driver delivery issue (refused / partial / damaged, not acknowledged) — red, styled like
+  // "Changed"; opens the panel scrolled to Delivery.
+  const deliveryChip = Boolean(s.delivery_issue_open) && s.job_id && (
+    <button
+      type="button"
+      onClick={() => onOpen(s, { delivery: true })}
+      data-testid="delivery-problem-chip"
+      className="relative z-10 inline-flex items-center cursor-pointer rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand)]"
+      aria-label="Delivery problem — show details"
+    >
+      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-xs font-semibold whitespace-nowrap bg-[var(--danger-soft-bg)] text-danger-ink border border-[var(--danger-soft-border)]">
+        <AlertTriangle size={12} aria-hidden="true" />
+        Delivery problem
+      </span>
+    </button>
+  );
   const changedChip = changeMark && (
     <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-xs font-semibold whitespace-nowrap bg-[var(--warn-bg)] text-[var(--warn-text)] border border-[var(--warn-border)]">
       <AlertTriangle size={12} aria-hidden="true" />
@@ -248,7 +265,7 @@ export default function ShipmentRow({
           </>,
           "w-full"
         )}
-        {changedChip && <div className="mt-1">{changedChip}</div>}
+        {(changedChip || deliveryChip) && <div className="mt-1 flex flex-wrap gap-1">{deliveryChip}{changedChip}</div>}
       </div>
       <div className="min-w-0 text-sm text-text">
         <div>{dayDate}</div>
@@ -302,6 +319,7 @@ export default function ShipmentRow({
               </span>
             </>
           )}
+          {deliveryChip}
           {changedChip}
           {!(isPickup && !s.carrier) && <span className="text-sm text-text">{carrier}</span>}
           {isPickup && <CustomerPickupBadge />}
@@ -363,6 +381,7 @@ export default function ShipmentRow({
             distanceText,
           ])}
         </span>
+        {deliveryChip}
         {changedChip}
         {isPickup && <CustomerPickupBadge />}
         {live}
