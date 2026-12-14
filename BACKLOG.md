@@ -167,7 +167,13 @@ Scope: Claude project `claude/home-nav-scope.md` + `claude/shell-phase-inventory
 - [ ] **home-02 follow-up — Hole Cutter card has no progress.** `hc_slots` has no job, target or queue, so the card shows
   only running/idle. Needs a data-model decision (per-session counts) before it can show a bar.
 - [ ] **Account, legal, track** — port `account/password.html`, `legal/`, and the public `track/index.html` (needs a
-  public-route exemption in `middleware.ts`).
+  public-route exemption in `middleware.ts`). **Track in progress (trk-01…04):** trk-01 shipped the v2 API
+  (`/v2/api/public/track/:token`), `delivery_reports` and the middleware exemption; trk-02 page, trk-03 office flags,
+  trk-04 cutover to come.
+- [ ] **trk-01 follow-up — driver page zones for BOLs without a zone snapshot.** The track lookup reads a load's zones
+  from its BOL's `render_overrides.zoneColumns.zoneData` (written when a zoned truck's BOL is generated in v2). A zoned
+  order whose BOL has no snapshot (legacy-generated, or generated before lbz-bol-02) shows no zones on the driver page.
+  Fixing it needs the Load Builder pack server-side; decide whether it's worth it.
 - [ ] **Bell / push / PWA** — `sw.js`, `manifest.json` (its `start_url` is still `/`, which now hops through the stub to
   `/v2`), and `shared/notif-bell.js` (v2 loads it via `NotificationBell`) move to v2.
 - [ ] **API port** — the remaining legacy `/api/*` routes v2 still calls (`/api/jobs*`, `/api/auth*`, `/api/parts`,

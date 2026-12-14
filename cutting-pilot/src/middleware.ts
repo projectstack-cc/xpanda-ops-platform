@@ -211,6 +211,22 @@ export async function middleware(request: NextRequest) {
   const url = new URL(request.url);
   const isApi = url.pathname.startsWith("/v2/api/");
 
+  // trk-01: driver track (the QR on every BOL) — public by design. The BOL access token in the URL is the
+  // credential and every handler validates it. EXACTLY the page /v2/track(/…) and the API /v2/api/public/track/…
+  // — never a general /v2/api/public prefix. No X-User-* headers are injected, and any a client sends are
+  // stripped; the public handlers never read them.
+  if (
+    url.pathname === "/v2/track" ||
+    url.pathname.startsWith("/v2/track/") ||
+    url.pathname.startsWith("/v2/api/public/track/")
+  ) {
+    const publicHeaders = new Headers(request.headers);
+    for (const k of Array.from(publicHeaders.keys())) {
+      if (k.toLowerCase().startsWith("x-user-")) publicHeaders.delete(k);
+    }
+    return NextResponse.next({ request: { headers: publicHeaders } });
+  }
+
   // qb-02: Intuit webhook — unauthenticated by necessity; HMAC-verified (fail closed) in the handler.
   // EXACT path + POST only. Do not widen to a prefix.
   if (url.pathname === "/v2/api/qb/webhook" && request.method === "POST") {

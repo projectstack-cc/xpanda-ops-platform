@@ -53,6 +53,7 @@ export const NOTIFICATION_TYPES: readonly { key: string; label: string }[] = [
   { key: "loading.loaded",      label: "Trailer loaded" },
   { key: "loading.in_transit",  label: "Trailer in transit" },
   { key: "loading.delivered",   label: "Delivery confirmed" },
+  { key: "loading.delivery_issue", label: "Delivery problem (refused / partial / damaged)" },
   { key: "carrier.fees_added",  label: "Carrier fees added" },
   { key: "qb.review",           label: "QuickBooks change to review" },
   { key: "qb.error",            label: "QuickBooks sync error" },
