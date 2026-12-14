@@ -166,11 +166,9 @@ Scope: Claude project `claude/home-nav-scope.md` + `claude/shell-phase-inventory
   at the two `ROW_NUMBER()` "last session" queries (they scan all closed cutting/chunk sessions).
 - [ ] **home-02 follow-up — Hole Cutter card has no progress.** `hc_slots` has no job, target or queue, so the card shows
   only running/idle. Needs a data-model decision (per-session counts) before it can show a bar.
-- [ ] **Account, legal, track** — port `account/password.html`, `legal/`, and the public `track/index.html` (needs a
-  public-route exemption in `middleware.ts`). **Track in progress (trk-01…04):** trk-01 shipped the v2 API
-  (`/v2/api/public/track/:token`), `delivery_reports` and the middleware exemption; trk-02 shipped the page
-  `/v2/track/:token` (dark); trk-03 shipped the office flags (logistics Delivery section + chip, manager-home row);
-  trk-04 cutover to come (after Steve's phone test).
+- [ ] **Account, legal** — port `account/password.html` and `legal/`. (Track is done, trk-01…04: v2 API + per-load
+  `delivery_reports`, the `/v2/track/:token` driver page, office flags, and the cutover — `track/index.html` is now a
+  redirect stub to `/v2/track/<token>`; the original is in `track/_archived/`.)
 - [ ] **trk-03 follow-up — a delivery-issues report in /v2/reports**, if Steve wants the history (every refused /
   partial / damaged delivery, acknowledged or not, from `delivery_reports`).
 - [ ] **trk-02 follow-up — native-speaker review of `track.*` ES/HT** (`lib/i18n.ts`, the driver track page).
@@ -186,6 +184,8 @@ Scope: Claude project `claude/home-nav-scope.md` + `claude/shell-phase-inventory
 - [ ] **API port** — the remaining legacy `/api/*` routes v2 still calls (`/api/jobs*`, `/api/auth*`, `/api/parts`,
   `/api/loading-assignments*`, `/api/load-builder-skus`, `/api/combos`, `/api/address`, `/api/assignable-users`,
   `/api/public`).
+  - Retire legacy `/api/public/bol-*` once Carrier View's upload moves to `/v2/api/public/track` (carrier upload
+    source). (trk-04)
 - [ ] **Auth** — port login + cookie issuance into v2. This retires the auth bridge's "read, not handshake" constraint (§9a #3).
 - [ ] **home-01 follow-up — "My day" with only the notes callout leaves a blank left half** (the usual manager case:
   unread notes, no tasks). Let the callout fill the card when there are no tasks (home-02's panels don't change this; safety no longer appears).
@@ -196,6 +196,9 @@ Scope: Claude project `claude/home-nav-scope.md` + `claude/shell-phase-inventory
   `cutting-pilot/wrangler.toml` removes the hop; it's a prod routing change, so ship and check it on its own.
 - [ ] **Stubs & hosting** — retire the legacy redirect stubs (`/`, `/manufacturing/`, `/jobs/`, `/logistics/`, `/qc/`,
   `/reports/`, `/production/`…), then `_worker.js` and the Pages project.
+  - **`/track/*` must become a v2 route** when Pages retires (trk-04): every printed/emailed BOL QR is
+    `/track/<token>` (both `bolShared.ts` and `bol-shared.js` still print it, on purpose), served today by the
+    `track/index.html` redirect stub. Add a `/track/*` worker route (or a Next redirect) before turning Pages off.
 
 ---
 
