@@ -5,7 +5,7 @@
 // Real UTC instants: 2026-12-09 is a Wednesday (EST, UTC−5); 2026-10-07 a Wednesday (EDT, UTC−4).
 import {
   ATTENTION_ORDER, capRows, countRow, currentShift, etDays, lineState, liveLoadsIn, mergeAttention, minutesSince,
-  orderChangeRows, shipStatus, shipTime, type AlertJobRow, type AttentionRow,
+  orderChangeRows, riskWindowOpen, shipStatus, shipTime, type AlertJobRow, type AttentionRow,
 } from "./manager";
 import { deliveryIssueRows } from "./manager"; // trk-03
 
@@ -55,6 +55,13 @@ eq("shift 22:29 → 2nd", currentShift(at("2026-12-10T03:29Z")), "2nd");
 eq("shift 22:30 → null", currentShift(at("2026-12-10T03:30Z")), null);
 eq("shift EDT 06:00 → 1st", currentShift(at("2026-10-07T10:00Z")), "1st");
 eq("shift Saturday → null", currentShift(at("2026-12-12T15:00Z")), null);
+eq("risk window 1st 12:29 → closed", riskWindowOpen(at("2026-12-09T17:29Z"), "1st"), false);
+eq("risk window 1st 12:30 → open", riskWindowOpen(at("2026-12-09T17:30Z"), "1st"), true);
+eq("risk window 1st 14:29 → open", riskWindowOpen(at("2026-12-09T19:29Z"), "1st"), true);
+eq("risk window 2nd 14:30 → closed", riskWindowOpen(at("2026-12-09T19:30Z"), "2nd"), false);
+eq("risk window 2nd 20:30 → open", riskWindowOpen(at("2026-12-10T01:30Z"), "2nd"), true);
+eq("risk window no shift → closed", riskWindowOpen(at("2026-12-09T17:30Z"), null), false);
+eq("risk window EDT 1st 12:30 → open", riskWindowOpen(at("2026-10-07T16:30Z"), "1st"), true);
 
 // ---------------------------------------------------------------- attention: order + omission
 const row = (kind: AttentionRow["kind"], label: string = kind): AttentionRow => ({ kind, label, detail: "", href: "/x" });

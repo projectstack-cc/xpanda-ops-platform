@@ -10842,6 +10842,8 @@ current series).
 
 ## Admin / Platform
 
+- **home-03 — Manager home "Cutting at risk" only in the last 2 h of the shift.** The KPI, the Main/Blue Line card's `at_risk` state and the needs-attention `shift_risk` rows used the shift-risk job set for the whole shift, so the KPI was red from 6:00 AM most days, while the real alert (`shiftRiskCron.ts`) only fires at T-2h (`T_MINUS_MIN = 120`). Now they match it: new pure `riskWindowOpen(nowMs, shift)` in `lib/home/manager.ts` (open from shift end − 120 min until shift end: 1st 12:30–2:30 PM, 2nd 8:30–10:30 PM ET); `loadManagerHome` empties `atRisk` outside it (`riskNow`), feeding `guillotineCards`, the `shift_risk` rows and `cuttingAtRisk`. `onShift` / jobs left this shift still counts the whole shift. Route header comment updated. No migration, permission, middleware, nav or UI change. Checks: manager selfcheck 66/66 (+7 window checks incl. EDT), tsc clean, `cf-build` green.
+
 - **trk-03 (cross-ref)** — manager home: new `delivery_issue` attention rows, first in the list (refused / partial / damaged driver deliveries not yet acknowledged; "INV n — partial, damaged · load x of y" → `/v2/logistics?job=…`). See `## Logistics (v2)`.
 
 - **lgx-deep-01 (cross-ref)** — manager-home shipment rows now open `/v2/logistics?job=…&entry=…` (that order's panel) and the order-change "Reprint BOL" link opens `/v2/logistics?job=…&changes=1`. See `## Logistics (v2)`.

@@ -22,6 +22,8 @@
 //
 // Shift: shiftRisk.SHIFTS on work days, 1st 06:00–14:30 / 2nd 14:00–22:30 ET; the 14:00–14:30 overlap counts as 1st.
 // Outside both (3rd shift, nights, weekends) `shift` is null and nothing is at risk.
+// home-03: inside a shift, at_risk / the KPI / shift_risk rows apply only in its last 2 h (riskWindowOpen, = the
+// alert's T-2h window); jobs_left_this_shift still counts the whole shift.
 import { NextResponse } from "next/server";
 import { getEnv } from "@/lib/db";
 import { loadManagerHome } from "@/lib/home/manager";

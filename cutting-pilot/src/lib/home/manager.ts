@@ -12,7 +12,7 @@
 // All dates are America/New_York; `now` is always passed in.
 import type { D1Database } from "@cloudflare/workers-types";
 import { ON_SCHEDULE_SQL, openFilterSql } from "@/lib/changeAlertsApi";
-import { SHIFTS, WORK_DAYS, etParts, type ShiftKey } from "@/lib/cutting/shiftRisk";
+import { SHIFTS, T_MINUS_MIN, WORK_DAYS, etParts, type ShiftKey } from "@/lib/cutting/shiftRisk";
 import {
   allByJobIds, cuttingFinished, jobsLastOn, loadCandidateJobs, loadLineCounts, type CandidateJob,
 } from "@/lib/cutting/shiftRiskJobs";
@@ -118,6 +118,17 @@ export function etDays(nowMs: number): { today: string; tomorrow: string } {
  * 14:00–14:30 overlap stays "1st" until the 1st shift ends (its at-risk jobs are the ones due). 3rd shift, nights and
  * weekends → null (the panel shows no shift; nothing is at risk).
  */
+/**
+ * home-03: the at-risk window. It matches the shift-risk alert's T-2h checkpoint (shiftRisk.T_MINUS_MIN): open from
+ * shift end − 120 min until shift end (1st 12:30–14:30, 2nd 20:30–22:30 ET). Before that, nothing on the home page is
+ * "at risk", so the KPI isn't red for the whole shift. No shift on the floor → closed.
+ */
+export function riskWindowOpen(nowMs: number, shift: ManagerShift | null): boolean {
+  if (!shift) return false;
+  const { minutes } = etParts(new Date(nowMs));
+  return minutes >= SHIFTS[shift].end - T_MINUS_MIN && minutes < SHIFTS[shift].end;
+}
+
 export function currentShift(nowMs: number): ManagerShift | null {
   const { minutes, weekday } = etParts(new Date(nowMs));
   if (!WORK_DAYS.has(weekday)) return null;
@@ -409,6 +420,7 @@ export interface ShiftRisk { shift: ManagerShift | null; atRisk: CandidateJob[];
  * At risk = the shift-risk alert's set for the shift on the floor: active jobs whose LAST assigned shift is this shift
  * and whose cutting isn't finished (cuttingFinished). `onShift` = unfinished jobs with ANY chip for this shift
  * (the "jobs left" pool). No shift on the floor → both empty.
+ * home-03: loadManagerHome empties `atRisk` outside riskWindowOpen (the alert's last-2-h window); `onShift` is untouched.
  */
 export async function loadShiftRisk(DB: D1Database, shift: ManagerShift | null): Promise<ShiftRisk & { counts: Map<string, { n: number; complete: number }> }> {
   if (!shift) return { shift, atRisk: [], onShift: [], counts: new Map() };
@@ -566,7 +578,9 @@ export async function loadManagerHome(DB: D1Database, nowMs: number): Promise<Ma
     chunkCards(DB, nowMs),
     deliveryIssues(DB),
   ]);
-  const guillotine = await guillotineCards(DB, risk, nowMs);
+  // home-03: at risk only inside the last 2 h of the shift (the alert's window); onShift / jobs-left unchanged.
+  const riskNow: typeof risk = riskWindowOpen(nowMs, shift) ? risk : { ...risk, atRisk: [] };
+  const guillotine = await guillotineCards(DB, riskNow, nowMs);
 
   const noEtaLoads = [...ships.today, ...ships.tomorrow]
     .filter((r) => !r.time && r.status !== "marina" && r.status !== "shipped" && !r.customer_pickup)
@@ -578,7 +592,7 @@ export async function loadManagerHome(DB: D1Database, nowMs: number): Promise<Ma
     to_enter: countRow("to_enter", toEnter, `${toEnter} to enter`, "/v2/orders"),
     qb_review: qb,
     shift_risk: capRows(
-      risk.atRisk.map((j) => ({ kind: "shift_risk" as const, label: `INV ${j.invoiceNumber || "—"}`, detail: j.customer || "", href: "/v2/cutting" })),
+      riskNow.atRisk.map((j) => ({ kind: "shift_risk" as const, label: `INV ${j.invoiceNumber || "—"}`, detail: j.customer || "", href: "/v2/cutting" })),
       "/v2/cutting"
     ),
     shift_notes: countRow("shift_notes", notes.count, `${notes.count} unviewed shift notes`, "/v2/notes", notes.latestSubject ?? ""),
@@ -594,7 +608,7 @@ export async function loadManagerHome(DB: D1Database, nowMs: number): Promise<Ma
       ordersToday: new Set(ships.today.map((r) => r.job_id ?? r.entry_key)).size,
       loadedOrShipped: ships.today.reduce((n, r) => n + Math.min(r.loads_loaded, r.loads_total), 0),
       liveToday: ships.liveLoadsToday,
-      cuttingAtRisk: risk.atRisk.length,
+      cuttingAtRisk: riskNow.atRisk.length,
       attention: attention.length,
     },
     shipments: { today: ships.today, tomorrow: ships.tomorrow },
