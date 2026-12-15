@@ -39,6 +39,7 @@ import { LiveLoadChip, LiveLoadPill, liveTimeLabel } from "@/components/LiveLoad
 import type { LoadTimeRow } from "@/components/orders/LoadTimesEditor";
 import { formatEtDateTime } from "@/lib/etDateTime";
 import { formatUsdCents } from "@/lib/money";
+import type { JobRates, LoadRate } from "@/lib/logistics/rateEstimate";
 import ChangesSection from "@/components/changeAlerts/ChangesSection";
 import OrderLinksSection from "@/components/board/OrderLinksSection";
 import OffloadZonesSection from "@/components/board/OffloadZonesSection";
@@ -99,6 +100,8 @@ export interface ShipmentPanelProps {
   canEditBol: boolean;
   /** lgx-link-02: jobs.archive edit (trailer group, stops, zones) -- boardPermissions(...).canEditJob. */
   canEditJob?: boolean;
+  /** rate-01: logistics.dashboard view (Invoice Analytics audience) -- shows estimated Seal freight per load. */
+  canSeeRates?: boolean;
   onEdit: (shipment: ShipmentListItem) => void;
   onViewBol: (jobId: string) => void;
   onGenerateBol: (jobId: string) => void;
@@ -153,6 +156,7 @@ function ShipmentPanelBody({
   canUseLoadBuilder,
   canEditBol,
   canEditJob = false,
+  canSeeRates = false,
   onEdit,
   onViewBol,
   onGenerateBol,
@@ -193,6 +197,23 @@ function ShipmentPanelBody({
   const [ackBusy, setAckBusy] = useState(false);
   const [ackError, setAckError] = useState<string | null>(null);
   const [showAllParts, setShowAllParts] = useState(false);
+  // rate-01: estimated Seal freight per load. Best-effort: any failure just shows nothing.
+  const [rates, setRates] = useState<JobRates | null>(null);
+  useEffect(() => {
+    if (!canSeeRates || !jobId) return;
+    let cancelled = false;
+    fetch(`/v2/api/logistics/rate-estimate?jobId=${encodeURIComponent(jobId)}`, { credentials: "same-origin" })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((b) => {
+        if (!cancelled && b?.ok) setRates(b as JobRates);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [canSeeRates, jobId]);
+  const rateFor = (n: number): LoadRate | undefined => rates?.loads.find((l) => l.load_number === n && l.estimate);
+  const dollars = (x: number) => `$${Math.round(x).toLocaleString("en-US")}`;
   // lgx-c-04: the packing slip opens in DocumentViewerModal (the Job Board panel's viewer).
   const [slipOpen, setSlipOpen] = useState(false);
   const shippingRef = useRef<HTMLDivElement>(null);
@@ -599,6 +620,20 @@ function ShipmentPanelBody({
                             <span>Ships {fmtDay(ld.load_ship_date)}</span>
                           )}
                           {deliveredAt && <span>Delivered {deliveredAt}</span>}
+                          {(() => {
+                            const r = rateFor(n)?.estimate;
+                            if (!r) return null;
+                            const tip =
+                              r.basis === "zip"
+                                ? `Median of the last ${r.samples} Seal charges to this ZIP${r.latest ? ` (latest ${fmtDay(r.latest)})` : ""}. Estimate only — not a quote.`
+                                : "No recent Seal charges to this ZIP — ballpark from driving distance. Estimate only — not a quote.";
+                            return (
+                              <span title={tip}>
+                                Est. freight <span className="text-text font-semibold">~{dollars(r.amount)}</span>
+                                {r.basis === "distance" && " ballpark"}
+                              </span>
+                            );
+                          })()}
                         </div>
                         {(ld.photos ?? []).length > 0 && (
                           <div className="flex flex-wrap gap-1.5">
@@ -649,6 +684,19 @@ function ShipmentPanelBody({
                     );
                   })}
                 </ul>
+                {(() => {
+                  const est = loads.map((ld) => rateFor(Number(ld.load_number) || 0)?.estimate).filter(Boolean) as NonNullable<LoadRate["estimate"]>[];
+                  if (est.length < 2) return null;
+                  const total = est.reduce((sum, e) => sum + e.amount, 0);
+                  const ballpark = est.some((e) => e.basis === "distance");
+                  return (
+                    <p className="text-xs text-muted pt-1" title="Sum of the per-load Seal estimates above. Estimate only — not a quote.">
+                      Est. Seal freight for {est.length} loads{" "}
+                      <span className="text-text font-semibold tabular-nums">~{dollars(total)}</span>
+                      {ballpark && " ballpark"}
+                    </p>
+                  );
+                })()}
                 {s.day_loads && allLoads.length > loads.length && (
                   <p className="text-xs text-muted">The order&apos;s other loads ship on another day; they have their own row.</p>
                 )}

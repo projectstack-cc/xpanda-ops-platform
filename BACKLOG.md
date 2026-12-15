@@ -516,6 +516,8 @@ Scope: Claude project `claude/home-nav-scope.md` + `claude/shell-phase-inventory
 
 ## Logistics (v2)
 
+- [ ] **rate-01 follow-up — Rate estimate: shared-trailer (`trailer_group_id`) orders show no estimate — split one trailer's charge across its stops if wanted.**
+- [ ] **rate-01 follow-up — Rate estimate: accuracy depends on uploading each month's Seal invoice; ZIP history ages out after 180 days.**
 - [ ] **pflag-02 follow-up — Price flag: add the price-check column to the CSV/print export in InvoiceResultToolbar if the team wants it.**
 - [ ] **ors-01 follow-up — check BOLs generated Nov 30–Dec 14 2026 to new addresses for a missing fuel surcharge** (mileage was unavailable while ORS was down).
 - [ ] **lgx-link-02 follow-up — Zone edits after a BOL exists: consider a chg `bol` alert (needs the zones PUT ported to v2).** lgx-link-02 shows only a non-blocking notice in the shipment panel.

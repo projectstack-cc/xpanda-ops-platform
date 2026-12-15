@@ -790,6 +790,7 @@ export default function ShipmentDashboard({
         canUseLoadBuilder={canUseLoadBuilder}
         canEditBol={canEditBol}
         canEditJob={canEditJob}
+        canSeeRates={canSeeInvoiceAnalytics}
         onEdit={setEditingShipment}
         onViewBol={setViewerJobId}
         onGenerateBol={setGenerateJobId}
