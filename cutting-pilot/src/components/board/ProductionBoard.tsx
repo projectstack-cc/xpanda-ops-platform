@@ -259,7 +259,7 @@ export default function ProductionBoard({ userName, isAdmin, permissions }: Prod
   async function ensureAssignableUsers() {
     if (assignableUsers.length > 0) return;
     try {
-      const res = await fetch("/api/assignable-users");
+      const res = await fetch("/v2/api/assignable-users");
       const data = await res.json();
       if (res.ok && data.ok) setAssignableUsers(data.users || []);
     } catch {

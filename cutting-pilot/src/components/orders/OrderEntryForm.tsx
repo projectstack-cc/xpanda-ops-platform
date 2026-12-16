@@ -639,7 +639,7 @@ function setQtyAsBdftConvert(on: boolean) {
       packingSlipFilename, packingSlipBase64, offloadZonesEnabled,
     });
 
-    // ── Ship-to verification (Lob via legacy /api/address/validate) — fail-open ──
+    // ── Ship-to verification (Lob via /v2/api/address/validate, api-01) — fail-open ──
     if (hasFullShipTo(payload)) {
       const result = await validateShipTo(payload);
       let choice: "use" | "keep" | undefined;

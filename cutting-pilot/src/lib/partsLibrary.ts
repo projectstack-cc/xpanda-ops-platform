@@ -1,6 +1,6 @@
 // src/lib/partsLibrary.ts
-// lb-ui-10 Part A. Pure validation over /api/parts's own field/shape rules (_worker.js/routes/
-// production.js, handleApiParts), so PartsLibraryPanel.tsx can reject bad input client-side before
+// lb-ui-10 Part A. Pure validation over /v2/api/parts's own field/shape rules (_worker.js/routes/
+// production.js, handleApiParts; ported 1:1 to /v2/api/parts in api-01), so PartsLibraryPanel.tsx can reject bad input client-side before
 // round-tripping to the server. Deliberately mirrors handleApiParts's checks line-for-line rather
 // than inventing stricter or looser rules -- client and server must agree, or a client-accepted
 // submission could still 400 at the server, or vice versa.
@@ -254,4 +254,24 @@ export function groupByCategory(parts: PartRecord[]): { groups: Record<string, P
   }
   const keys = Object.keys(groups).sort((a, b) => a.localeCompare(b));
   return { groups, keys };
+}
+
+/** api-01: one `parts` row → the camelCase Load Builder SKU shape. 1:1 port of legacy `mapPartToSku`
+ *  (_worker.js/routes/bols.js); GET /v2/api/load-builder-skus returns an array of these. */
+export function mapPartToSku(row: Record<string, any>) {
+  return {
+    id: row.id,
+    name: row.name || row.part_number,
+    sku: row.part_number,
+    length: row.length_in,
+    width: row.width_in,
+    height: row.height_in,
+    weight: row.weight,
+    notes: row.notes,
+    color: row.color,
+    allowRotation: row.allow_rotation === 1,
+    category: row.category || "",
+    parent_group: row.parent_group || "",
+    bundleQty: row.bundle_qty || 0,
+  };
 }

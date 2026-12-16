@@ -125,7 +125,7 @@ const labelClass = "block text-xs font-semibold text-muted mb-1";
 
 const EMPTY_LINE: OrderLineItem = { part_number: "", description: "", quantity: "", dimensions: "", density: "" };
 
-// Module-level cache for /api/assignable-users (lazy, once per session — same trick
+// Module-level cache for /v2/api/assignable-users (lazy, once per session — same trick
 // ProductionBoard.tsx uses for the order panel; the row drop-down was removed in jbr-01).
 let assignableUsersCache: AssignableUser[] | null = null;
 
@@ -327,7 +327,7 @@ export default function OrderEditModal({ jobId, onClose, onSaved, isAdmin = fals
     })();
 
     if (!assignableUsersCache) {
-      fetch("/api/assignable-users")
+      fetch("/v2/api/assignable-users")
         .then((r) => r.json())
         .then((data) => {
           if (data?.ok) {

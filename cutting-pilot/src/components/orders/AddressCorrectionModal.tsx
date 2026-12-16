@@ -1,7 +1,7 @@
 "use client";
 // src/components/orders/AddressCorrectionModal.tsx
 // P430 — ship-to correction prompt for /v2/orders. Composes the shared <Modal>. Shows the
-// entered address beside the USPS-standardized suggestion (from Lob via /api/address/validate);
+// entered address beside the USPS-standardized suggestion (from Lob via /v2/api/address/validate);
 // the operator picks one. Ported 1:1 from jobs/index.html's openAddressCorrectionModal().
 import Modal from "@/components/Modal";
 

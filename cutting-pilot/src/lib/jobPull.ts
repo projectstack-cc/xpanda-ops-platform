@@ -160,8 +160,8 @@ export function colorForSkuId(skuId: string): string {
   return SKU_COLOR_PALETTE[Math.abs(hash) % SKU_COLOR_PALETTE.length];
 }
 
-// lb-ui-05/lb-ui-11: /api/load-builder-skus — a camelCase wrapper over the same `parts` D1 table
-// PartsLibraryPanel.tsx manages via /api/parts (partsLibrary.ts's own header comment) — already
+// lb-ui-05/lb-ui-11: /v2/api/load-builder-skus (api-01 port of legacy /api/load-builder-skus GET) — a camelCase wrapper over the same `parts` D1 table
+// PartsLibraryPanel.tsx manages via /v2/api/parts (partsLibrary.ts's own header comment) — already
 // returns records close enough to PackSku shape that coerceSku below only needs to validate/coerce
 // types, not remap field names. Originally local to JobPullModal.tsx (lb-ui-05); moved here so
 // lb-ui-11's parts-library-in-custom-builds picker (CustomizeEditor.tsx) can fetch the exact same
@@ -190,7 +190,7 @@ function coerceSku(raw: any): PackSku | null {
 }
 
 export async function fetchLoadBuilderSkus(): Promise<PackSku[]> {
-  const res = await fetch("/api/load-builder-skus");
+  const res = await fetch("/v2/api/load-builder-skus");
   const json = await res.json();
   if (!res.ok || !Array.isArray(json)) throw new Error("Couldn't load the SKU library.");
   return json.map(coerceSku).filter((s): s is PackSku => s !== null);
@@ -212,7 +212,7 @@ export class LibraryFetchError extends Error {
 }
 
 export async function fetchLibrarySkus(): Promise<LibrarySku[]> {
-  const res = await fetch("/api/load-builder-skus");
+  const res = await fetch("/v2/api/load-builder-skus");
   const json = await res.json().catch(() => null);
   if (!res.ok || !Array.isArray(json)) throw new LibraryFetchError("Couldn't load the parts library.", res.status);
   const out: LibrarySku[] = [];

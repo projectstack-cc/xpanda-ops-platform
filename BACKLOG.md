@@ -179,10 +179,18 @@ Scope: Claude project `claude/home-nav-scope.md` + `claude/shell-phase-inventory
 - [ ] **Bell / push / PWA** — `manifest.json`'s `start_url` is now `/v2/` (acct-01; `id`/`scope` stay `/`).
   `shared/notif-bell.js` (v2 loads it via `NotificationBell`) still moves to v2; the rest is folded into the API port
   item below.
-- [ ] **API port** — the remaining legacy `/api/*` routes v2 still calls (`/api/jobs*`, `/api/auth*`, `/api/parts`,
-  `/api/loading-assignments*`, `/api/load-builder-skus`, `/api/combos`, `/api/address`, `/api/assignable-users`,
-  `/api/public`). Also move `/api/notifications*` + `/api/push/*`, `sw.js` and `manifest.json` into v2 before
-  retiring Pages.
+- [ ] **API port** — the remaining legacy `/api/*` routes v2 still calls (`/api/jobs*`, `/api/auth*`,
+  `/api/loading-assignments*`, `/api/combos`, `/api/public`). Also move `/api/notifications*` + `/api/push/*`,
+  `sw.js` and `manifest.json` into v2 before retiring Pages.
+  - Ported (api-01): `/api/parts`, `/api/load-builder-skus` (GET), `/api/address/validate`, `/api/assignable-users`
+    → `/v2/api/*`. The legacy routes are still live; drop them with the stubs after a log check.
+  - `/api/bol-customers` and `load-builder-skus` POST/PUT/DELETE/`seed`/`all` have no v2 caller (only comments in
+    `BolGenerateModal.tsx`): confirm via logs and drop with the stubs instead of porting. (api-01)
+  - Permission mismatches carried over 1:1 (api-01, not changed): the address check is gated on `jobs`, but order
+    entry (`/v2/orders`, desk batch upload) is on `orders`, so an `orders`-only user gets a 403 and the check
+    silently fails open. Likewise `/v2/api/parts` needs `manufacturing.calculators`, so the order-entry
+    `PartsPicker` / part matching (via `partsCache.ts`) gets no parts for a user without it. Decide whether to widen
+    those rows.
   - `/legal/*` and `/account/password` legacy redirects go away with the hosting cutover (the v2 Worker must then
     answer `/legal/eula` and `/legal/privacy` itself, since they're the Intuit-registered URLs). (acct-01)
   - Retire legacy `/api/public/bol-*` once Carrier View's upload moves to `/v2/api/public/track` (carrier upload

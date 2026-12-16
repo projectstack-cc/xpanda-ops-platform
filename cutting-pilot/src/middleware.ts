@@ -25,9 +25,15 @@ const PERMISSION_MAP: Array<{ prefix: string; keys: string[] }> = [
   { prefix: "/v2/api/home/manager", keys: ["home.manager"] },
   // admin-02 — v2 Admin. Page: either key (Parts tab is open to manufacturing.calculators, as legacy
   // /api/parts is). API: `admin`; real-admin-only routes also self-check X-User-Is-Real-Admin
-  // (lib/admin/guard.ts). Parts reuse legacy /api/parts — no /v2/api/admin parts route.
+  // (lib/admin/guard.ts). Parts use /v2/api/parts (api-01) — no /v2/api/admin parts route.
   { prefix: "/v2/admin", keys: ["admin", "manufacturing.calculators"] },
   { prefix: "/v2/api/admin", keys: ["admin"] },
+  // api-01: ports of legacy /api/parts, /api/load-builder-skus (GET), /api/address/validate — keys mirror
+  // legacy API_PERMISSION_MAP (_worker.js/lib/core.js) exactly. /v2/api/assignable-users deliberately has
+  // NO row (legacy has none: any signed-in user; the handler 405s anything but GET).
+  { prefix: "/v2/api/parts", keys: ["manufacturing.calculators"] },
+  { prefix: "/v2/api/load-builder-skus", keys: ["logistics.load-builder"] },
+  { prefix: "/v2/api/address", keys: ["jobs"] },
   // Both schedule views read the same data API — EITHER key grants read access.
   // tasks-01: Daily Tasks. The TV read rides on the Schedule TV's keys (the wall display account has `schedule`);
   // everything else is tasks.manage (GET → view, mutations → edit). Admins always pass.

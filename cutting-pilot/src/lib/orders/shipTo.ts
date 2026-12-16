@@ -1,5 +1,5 @@
 // src/lib/orders/shipTo.ts — ord-dash-03
-// Ship-to verification (Lob via legacy POST /api/address/validate), fail-open. Extracted
+// Ship-to verification (Lob via POST /v2/api/address/validate, api-01), fail-open. Extracted
 // behaviour-identical from OrderEntryForm's "── Ship-to verification" block so the form and the
 // desk's batch upload share it. The form still asks the operator (AddressCorrectionModal); batch
 // uses autoAcceptCorrection (scope decision 6, widened in ord-dash-05 to USPS abbreviations) instead.
@@ -29,7 +29,7 @@ export function hasFullShipTo(payload: OrderPayload): boolean {
 export async function validateShipTo(payload: OrderPayload): Promise<ShipToResult> {
   let result: any = { status: "unverifiable" };
   try {
-    const vr = await fetch("/api/address/validate", {
+    const vr = await fetch("/v2/api/address/validate", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({

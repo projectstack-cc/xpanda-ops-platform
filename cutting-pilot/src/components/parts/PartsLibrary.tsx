@@ -3,11 +3,11 @@
 // admin-06 — the ONE shared parts-library component (extracted from lb-ui-10's PartsLibraryPanel modal).
 // Two hosts: Load Builder wraps it in a Modal (components/logistics/PartsLibraryPanel.tsx, layout="modal",
 // refetch on open) and /v2/admin's Parts tab renders it inline (layout="page", canEdit from
-// manufacturing.calculators edit). Full CRUD against legacy /api/parts (handleApiParts,
+// manufacturing.calculators edit). Full CRUD against /v2/api/parts (api-01: 1:1 port of legacy handleApiParts,
 // _worker.js/routes/production.js). This writes to LIVE, UNFENCED production data, so every destructive
 // or overwriting action is behind an explicit confirmation step.
 //
-// Edit: PUT /api/parts always writes the core 7 (+ bundle_qty) and writes each optional column
+// Edit: PUT /v2/api/parts always writes the core 7 (+ bundle_qty) and writes each optional column
 // (name/category/parent_group/weight/color/allow_rotation) only when its key is present (quickwin-01).
 // buildUpdatePayload sends an optional key only when the user changed it, so a save never rewrites a
 // column the user didn't touch.
@@ -88,7 +88,7 @@ export default function PartsLibrary({ active, layout, canEdit = true }: PartsLi
     setLoading(true);
     setLoadError(null);
     try {
-      const res = await fetch("/api/parts");
+      const res = await fetch("/v2/api/parts");
       const body = await res.json();
       if (!res.ok || !body?.ok) throw new Error(body?.error || "Failed to load parts.");
       setParts((body.parts as PartRecord[]) || []);
@@ -143,7 +143,7 @@ export default function PartsLibrary({ active, layout, canEdit = true }: PartsLi
     setCreateErrors([]);
     try {
       const payload = buildCreatePayload(createForm, nextSortOrder(parts));
-      const res = await fetch("/api/parts", {
+      const res = await fetch("/v2/api/parts", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(payload),
@@ -192,7 +192,7 @@ export default function PartsLibrary({ active, layout, canEdit = true }: PartsLi
     setEditErrors([]);
     try {
       const payload = buildUpdatePayload(editForm, original);
-      const res = await fetch("/api/parts", {
+      const res = await fetch("/v2/api/parts", {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(payload),
@@ -215,7 +215,7 @@ export default function PartsLibrary({ active, layout, canEdit = true }: PartsLi
   async function confirmDelete(id: string, partNumber: string) {
     setDeleting(true);
     try {
-      const res = await fetch("/api/parts", {
+      const res = await fetch("/v2/api/parts", {
         method: "DELETE",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ id }),
