@@ -217,10 +217,15 @@ export async function middleware(request: NextRequest) {
   // credential and every handler validates it. EXACTLY the page /v2/track(/…) and the API /v2/api/public/track/…
   // — never a general /v2/api/public prefix. No X-User-* headers are injected, and any a client sends are
   // stripped; the public handlers never read them.
+  // acct-01: also the two legal pages /v2/legal/eula and /v2/legal/privacy (the EULA / Privacy URLs registered for the
+  // Intuit QuickBooks app, which outside reviewers open signed out). Static content; exact paths, never a /v2/legal prefix.
   if (
     url.pathname === "/v2/track" ||
     url.pathname.startsWith("/v2/track/") ||
-    url.pathname.startsWith("/v2/api/public/track/")
+    url.pathname.startsWith("/v2/api/public/track/") ||
+    // acct-01: public legal pages (Intuit app EULA / Privacy URLs). EXACTLY these two pages.
+    url.pathname === "/v2/legal/eula" ||
+    url.pathname === "/v2/legal/privacy"
   ) {
     const publicHeaders = new Headers(request.headers);
     for (const k of Array.from(publicHeaders.keys())) {

@@ -1491,6 +1491,34 @@ export const catalog: Record<string, Record<Lang, string>> = {
   "track.download": { en: "Download signed BOL", es: "Descargar BOL firmado", ht: "Telechaje BOL ki siyen an" },
   "track.availableUntil": { en: "Available until {time}", es: "Disponible hasta {time}", ht: "Disponib jiska {time}" },
   "track.linkClosed": { en: "This link is now closed.", es: "Este enlace ya está cerrado.", ht: "Lyen sa a fèmen kounye a." },
+  // acct-01: v2 Change password (/v2/account/password). Copied verbatim from shared/i18n-common.js (common.* →
+  // account.*); Show/Hide reuse the existing v2 translations (safety.records.showLabel, chat.hide). Not re-translated.
+  "account.changePassword": { en: "Change password", es: "Cambiar contraseña", ht: "Chanje modpas" },
+  "account.currentPassword": { en: "Current password", es: "Contraseña actual", ht: "Modpas aktyèl" },
+  "account.newPassword": { en: "New password", es: "Contraseña nueva", ht: "Nouvo modpas" },
+  "account.confirmNewPassword": { en: "Confirm new password", es: "Confirmar contraseña nueva", ht: "Konfime nouvo modpas" },
+  "account.passwordFillAll": { en: "Fill in all three fields.", es: "Complete los tres campos.", ht: "Ranpli tout twa chan yo." },
+  "account.passwordMinLength": {
+    en: "New password must be at least 8 characters.",
+    es: "La contraseña nueva debe tener al menos 8 caracteres.",
+    ht: "Nouvo modpas la dwe gen omwen 8 karaktè.",
+  },
+  "account.passwordsDontMatch": { en: "New passwords don't match.", es: "Las contraseñas nuevas no coinciden.", ht: "Nouvo modpas yo pa menm." },
+  "account.passwordSameAsCurrent": {
+    en: "New password must be different from your current password.",
+    es: "La contraseña nueva debe ser diferente de la actual.",
+    ht: "Nouvo modpas la dwe diferan de modpas aktyèl ou.",
+  },
+  "account.passwordChanged": { en: "Password changed.", es: "Contraseña cambiada.", ht: "Modpas la chanje." },
+  "account.passwordChangedOtherDevices": {
+    en: "You've been signed out on your other devices.",
+    es: "Se cerró su sesión en sus otros dispositivos.",
+    ht: "Yo dekonekte w sou lòt aparèy ou yo.",
+  },
+  "account.passwordSaving": { en: "Saving…", es: "Guardando…", ht: "Ap anrejistre…" },
+  "account.back": { en: "Back", es: "Volver", ht: "Retounen" },
+  "account.show": { en: "Show", es: "Mostrar", ht: "Montre" },
+  "account.hide": { en: "Hide", es: "Ocultar", ht: "Kache" },
 };
 
 export function getStoredLang(): Lang {

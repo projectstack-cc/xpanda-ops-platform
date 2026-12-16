@@ -157,6 +157,11 @@ export default {
         return json({ ok: true, key: env.VAPID_PUBLIC_KEY || '' });
       }
 
+      // acct-01: legal pages moved to v2 and are public (Intuit app EULA / Privacy URLs must open signed out).
+      // /legal/eula(.html) and /legal/privacy(.html) → /v2/legal/… ; runs before the session gate.
+      const legalMatch = url.pathname.match(/^\/legal\/(eula|privacy)(?:\.html)?\/?$/);
+      if (legalMatch) return Response.redirect(`${url.origin}/v2/legal/${legalMatch[1]}`, 302);
+
       // Public BOL tracking surface (no auth — drivers aren't platform users).
       if (url.pathname === '/track' || url.pathname === '/track/' || url.pathname.startsWith('/track/')) {
         return env.ASSETS.fetch(new Request(new URL('/track/index.html', url.origin).toString()));

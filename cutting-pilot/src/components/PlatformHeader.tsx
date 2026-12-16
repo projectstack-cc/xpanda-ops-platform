@@ -476,9 +476,10 @@ export default function PlatformHeader({
           )}
           {/* nav-01: hidden md→lg so the five groups + right cluster fit at 768 whatever the name's length */}
           <span className="text-xs font-mono tabular-nums text-muted md:max-lg:hidden">{userName}</span>
-          {/* account-pw-01: legacy-hosted self-service page — plain <a> so basePath /v2 isn't applied */}
+          {/* account-pw-01 / acct-01: self-service page, now v2 (/v2/account/password). Plain <a> with the full path,
+              like the other header links (basePath is not applied to <a>). */}
           <a
-            href="/account/password"
+            href="/v2/account/password"
             className="text-xs font-semibold text-muted no-underline hover:opacity-80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand)]"
           >
             Change password
@@ -568,7 +569,7 @@ export default function PlatformHeader({
           <div className="flex items-center gap-3 px-4 py-3 border-t border-[var(--line)]">
             <span className="text-xs font-mono tabular-nums text-muted">{userName}</span>
             <a
-              href="/account/password"
+              href="/v2/account/password"
               className="text-xs font-semibold text-muted no-underline hover:opacity-80"
             >
               Change password

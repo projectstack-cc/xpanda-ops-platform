@@ -2,7 +2,7 @@
   "id": "/",
   "name": "xPanda Operations Platform",
   "short_name": "xPanda Ops",
-  "start_url": "/",
+  "start_url": "/v2/",
   "scope": "/",
   "display": "standalone",
   "background_color": "#f0f2f5",

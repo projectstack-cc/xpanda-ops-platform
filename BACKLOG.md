@@ -166,9 +166,6 @@ Scope: Claude project `claude/home-nav-scope.md` + `claude/shell-phase-inventory
   at the two `ROW_NUMBER()` "last session" queries (they scan all closed cutting/chunk sessions).
 - [ ] **home-02 follow-up — Hole Cutter card has no progress.** `hc_slots` has no job, target or queue, so the card shows
   only running/idle. Needs a data-model decision (per-session counts) before it can show a bar.
-- [ ] **Account, legal** — port `account/password.html` and `legal/`. (Track is done, trk-01…04: v2 API + per-load
-  `delivery_reports`, the `/v2/track/:token` driver page, office flags, and the cutover — `track/index.html` is now a
-  redirect stub to `/v2/track/<token>`; the original is in `track/_archived/`.)
 - [ ] **trk-03 follow-up — a delivery-issues report in /v2/reports**, if Steve wants the history (every refused /
   partial / damaged delivery, acknowledged or not, from `delivery_reports`).
 - [ ] **trk-02 follow-up — native-speaker review of `track.*` ES/HT** (`lib/i18n.ts`, the driver track page).
@@ -179,11 +176,15 @@ Scope: Claude project `claude/home-nav-scope.md` + `claude/shell-phase-inventory
   from its BOL's `render_overrides.zoneColumns.zoneData` (written when a zoned truck's BOL is generated in v2). A zoned
   order whose BOL has no snapshot (legacy-generated, or generated before lbz-bol-02) shows no zones on the driver page.
   Fixing it needs the Load Builder pack server-side; decide whether it's worth it.
-- [ ] **Bell / push / PWA** — `sw.js`, `manifest.json` (its `start_url` is still `/`, which now hops through the stub to
-  `/v2`), and `shared/notif-bell.js` (v2 loads it via `NotificationBell`) move to v2.
+- [ ] **Bell / push / PWA** — `manifest.json`'s `start_url` is now `/v2/` (acct-01; `id`/`scope` stay `/`).
+  `shared/notif-bell.js` (v2 loads it via `NotificationBell`) still moves to v2; the rest is folded into the API port
+  item below.
 - [ ] **API port** — the remaining legacy `/api/*` routes v2 still calls (`/api/jobs*`, `/api/auth*`, `/api/parts`,
   `/api/loading-assignments*`, `/api/load-builder-skus`, `/api/combos`, `/api/address`, `/api/assignable-users`,
-  `/api/public`).
+  `/api/public`). Also move `/api/notifications*` + `/api/push/*`, `sw.js` and `manifest.json` into v2 before
+  retiring Pages.
+  - `/legal/*` and `/account/password` legacy redirects go away with the hosting cutover (the v2 Worker must then
+    answer `/legal/eula` and `/legal/privacy` itself, since they're the Intuit-registered URLs). (acct-01)
   - Retire legacy `/api/public/bol-*` once Carrier View's upload moves to `/v2/api/public/track` (carrier upload
     source). (trk-04)
 - [ ] **Auth** — port login + cookie issuance into v2. This retires the auth bridge's "read, not handshake" constraint (§9a #3).
