@@ -1,14 +1,15 @@
 "use client";
 // Recipes tab (prod-c-02) — managers only (ProductionBoard hides the tab otherwise). Two sections:
-// Expansion recipes (supplier · bead type · density → heating time) and Molding recipes (block
+// Expansion recipes (supplier · bead type · density → the full machine recipe) and Molding recipes (block
 // type → RC / Virgin % open + speed). Edit = new immutable version; Retire = deactivate. "Show
 // history" fetches every version and lists retired ones under their current card.
 import { useCallback, useEffect, useState } from "react";
-import { History, Pencil, Plus, Archive } from "lucide-react";
+import { Archive, ChevronDown, ChevronRight, History, Pencil, Plus } from "lucide-react";
 import { useLang } from "@/components/lang";
 import type { RecipeRow } from "@/lib/productionRecipes";
 import { formatSetting, parseExpansionRecipe } from "@/lib/productionExpansionRecipe";
 import type { OptionsData } from "./fields";
+import ExpansionRecipeDetail, { pressureText, withUnit } from "./ExpansionRecipeDetail";
 import RecipeModal, { type RecipeKind } from "./RecipeModal";
 import RetireRecipeModal from "./RetireRecipeModal";
 import { BTN_GHOST, type DescribeError } from "./ui";
@@ -22,7 +23,7 @@ interface Props {
 }
 
 const ICON_BTN =
-  "min-h-[44px] px-3 inline-flex items-center gap-1.5 rounded border border-border text-sm font-semibold text-text cursor-pointer hover:bg-[var(--ghost-bg)] disabled:opacity-50 disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]";
+  "min-h-[44px] px-3 inline-flex items-center gap-1.5 rounded border border-border text-sm font-semibold text-text cursor-pointer hover:bg-[var(--ghost-bg)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]";
 const NUM = "font-mono tabular-nums";
 
 type ModalState = { mode: "create" | "version"; kind: RecipeKind; recipe?: RecipeRow } | null;
@@ -43,6 +44,7 @@ export default function RecipesView({ recipes, options, onChanged, onToast, desc
   const [retiring, setRetiring] = useState<RecipeRow | null>(null);
   const [showHistory, setShowHistory] = useState(false);
   const [history, setHistory] = useState<RecipeRow[] | null>(null);
+  const [expanded, setExpanded] = useState<Record<string, boolean>>({}); // by recipe_key
   const [historyError, setHistoryError] = useState<string | null>(null);
 
   const fetchHistory = useCallback(async () => {
@@ -98,15 +100,26 @@ export default function RecipesView({ recipes, options, onChanged, onToast, desc
     );
   }
 
+  // One summary for the card and its history rows. Older recipes only know their heating time.
+  function expansionSummary(r: RecipeRow): { label: string; value: string }[] {
+    const full = parseExpansionRecipe(r.expansion_json);
+    return [
+      { label: t("production.recipe.heatingTime"), value: `${heatingText(r)} s` },
+      { label: t("production.recipe.batch"), value: withUnit(full?.weighing.batch_kg ?? null, "kg") },
+      { label: t("production.recipe.targetG"), value: withUnit(full?.target_g ?? null, "g") },
+      { label: t("production.recipe.pressure"), value: full ? pressureText(full) : "—" },
+    ];
+  }
+
   function valuesText(r: RecipeRow): string {
     return r.kind === "expansion"
-      ? `${heatingText(r)} s`
+      ? expansionSummary(r).map((x) => `${x.label}: ${x.value}`).join(" · ")
       : `RC ${r.rc_pct_open ?? "—"}% / ${r.rc_speed ?? "—"} · Virgin ${r.virgin_pct_open ?? "—"}% / ${r.virgin_speed ?? "—"}`;
   }
 
   function card(r: RecipeRow) {
     const full = parseExpansionRecipe(r.expansion_json);
-    const targetG = full?.target_g ?? null;
+    const open = !!expanded[r.recipe_key];
     return (
       <li key={r.id} className="border border-border rounded px-4 py-3 bg-surface">
         <div className="flex flex-wrap items-start justify-between gap-3">
@@ -128,9 +141,12 @@ export default function RecipesView({ recipes, options, onChanged, onToast, desc
             </p>
             {r.kind === "expansion" ? (
               <p className="text-sm text-muted">
-                {t("production.recipe.targetG")}:{" "}
-                <span className={NUM + " text-text"}>{targetG === null ? "—" : `${targetG} g`}</span> ·{" "}
-                {t("production.recipe.heatingTime")}: <span className={NUM + " text-text"}>{heatingText(r)} s</span>
+                {expansionSummary(r).map((x, i) => (
+                  <span key={x.label}>
+                    {i > 0 && " · "}
+                    {x.label}: <span className={NUM + " text-text whitespace-nowrap"}>{x.value}</span>
+                  </span>
+                ))}
               </p>
             ) : (
               <p className="text-sm text-muted">
@@ -142,12 +158,21 @@ export default function RecipesView({ recipes, options, onChanged, onToast, desc
             )}
             {r.notes && <p className="text-xs text-muted">{r.notes}</p>}
           </div>
-          <div className="flex gap-2 shrink-0">
-            {/* rec-01: a recipe saved before the full recipe existed has nothing to send back until rec-02's form. */}
+          <div className="flex flex-wrap gap-2">
+            {full && (
+              <button
+                type="button"
+                className={ICON_BTN}
+                aria-expanded={open}
+                onClick={() => setExpanded((cur) => ({ ...cur, [r.recipe_key]: !open }))}
+              >
+                {open ? <ChevronDown size={14} aria-hidden="true" /> : <ChevronRight size={14} aria-hidden="true" />}
+                {t("production.recipe.fullRecipe")}
+              </button>
+            )}
             <button
               type="button"
               className={ICON_BTN}
-              disabled={r.kind === "expansion" && !full}
               onClick={() => setModal({ mode: "version", kind: r.kind, recipe: r })}
             >
               <Pencil size={14} aria-hidden="true" />
@@ -159,6 +184,11 @@ export default function RecipesView({ recipes, options, onChanged, onToast, desc
             </button>
           </div>
         </div>
+        {full && open && (
+          <div className="mt-3">
+            <ExpansionRecipeDetail recipe={full} />
+          </div>
+        )}
         {retiredList(r.recipe_key)}
       </li>
     );
@@ -181,14 +211,12 @@ export default function RecipesView({ recipes, options, onChanged, onToast, desc
           <button
             type="button"
             className={ICON_BTN}
-            disabled={kind === "expansion"}
             onClick={() => setModal({ mode: "create", kind })}
           >
             <Plus size={14} aria-hidden="true" />
             {t("production.recipe.newRecipe")}
           </button>
         </div>
-        {kind === "expansion" && <p className="text-xs text-muted">{t("production.recipe.fullFormSoon")}</p>}
         {list.length === 0 ? (
           <div className="border border-border rounded px-4 py-6 space-y-1">
             <p className="text-sm text-text">

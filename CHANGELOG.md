@@ -2894,6 +2894,31 @@ current series).
 
 ## Production Log (v2)
 
+- **rec-02 — Expansion recipe form + full view, recipe panel on sheets, tabs in process order
+  (react-component-agent §9b). No migration, no API change.** Settings are grouped like the machine: Home,
+  Time, Process and Weighing pages. Home and Time are always shown apart and never copied into each other.
+  - **Form (`RecipeModal` + new `ExpansionRecipeFields`, `expansionRecipeForm.ts`):** creating expansion recipes
+    is back on, with the sheet-wide defaults prefilled. Every timer takes one number or a range (small "Range"
+    toggle). The shared `validateExpansionRecipe` runs before sending; a bad field, found here or by the API, is
+    named, marked and focused. Recipes saved before rec-01 can be edited again: the form starts from the
+    defaults plus their heating time, and the batch weight must be filled in. Molding form unchanged.
+  - **Recipe card:** heating, batch kg, target g and pressure, plus **Full recipe** (new shared read-only
+    `ExpansionRecipeDetail`). A Home value that differs from its Time page counterpart gets a muted "differs"
+    tag; a blank on either side does not.
+  - **New sheet:** a matching recipe shows heating, dosing, dwell, closing delay (Time page), batch kg, target,
+    pressure and exhaust before the sheet is started. Nothing blocks.
+  - **Open sheet:** new `ExpansionSheetPanel` reads the sheet's snapshot, never the live recipe. Density and
+    target are the sheet's own; a target typed over shows the recipe's beside it. Collapsing is remembered per
+    device (`xpanda_production_recipe_panel_v1`). Sheets without a snapshot keep the old line.
+  - **Tabs:** Bead, Recipes (managers), Expansion, Silos, Molding, History. Molding still opens first.
+  - **Also fixed:** the sheet selector and its buttons ran off the right edge on a phone; they wrap now.
+  - **ES/HT to review:** every new `production.recipe.*` string under the "rec-02" comment in `lib/i18n.ts`
+    (`page.*`, `f.*`, `opt.*`, `differs`, `range`, `to`, `batch`, `pressure`, `fullRecipe`, `targetHint`,
+    `targetBlankHint`). The machine terms (penetrate, endoscopic dissection, dwell, sweeping) need the most
+    care. `production.recipe.fullFormSoon` (rec-01) is removed.
+  - **Verified:** `tsc --noEmit` clean, `cf-build` green. Built worker on local D1, Playwright 348/348 at 390 /
+    768 / 1024 px, light + dark, EN + ES: create with ranges, unchanged edit keeps identical JSON, edit, history,
+    blurb, panel still v1 after the recipe moves on, blank target "—", touch targets, no horizontal scroll.
 - **rec-01 — Full expansion recipes (data + API), 2 L bucket, targets from the recipe only
   (next-platform-agent §9a, db-api-agent §9). MIGRATION `DB_Migrations/recipe-fields.sql`**
   (`production_recipes.expansion_json`, `production_expansion_sessions.recipe_expansion_json`; must be on prod

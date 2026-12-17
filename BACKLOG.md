@@ -234,10 +234,8 @@ Scope: Claude project `claude/home-nav-scope.md` + `claude/shell-phase-inventory
 
 ## Production Log (v2)
 
-- [ ] **rec-02** — full expansion recipe form, recipe view and sheet panel. Turns creating expansion recipes
-  back on, and editing of recipes saved before rec-01 (they have no `expansion_json`, so no target g yet).
 - [ ] **rec-03** — silo aging (72 h maximum, RC / V minimums) on top of rec-01's `siloAge`.
-- [ ] Native-speaker review of the rec-01 ES/HT strings (listed in CHANGELOG → Production Log → rec-01).
+- [ ] Native-speaker review of the rec-01 and rec-02 ES/HT strings (listed in CHANGELOG → Production Log).
 - [ ] Native-speaker review of the coa-02 ES/HT strings (listed in CHANGELOG → Production Log → coa-02).
 - [ ] COA email intake: read supplier COAs from a mailbox instead of a manual upload (coa-01).
 - [ ] COA auto-filing to Google Drive (coa-01).

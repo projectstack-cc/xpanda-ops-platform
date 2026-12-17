@@ -27,8 +27,9 @@ import BeadView from "./BeadView";
 import RecipesView from "./RecipesView";
 import HistoryView from "./HistoryView";
 import RecipeDeviationBadge from "./RecipeDeviationBadge";
+import ExpansionSheetPanel from "./ExpansionSheetPanel";
 import { BUCKET_VOLUME_L, MOLDING_RECIPE_FIELDS, heatingDeviation, isRecipeDeviation, pcfFromBucket, type RecipeRow } from "@/lib/productionRecipes";
-import { formatSetting, parseExpansionRecipe } from "@/lib/productionExpansionRecipe";
+import { parseExpansionRecipe } from "@/lib/productionExpansionRecipe";
 import BagCounter from "./BagCounter";
 import ReceiveLotModal from "./ReceiveLotModal";
 import type { DescribeError } from "./ui";
@@ -809,7 +810,7 @@ export default function ProductionBoard({ canManage, isAdmin, userName }: Props)
     return v === null || v === undefined || v === "" ? "—" : String(v);
   }
 
-  const heatingSetting = parseExpansionRecipe(selectedExpansionSession?.recipe_expansion_json)?.time.heating;
+  const sheetRecipe = parseExpansionRecipe(selectedExpansionSession?.recipe_expansion_json);
 
   // prod-c-02: saved-row cell = displayValue + a "≠" badge when the value differs from the sheet's
   // recipe snapshot (exact, both non-null; expansion heating accepts any value inside the
@@ -830,7 +831,7 @@ export default function ProductionBoard({ canManage, isAdmin, userName }: Props)
       );
     }
     if (board === "expansion" && f.key === "heating_time_s") {
-      const dev = heatingDeviation(row.heating_time_s, heatingSetting, selectedExpansionSession?.recipe_heating_time_s);
+      const dev = heatingDeviation(row.heating_time_s, sheetRecipe?.time.heating, selectedExpansionSession?.recipe_heating_time_s);
       return dev === null ? (
         text
       ) : (
@@ -859,14 +860,14 @@ export default function ProductionBoard({ canManage, isAdmin, userName }: Props)
   const carriedSilo = silos?.find((x) => x.silo_no === Number(appendRow.silo)) ?? null;
   const selectedLot = board === "expansion" ? lots.find((l) => l.lot_no === batchRow.lot_no) ?? null : null;
 
-  // Board tabs. prod-c-02: Recipes (managers only). prod-c-03 adds History.
+  // Board tabs in process order (rec-02). Recipes: managers only.
   const boardKinds: BoardKind[] = [
-    "molding",
+    "bead",
+    ...(canManage || isAdmin ? (["recipes"] as BoardKind[]) : []),
     "expansion",
     "silos",
-    "bead",
+    "molding",
     "history",
-    ...(canManage || isAdmin ? (["recipes"] as BoardKind[]) : []),
   ];
 
   return (
@@ -1097,7 +1098,7 @@ export default function ProductionBoard({ canManage, isAdmin, userName }: Props)
                           t("production.recipe.noRecipe")
                         )}
                       </p>
-                    ) : (
+                    ) : sheetRecipe ? null : (
                       <p className="text-xs text-muted">
                         {t("production.recipe.density")}{" "}
                         <span className="font-mono tabular-nums">
@@ -1110,7 +1111,7 @@ export default function ProductionBoard({ canManage, isAdmin, userName }: Props)
                             {t("production.recipe.recipeV")}
                             <span className="font-mono tabular-nums">{selectedExpansionSession.recipe_version}</span>,{" "}
                             {t("production.recipe.heating")}{" "}
-                            <span className="font-mono tabular-nums">{heatingSetting ? formatSetting(heatingSetting) : selectedExpansionSession.recipe_heating_time_s ?? "—"} s</span>
+                            <span className="font-mono tabular-nums">{selectedExpansionSession.recipe_heating_time_s ?? "—"} s</span>
                           </>
                         ) : (
                           t("production.recipe.noRecipe")
@@ -1121,7 +1122,7 @@ export default function ProductionBoard({ canManage, isAdmin, userName }: Props)
                 ) : (
                   <p className="text-sm text-muted">{t("production.session.empty")}</p>
                 )}
-                <div className="flex flex-wrap items-center gap-2 shrink-0">
+                <div className="flex flex-wrap items-center gap-2 min-w-0">
                   {sessionsForBoard.length > 0 && (
                     <select
                       aria-label={t("production.session.selectSheetAria")}
@@ -1183,6 +1184,16 @@ export default function ProductionBoard({ canManage, isAdmin, userName }: Props)
                   )}
                 </div>
               </div>
+
+              {/* rec-02: the sheet's recipe snapshot; sheets without one keep the line above. */}
+              {board === "expansion" && selectedExpansionSession && sheetRecipe && (
+                <ExpansionSheetPanel
+                  recipe={sheetRecipe}
+                  version={selectedExpansionSession.recipe_version ?? null}
+                  density={selectedExpansionSession.density}
+                  targetG={selectedExpansionSession.target_weight_g}
+                />
+              )}
 
               {/* +1 bag (Expansion, open sheet, lot picked) */}
               {board === "expansion" && isEditable && selectedExpansionSession && selectedLot && (

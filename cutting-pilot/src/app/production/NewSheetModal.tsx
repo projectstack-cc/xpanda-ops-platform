@@ -9,7 +9,8 @@ import { useLang } from "@/components/lang";
 import type { OptionsData } from "./fields";
 import type { OptionKind } from "./AddOptionModal";
 import { normDensity, type RecipeRow } from "@/lib/productionRecipes";
-import { parseExpansionRecipe } from "@/lib/productionExpansionRecipe";
+import { formatSetting, parseExpansionRecipe } from "@/lib/productionExpansionRecipe";
+import { RecipeFacts, exhaustText, pressureText, recipeFieldLabel, withUnit } from "./ExpansionRecipeDetail";
 
 export type SheetVariant = "molding" | "expansion";
 
@@ -123,8 +124,9 @@ export default function NewSheetModal({
   const typedDensity = normDensity(fields.density);
   // rec-01: the target comes only from the matching recipe, never from the nominal density.
   const recipeTarget = (r: RecipeRow | undefined) => parseExpansionRecipe(r?.expansion_json)?.target_g ?? null;
-  const matchedTarget =
-    typedDensity === null ? null : recipeTarget(expansionRecipes.find((r) => r.density === typedDensity));
+  const matched = typedDensity === null ? undefined : expansionRecipes.find((r) => r.density === typedDensity);
+  const matchedFull = parseExpansionRecipe(matched?.expansion_json);
+  const matchedTarget = matchedFull?.target_g ?? null;
   const targetValue = targetTouched ? fields.target_weight_g ?? "" : matchedTarget === null ? "" : String(matchedTarget);
   const noDensityMatch =
     !!fields.bead_supplier &&
@@ -311,6 +313,27 @@ export default function NewSheetModal({
                 />
               </Field>
             </div>
+            {/* rec-02: what the machine should be set to; timers are the recipe's Time page. */}
+            {matched && matchedFull && (
+              <div className="border border-border rounded px-3 py-2 space-y-2">
+                <p className="text-sm font-semibold text-text">
+                  {t("production.recipe.recipeV")}
+                  <span className="font-mono tabular-nums">{matched.version}</span>
+                </p>
+                <RecipeFacts
+                  items={[
+                    ...(["heating", "dosing", "dwell", "closing_delay"] as const).map((k) => ({
+                      label: recipeFieldLabel(t, `time.${k}`),
+                      value: matchedFull.time[k] === null ? "—" : `${formatSetting(matchedFull.time[k])} s`,
+                    })),
+                    { label: recipeFieldLabel(t, "weighing.batch_kg"), value: withUnit(matchedFull.weighing.batch_kg, "kg") },
+                    { label: t("production.recipe.targetG"), value: withUnit(matchedTarget, "g") },
+                    { label: recipeFieldLabel(t, "pressure_mpa"), value: pressureText(matchedFull) },
+                    { label: recipeFieldLabel(t, "process.exhaust"), value: exhaustText(t, matchedFull) },
+                  ]}
+                />
+              </div>
+            )}
           </>
         )}
 
