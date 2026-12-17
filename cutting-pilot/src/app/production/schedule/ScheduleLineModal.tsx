@@ -6,7 +6,8 @@
 import { useEffect, useState } from "react";
 import Modal from "@/components/Modal";
 import { useLang } from "@/components/lang";
-import { BUCKET_VOLUME_L, normDensity, targetGramsFromPcf, type RecipeRow } from "@/lib/productionRecipes";
+import { normDensity, type RecipeRow } from "@/lib/productionRecipes";
+import { parseExpansionRecipe } from "@/lib/productionExpansionRecipe";
 import type { ScheduleKind, ScheduleLine } from "@/lib/productionSchedule";
 import type { OptionsData } from "../fields";
 import { FIELD_CLASS, LABEL_CLASS, FormActions, FormError } from "../ui";
@@ -189,7 +190,7 @@ export default function ScheduleLineModal({
                 <div className="flex flex-wrap gap-2">
                   {chips.map((r) => {
                     const d = (r.density ?? 0).toFixed(2);
-                    const g = targetGramsFromPcf(r.density, BUCKET_VOLUME_L);
+                    const g = parseExpansionRecipe(r.expansion_json)?.target_g ?? null;
                     const selected = typedDensity === r.density;
                     return (
                       <button
@@ -205,7 +206,7 @@ export default function ScheduleLineModal({
                             : "border-border bg-bg text-text hover:bg-[var(--ghost-bg)]",
                         ].join(" ")}
                       >
-                        {d} {t("production.unit.pcf")} · {g === null ? "—" : g.toFixed(1)} g
+                        {d} {t("production.unit.pcf")} · {g === null ? "—" : `${g} g`}
                       </button>
                     );
                   })}

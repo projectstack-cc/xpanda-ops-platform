@@ -4,10 +4,13 @@
 // version → PUT  /v2/api/production/manage/recipes/{recipe_key} (values + notes only; the key is
 //           shown read-only — it's immutable server-side). The server remains the authority;
 //           the checks here only mirror its rules for fast feedback.
+// rec-01 stopgap until rec-02's full form: an expansion recipe edits only the Time-page heating and
+// sends the rest of the stored recipe back unchanged. Creating one is switched off in RecipesView.
 import { useEffect, useState } from "react";
 import Modal from "@/components/Modal";
 import { useLang } from "@/components/lang";
-import { BUCKET_VOLUME_L, normDensity, targetGramsFromPcf, type RecipeRow } from "@/lib/productionRecipes";
+import { normDensity, type RecipeRow } from "@/lib/productionRecipes";
+import { parseExpansionRecipe, type Setting } from "@/lib/productionExpansionRecipe";
 import type { OptionsData } from "./fields";
 import { FIELD_CLASS, LABEL_CLASS, FormActions, FormError, type DescribeError } from "./ui";
 
@@ -44,10 +47,12 @@ export default function RecipeModal({ isOpen, onClose, mode, kind, recipe, optio
   useEffect(() => {
     if (!isOpen) return;
     setError(null);
+    const heating = parseExpansionRecipe(recipe?.expansion_json)?.time.heating ?? null;
     setF(
       recipe
         ? {
-            heating_time_s: str(recipe.heating_time_s),
+            heating_time_s: str(Array.isArray(heating) ? heating[0] : heating ?? recipe.heating_time_s),
+            heating_max_s: str(Array.isArray(heating) ? heating[1] : null),
             rc_pct_open: str(recipe.rc_pct_open),
             rc_speed: str(recipe.rc_speed),
             virgin_pct_open: str(recipe.virgin_pct_open),
@@ -62,7 +67,8 @@ export default function RecipeModal({ isOpen, onClose, mode, kind, recipe, optio
 
   const set = (k: string, v: string) => setF((cur) => ({ ...cur, [k]: v }));
   const typesForSupplier = f.bead_supplier ? options.bead_types[f.bead_supplier] ?? [] : [];
-  const derivedG = targetGramsFromPcf(normDensity(f.density), BUCKET_VOLUME_L);
+  const stored = parseExpansionRecipe(recipe?.expansion_json);
+  const heatingIsRange = Array.isArray(stored?.time.heating);
 
   // Client mirror of the server rules; returns the invalid field's label key or null.
   function invalidField(): string | null {
@@ -75,6 +81,7 @@ export default function RecipeModal({ isOpen, onClose, mode, kind, recipe, optio
       }
       const h = num(f.heating_time_s);
       if (!(Number.isFinite(h) && h > 0)) return "production.recipe.heatingTime";
+      if (heatingIsRange && !(num(f.heating_max_s) > h)) return "production.recipe.heatingTime";
       return null;
     }
     if (mode === "create" && !f.block_type) return "production.newSheet.blockType";
@@ -92,9 +99,12 @@ export default function RecipeModal({ isOpen, onClose, mode, kind, recipe, optio
       setError(`${t("production.recipe.invalidField")} ${t(bad)}`);
       return;
     }
+    const heating: Setting = heatingIsRange
+      ? [Number(f.heating_time_s), Number(f.heating_max_s)]
+      : Number(f.heating_time_s);
     const values: Record<string, unknown> =
       kind === "expansion"
-        ? { heating_time_s: Number(f.heating_time_s) }
+        ? { expansion: stored && { ...stored, time: { ...stored.time, heating } } }
         : Object.fromEntries(MOLD_PARAMS.map((p) => [p, Number(f[p])]));
     values.notes = f.notes ?? "";
     const body =
@@ -228,10 +238,6 @@ export default function RecipeModal({ isOpen, onClose, mode, kind, recipe, optio
                   value={f.density ?? ""}
                   onChange={(e) => set("density", e.target.value)}
                 />
-                <span className="mt-1 block text-xs text-muted">
-                  {t("production.recipe.targetG")}:{" "}
-                  <span className="font-mono tabular-nums">{derivedG === null ? "—" : `${derivedG.toFixed(1)} g`}</span>
-                </span>
               </label>
             </>
           )}
@@ -255,7 +261,12 @@ export default function RecipeModal({ isOpen, onClose, mode, kind, recipe, optio
           )}
 
           {kind === "expansion"
-            ? numInput("heating_time_s", `${t("production.recipe.heatingTime")} (s)`)
+            ? heatingIsRange
+              ? [
+                  numInput("heating_time_s", `${t("production.recipe.heatingTime")} (s) · ${t("production.report.col.min")}`),
+                  numInput("heating_max_s", `${t("production.recipe.heatingTime")} (s) · ${t("production.report.col.max")}`),
+                ]
+              : numInput("heating_time_s", `${t("production.recipe.heatingTime")} (s)`)
             : MOLD_PARAMS.map((p) => numInput(p, t(MOLD_LABEL[p]), p.endsWith("_pct_open") ? 100 : undefined))}
 
           <label className="block sm:col-span-2">

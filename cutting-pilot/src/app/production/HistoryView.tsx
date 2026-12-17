@@ -8,8 +8,8 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useLang } from "@/components/lang";
 import {
   BUCKET_VOLUME_L,
-  EXPANSION_RECIPE_FIELDS,
   MOLDING_RECIPE_FIELDS,
+  heatingDeviation,
   isRecipeDeviation,
   pcfFromBucket,
 } from "@/lib/productionRecipes";
@@ -372,6 +372,7 @@ export default function HistoryView({ options, describeError }: Props) {
                     <tbody>
                       {data.batches.map((b) => {
                         const pcf = pcfFromBucket(b.bucket_weight_g, b.bucket_volume_l ?? BUCKET_VOLUME_L);
+                        const heatingDev = heatingDeviation(b.heating_time_s, b.recipe_heating_setting, b.recipe_heating_time_s);
                         return (
                           <tr key={b.id} className="border-b border-border">
                             <td className={NUM}>{b.log_date}</td>
@@ -384,7 +385,10 @@ export default function HistoryView({ options, describeError }: Props) {
                             <td className={NUM}>{show(b.silo)}</td>
                             <td className={NUM + " text-right"}>{show(b.weight_kg)}</td>
                             <td className={NUM}>
-                              {withBadge(b.heating_time_s, b[EXPANSION_RECIPE_FIELDS.heating_time_s])}
+                              <span className="inline-flex items-center gap-1">
+                                {show(b.heating_time_s)}
+                                {heatingDev !== null && <RecipeDeviationBadge recipeValue={heatingDev} />}
+                              </span>
                             </td>
                             <td className={NUM + " text-right"}>{show(b.bucket_weight_g)}</td>
                             <td className={NUM + " text-right"}>{pcf === null ? "—" : pcf.toFixed(2)}</td>

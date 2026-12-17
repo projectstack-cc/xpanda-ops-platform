@@ -2,6 +2,8 @@
 // Production Log v2 History (prod-c-03): shared types + pure helpers for the history route, the
 // History view, and prod-c-04's report. Pure and client-safe — no DB, no React, no DOM.
 
+import type { Setting } from "./productionExpansionRecipe";
+
 // `now()` stamps (`YYYY-MM-DD HH:MM:SS`) and ISO strings are both UTC. Returns epoch ms or null.
 export function parseUtcTs(ts: string | null | undefined): number | null {
   if (!ts || typeof ts !== "string") return null;
@@ -100,6 +102,7 @@ export interface HistoryBatch {
   recipe_version: number | null;
   recipe_density: number | null;
   recipe_heating_time_s: number | null;
+  recipe_heating_setting?: Setting; // rec-01: Time-page heating from the sheet's recipe snapshot
   bucket_volume_l: number | null;
 }
 

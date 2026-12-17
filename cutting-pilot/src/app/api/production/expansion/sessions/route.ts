@@ -4,7 +4,8 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { getEnv } from "@/lib/db";
 import { logActivity } from "@/lib/activityLog";
-import { BUCKET_VOLUME_L, normDensity, resolveExpansionRecipe, targetGramsFromPcf } from "@/lib/productionRecipes";
+import { BUCKET_VOLUME_L, normDensity, resolveExpansionRecipe } from "@/lib/productionRecipes";
+import { parseExpansionRecipe } from "@/lib/productionExpansionRecipe";
 
 function etToday(): string {
   return new Intl.DateTimeFormat("en-CA", { timeZone: "America/New_York" }).format(new Date());
@@ -86,14 +87,16 @@ export async function POST(request: NextRequest) {
 
     const dens = normDensity(density);
     const recipe = dens !== null ? await resolveExpansionRecipe(DB, bead_supplier, bead_type, dens) : null;
-    const targetG = numOrNull(target_weight_g) ?? targetGramsFromPcf(dens, BUCKET_VOLUME_L);
+    // rec-01: typed value, else the recipe's target, else NULL. Never calculated from the nominal
+    // density — the plant runs bead light on purpose.
+    const targetG = numOrNull(target_weight_g) ?? parseExpansionRecipe(recipe?.expansion_json)?.target_g ?? null;
 
     await DB.prepare(
       `INSERT INTO production_expansion_sessions
          (id, log_date, start_time, finish_time, bead_supplier, bead_type, density, target_weight_g,
           status, created_by, created_at, recipe_id, recipe_version, recipe_density,
-          recipe_heating_time_s, bucket_volume_l)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'open', ?, ?, ?, ?, ?, ?, ?)`
+          recipe_heating_time_s, bucket_volume_l, recipe_expansion_json)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'open', ?, ?, ?, ?, ?, ?, ?, ?)`
     ).bind(
       id,
       log_date || etToday(),
@@ -109,7 +112,8 @@ export async function POST(request: NextRequest) {
       recipe?.version ?? null,
       recipe?.density ?? null,
       recipe?.heating_time_s ?? null,
-      BUCKET_VOLUME_L
+      BUCKET_VOLUME_L,
+      recipe?.expansion_json ?? null
     ).run();
 
     await logActivity(

@@ -576,9 +576,9 @@ export const catalog: Record<string, Record<Lang, string>> = {
   },
   "production.report.pcfTitle": { en: "Expansion pcf consistency", es: "Consistencia de pcf en expansión", ht: "Konsistans pcf ekspansyon" },
   "production.report.pcfCaption": {
-    en: "Bucket pcf per batch against the sheet's density target, with I-MR control limits.",
-    es: "pcf del balde por lote frente a la densidad objetivo de la hoja, con límites I-MR.",
-    ht: "pcf bokit pou chak lo kont dansite sib fèy la, ak limit kontwòl I-MR.",
+    en: "Bucket pcf per batch against the pcf of the sheet's target grams, with I-MR control limits.",
+    es: "pcf del balde por lote frente al pcf de los gramos objetivo de la hoja, con límites I-MR.",
+    ht: "pcf bokit pou chak lo kont pcf gram sib fèy la, ak limit kontwòl I-MR.",
   },
   "production.report.agingTitle": { en: "Bead aging vs demold weight", es: "Reposo de perla vs peso al desmoldar", ht: "Laj grenn kont pwa demoulaj" },
   "production.report.agingCaption": {
@@ -682,6 +682,11 @@ export const catalog: Record<string, Record<Lang, string>> = {
     en: "Sheets still work without recipes; a recipe only prefills.",
     es: "Las hojas funcionan sin recetas; una receta solo rellena.",
     ht: "Fèy yo mache san resèt; yon resèt sèlman pre-ranpli.",
+  },
+  "production.recipe.fullFormSoon": {
+    en: "Adding expansion recipes, and editing older ones, is off until the full recipe form is ready.",
+    es: "Agregar recetas de expansión y editar las antiguas está desactivado hasta que el formulario completo esté listo.",
+    ht: "Ajoute resèt ekspansyon ak modifye ansyen yo dezaktive jiskaske fòm konplè a pare.",
   },
   "production.recipe.newRecipe": { en: "New recipe", es: "Nueva receta", ht: "Nouvo resèt" },
   "production.recipe.edit": { en: "Edit", es: "Editar", ht: "Modifye" },

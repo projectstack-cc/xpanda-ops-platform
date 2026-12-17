@@ -75,7 +75,8 @@ export async function GET(request: NextRequest) {
       ).bind(...bBinds),
       DB.prepare(
         `SELECT b.*, s.log_date, s.bead_supplier, s.bead_type, s.density, s.target_weight_g, s.recipe_id,
-                s.recipe_version, s.recipe_density, s.recipe_heating_time_s, s.bucket_volume_l
+                s.recipe_version, s.recipe_density, s.recipe_heating_time_s, s.bucket_volume_l,
+                s.recipe_expansion_json -> '$.time.heating' AS recipe_heating_setting
            FROM production_expansion_batches b
            JOIN production_expansion_sessions s ON s.id = b.session_id AND s.deleted_at IS NULL
           WHERE ${eClauses.join(" AND ")}
@@ -101,7 +102,12 @@ export async function GET(request: NextRequest) {
     ]);
 
     const blocks = (blocksRes.results ?? []) as unknown as HistoryBlock[];
-    const batches = (batchesRes.results ?? []) as unknown as HistoryBatch[];
+    // -> returns JSON text ("45", "[49,52]", "null") or SQL NULL; only the one setting is sent, not
+    // the whole snapshot on every row.
+    const batches = ((batchesRes.results ?? []) as any[]).map((r) => ({
+      ...r,
+      recipe_heating_setting: r.recipe_heating_setting ? JSON.parse(r.recipe_heating_setting) : null,
+    })) as HistoryBatch[];
     const data: HistoryData = {
       range: { from, to },
       blocks: blocks.slice(0, ROW_CAP),

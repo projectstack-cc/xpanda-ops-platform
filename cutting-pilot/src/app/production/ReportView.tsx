@@ -150,15 +150,22 @@ export default function ReportView({ data, filterSummary }: Props) {
         .filter((p): p is { r: HistoryBatch; pcf: number } => p.pcf !== null);
       const xs = pts.map((p) => p.pcf);
       const lim = imrLimits(xs);
-      const target = rows[0]?.density ?? null;
       const m = mean(xs);
+      // rec-01: the target is the pcf of each sheet's target grams in its own bucket, not the
+      // nominal density (the plant runs light on purpose). Sheets in a group can differ, so both
+      // figures use only the batches that have a target; none → no delta.
+      const paired = pts.flatMap((p) => {
+        const tgt = pcfFromBucket(p.r.target_weight_g, p.r.bucket_volume_l ?? BUCKET_VOLUME_L);
+        return tgt === null ? [] : [{ tgt, diff: p.pcf - tgt }];
+      });
+      const target = mean(paired.map((p) => p.tgt));
       return {
         key,
         pts,
         lim,
         target,
         mean: m,
-        delta: m !== null && target !== null ? m - target : null,
+        delta: mean(paired.map((p) => p.diff)),
         out: outOfLimits(xs, lim).filter(Boolean).length,
         excluded: rows.length - pts.length,
       };

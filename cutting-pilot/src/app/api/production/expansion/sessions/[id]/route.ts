@@ -3,6 +3,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { getEnv } from "@/lib/db";
 import { logActivity } from "@/lib/activityLog";
 import { normDensity, resolveExpansionRecipe } from "@/lib/productionRecipes";
+import { parseExpansionRecipe } from "@/lib/productionExpansionRecipe";
 
 const now = () => new Date().toISOString().replace("T", " ").slice(0, 19);
 
@@ -104,9 +105,21 @@ export async function PATCH(request: NextRequest, ctx: { params: Promise<{ id: s
       const effType = "bead_type" in p ? p.bead_type : existing.bead_type;
       const effDensity = "density" in p ? normDensity(p.density) : existing.density;
       const recipe = await resolveExpansionRecipe(DB, effSupplier, effType, effDensity);
-      sets.push("recipe_id = ?", "recipe_version = ?", "recipe_density = ?", "recipe_heating_time_s = ?");
-      binds.push(recipe?.id ?? null, recipe?.version ?? null, recipe?.density ?? null, recipe?.heating_time_s ?? null);
+      sets.push("recipe_id = ?", "recipe_version = ?", "recipe_density = ?", "recipe_heating_time_s = ?", "recipe_expansion_json = ?");
+      binds.push(recipe?.id ?? null, recipe?.version ?? null, recipe?.density ?? null, recipe?.heating_time_s ?? null, recipe?.expansion_json ?? null);
       changed.push("recipe");
+      // rec-01: a different bead or density means a different target, so take the new recipe's
+      // (NULL when blank or no match) unless this request sends one. Re-sending the same key
+      // values keeps the sheet's target.
+      const keyDiffers =
+        effSupplier !== existing.bead_supplier ||
+        effType !== existing.bead_type ||
+        effDensity !== normDensity(existing.density);
+      if (keyDiffers && !("target_weight_g" in p)) {
+        sets.push("target_weight_g = ?");
+        binds.push(parseExpansionRecipe(recipe?.expansion_json)?.target_g ?? null);
+        changed.push("target_weight_g");
+      }
     }
 
     if (!sets.length) return NextResponse.json({ ok: false, error: "Nothing to update." }, { status: 400 });

@@ -90,11 +90,11 @@ export async function POST(request: NextRequest) {
       await DB.prepare(
         `INSERT INTO production_recipes
            (id, recipe_key, version, kind, bead_supplier, bead_type, density, block_type, heating_time_s,
-            rc_pct_open, rc_speed, virgin_pct_open, virgin_speed, notes, active, created_by, created_at)
-         VALUES (?, ?, 1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?)`
+            rc_pct_open, rc_speed, virgin_pct_open, virgin_speed, expansion_json, notes, active, created_by, created_at)
+         VALUES (?, ?, 1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?)`
       ).bind(
         id, id, kind, supplier, beadType, density, blockType, v.heating_time_s,
-        v.rc_pct_open, v.rc_speed, v.virgin_pct_open, v.virgin_speed, text(p.notes), actorId, ts
+        v.rc_pct_open, v.rc_speed, v.virgin_pct_open, v.virgin_speed, v.expansion_json, text(p.notes), actorId, ts
       ).run();
     } catch (e: any) {
       // Lost a race against the partial unique index on the active key.

@@ -8,7 +8,8 @@ import Modal from "@/components/Modal";
 import { useLang } from "@/components/lang";
 import type { OptionsData } from "./fields";
 import type { OptionKind } from "./AddOptionModal";
-import { BUCKET_VOLUME_L, normDensity, targetGramsFromPcf, type RecipeRow } from "@/lib/productionRecipes";
+import { normDensity, type RecipeRow } from "@/lib/productionRecipes";
+import { parseExpansionRecipe } from "@/lib/productionExpansionRecipe";
 
 export type SheetVariant = "molding" | "expansion";
 
@@ -61,7 +62,7 @@ export default function NewSheetModal({
 }: Props) {
   const { t } = useLang();
   const [fields, setFields] = useState<Record<string, string>>({});
-  // prod-c-02: typing a density auto-fills target g until the user edits target g by hand.
+  // rec-01: target g follows the matching recipe until the user edits it by hand.
   const [targetTouched, setTargetTouched] = useState(false);
 
   useEffect(() => {
@@ -75,15 +76,13 @@ export default function NewSheetModal({
     setFields((f) => ({ ...f, [key]: value }));
   }
 
-  // prod-d-03: opening with a schedule-line prefill seeds the key fields. A prefilled density also
-  // derives target g exactly as typing it would; targetTouched stays false so the operator can
-  // still type over it.
+  // prod-d-03: opening with a schedule-line prefill seeds the key fields. Target g follows from the
+  // matching recipe; targetTouched stays false so the operator can still type over it.
   useEffect(() => {
     if (!isOpen || !prefill) return;
     setFields((cur) => {
       const next = { ...cur };
       for (const [k, v] of Object.entries(prefill)) if (v) next[k] = v;
-      if (prefill.density) next.target_weight_g = derivedTarget(prefill.density);
       return next;
     });
     setTargetTouched(false);
@@ -98,16 +97,12 @@ export default function NewSheetModal({
 
   function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
-    onSubmit(fields);
+    onSubmit(variant === "expansion" ? { ...fields, target_weight_g: targetValue } : fields);
   }
 
   const beadTypeOptions = fields.bead_supplier ? options.bead_types[fields.bead_supplier] ?? [] : [];
 
   // prod-c-02: recipes prefill, never block.
-  const derivedTarget = (d: string) => {
-    const g = targetGramsFromPcf(normDensity(d), BUCKET_VOLUME_L);
-    return g === null ? "" : g.toFixed(1);
-  };
   const moldingRecipe =
     variant === "molding" && fields.block_type
       ? recipes.find((r) => r.kind === "molding" && r.active && r.block_type === fields.block_type) ?? null
@@ -126,6 +121,11 @@ export default function NewSheetModal({
           .sort((a, b) => (a.density ?? 0) - (b.density ?? 0))
       : [];
   const typedDensity = normDensity(fields.density);
+  // rec-01: the target comes only from the matching recipe, never from the nominal density.
+  const recipeTarget = (r: RecipeRow | undefined) => parseExpansionRecipe(r?.expansion_json)?.target_g ?? null;
+  const matchedTarget =
+    typedDensity === null ? null : recipeTarget(expansionRecipes.find((r) => r.density === typedDensity));
+  const targetValue = targetTouched ? fields.target_weight_g ?? "" : matchedTarget === null ? "" : String(matchedTarget);
   const noDensityMatch =
     !!fields.bead_supplier &&
     !!fields.bead_type &&
@@ -259,7 +259,7 @@ export default function NewSheetModal({
                 <div className="flex flex-wrap gap-2">
                   {expansionRecipes.map((r) => {
                     const d = (r.density ?? 0).toFixed(2);
-                    const g = targetGramsFromPcf(r.density, BUCKET_VOLUME_L);
+                    const g = recipeTarget(r);
                     const selected = typedDensity === r.density;
                     return (
                       <button
@@ -267,7 +267,7 @@ export default function NewSheetModal({
                         type="button"
                         aria-pressed={selected}
                         onClick={() => {
-                          setFields((f) => ({ ...f, density: d, target_weight_g: g === null ? "" : g.toFixed(1) }));
+                          set("density", d);
                           setTargetTouched(false);
                         }}
                         className={[
@@ -278,7 +278,7 @@ export default function NewSheetModal({
                             : "border-border bg-bg text-text hover:bg-[var(--ghost-bg)]",
                         ].join(" ")}
                       >
-                        {d} {t("production.unit.pcf")} · {g === null ? "—" : g.toFixed(1)} g
+                        {d} {t("production.unit.pcf")} · {g === null ? "—" : `${g} g`}
                       </button>
                     );
                   })}
@@ -292,10 +292,7 @@ export default function NewSheetModal({
                   step="any"
                   className={FIELD_CLASS}
                   value={fields.density ?? ""}
-                  onChange={(e) => {
-                    const d = e.target.value;
-                    setFields((f) => ({ ...f, density: d, ...(targetTouched ? {} : { target_weight_g: derivedTarget(d) }) }));
-                  }}
+                  onChange={(e) => set("density", e.target.value)}
                 />
                 {noDensityMatch && (
                   <p className="mt-1 text-xs text-muted">{t("production.recipe.noRecipeDensity")}</p>
@@ -306,7 +303,7 @@ export default function NewSheetModal({
                   type="number"
                   step="any"
                   className={FIELD_CLASS}
-                  value={fields.target_weight_g ?? ""}
+                  value={targetValue}
                   onChange={(e) => {
                     set("target_weight_g", e.target.value);
                     setTargetTouched(true);

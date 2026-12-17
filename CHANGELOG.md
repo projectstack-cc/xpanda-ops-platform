@@ -2894,6 +2894,33 @@ current series).
 
 ## Production Log (v2)
 
+- **rec-01 — Full expansion recipes (data + API), 2 L bucket, targets from the recipe only
+  (next-platform-agent §9a, db-api-agent §9). MIGRATION `DB_Migrations/recipe-fields.sql`**
+  (`production_recipes.expansion_json`, `production_expansion_sessions.recipe_expansion_json`; must be on prod
+  before this code). New `lib/productionExpansionRecipe.ts` holds the whole paper Recipe Guide (Home, Time,
+  Process and Weighing pages, pressure, target grams, aging minimums), its validation, range checks and silo
+  age math. Home and Time pages are stored apart; neither is derived from the other.
+  - **Recipes API:** expansion create / new version take `expansion` (the full object). A bad field returns
+    `invalid_param` with its path in `detail` (a missing heating is now `time.heating`, not
+    `heating_time_required`). `heating_time_s` stays filled with the low end of the Time-page heating for
+    History, Report and the TV. Molding is unchanged.
+  - **Targets:** a sheet's target g is the typed value, else the recipe's `target_g`, else blank. It is never
+    calculated from the nominal density; `targetGramsFromPcf` is gone. Changing a sheet's supplier, bead type
+    or density swaps the recipe snapshot and the target, unless the same request sends a target.
+  - **Bucket:** `BUCKET_VOLUME_L` 1 → 2. Sheets snapshot their own volume; only sheets with no stored volume
+    now fall back to 2 L.
+  - **Report:** the pcf section compares with the pcf of each sheet's target grams, not the nominal density.
+    No target → no delta.
+  - **"≠" badge:** expansion heating accepts any value inside the recipe's range; sheets without a snapshot keep
+    the exact check. History gets only that one setting per row (`recipe_heating_setting`).
+  - **Until rec-02:** new expansion recipes are switched off in the Recipes tab, and so is Edit on recipes saved
+    before this change (they have no full recipe to send back). Edit on a full recipe changes the heating and
+    notes only, with min and max boxes for a range.
+  - **ES/HT to review:** `production.recipe.fullFormSoon`, `production.report.pcfCaption`.
+  - **Verified:** `tsc --noEmit` clean, `cf-build` green, new self-check 22/22 and the other eight production
+    self-checks pass. Built worker on local D1: create / read back / v2 + v1 retired, pressure 10/25 → 400,
+    sheet snapshot + 28 g, blank target → NULL, density change swaps snapshot + target, molding create + v2.
+    Headless browser: 28 g reads 0.87 pcf, badges, range edit, new-sheet targets, report deltas.
 - **coa-02 — COA upload + review in the Bead view, add bead types from Receive bead, "Batch Weight"
   (react-component-agent §9b). No migration, no API change.** New `CoaUploadModal.tsx` (managers, "Upload
   COA", now the primary button; Receive bead is the secondary): pick one or more PDFs, parsed in the

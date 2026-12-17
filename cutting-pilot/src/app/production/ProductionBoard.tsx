@@ -27,7 +27,8 @@ import BeadView from "./BeadView";
 import RecipesView from "./RecipesView";
 import HistoryView from "./HistoryView";
 import RecipeDeviationBadge from "./RecipeDeviationBadge";
-import { BUCKET_VOLUME_L, EXPANSION_RECIPE_FIELDS, MOLDING_RECIPE_FIELDS, isRecipeDeviation, pcfFromBucket, type RecipeRow } from "@/lib/productionRecipes";
+import { BUCKET_VOLUME_L, MOLDING_RECIPE_FIELDS, heatingDeviation, isRecipeDeviation, pcfFromBucket, type RecipeRow } from "@/lib/productionRecipes";
+import { formatSetting, parseExpansionRecipe } from "@/lib/productionExpansionRecipe";
 import BagCounter from "./BagCounter";
 import ReceiveLotModal from "./ReceiveLotModal";
 import type { DescribeError } from "./ui";
@@ -98,6 +99,7 @@ interface ExpansionSession {
   recipe_version?: number | null;
   recipe_density?: number | null;
   recipe_heating_time_s?: number | null;
+  recipe_expansion_json?: string | null;
   bucket_volume_l?: number | null;
   status: "open" | "closed";
   batch_count: number;
@@ -807,8 +809,11 @@ export default function ProductionBoard({ canManage, isAdmin, userName }: Props)
     return v === null || v === undefined || v === "" ? "—" : String(v);
   }
 
+  const heatingSetting = parseExpansionRecipe(selectedExpansionSession?.recipe_expansion_json)?.time.heating;
+
   // prod-c-02: saved-row cell = displayValue + a "≠" badge when the value differs from the sheet's
-  // recipe snapshot (exact, both non-null), and a muted pcf line under the expansion bucket weight.
+  // recipe snapshot (exact, both non-null; expansion heating accepts any value inside the
+  // snapshot's range), and a muted pcf line under the expansion bucket weight.
   function renderCell(f: RowFieldDef, row: Record<string, any>): React.ReactNode {
     const text = displayValue(f, row);
     if (board === "expansion" && f.key === "bucket_weight_g") {
@@ -824,7 +829,18 @@ export default function ProductionBoard({ canManage, isAdmin, userName }: Props)
         </span>
       );
     }
-    const map: Record<string, string> = board === "molding" ? MOLDING_RECIPE_FIELDS : EXPANSION_RECIPE_FIELDS;
+    if (board === "expansion" && f.key === "heating_time_s") {
+      const dev = heatingDeviation(row.heating_time_s, heatingSetting, selectedExpansionSession?.recipe_heating_time_s);
+      return dev === null ? (
+        text
+      ) : (
+        <span className="inline-flex items-center gap-1">
+          {text}
+          <RecipeDeviationBadge recipeValue={dev} />
+        </span>
+      );
+    }
+    const map: Record<string, string> = board === "molding" ? MOLDING_RECIPE_FIELDS : {};
     const recipeCol = map[f.key];
     const recipeValue = recipeCol ? (selectedSession as Record<string, any> | null)?.[recipeCol] : undefined;
     if (recipeCol && isRecipeDeviation(row[f.key], recipeValue)) {
@@ -1094,7 +1110,7 @@ export default function ProductionBoard({ canManage, isAdmin, userName }: Props)
                             {t("production.recipe.recipeV")}
                             <span className="font-mono tabular-nums">{selectedExpansionSession.recipe_version}</span>,{" "}
                             {t("production.recipe.heating")}{" "}
-                            <span className="font-mono tabular-nums">{selectedExpansionSession.recipe_heating_time_s ?? "—"} s</span>
+                            <span className="font-mono tabular-nums">{heatingSetting ? formatSetting(heatingSetting) : selectedExpansionSession.recipe_heating_time_s ?? "—"} s</span>
                           </>
                         ) : (
                           t("production.recipe.noRecipe")

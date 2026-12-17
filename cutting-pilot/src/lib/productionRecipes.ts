@@ -5,10 +5,13 @@
 // the recipe values at create, so later edits never rewrite history. No React, no DOM, and no
 // server-only imports (types only) so the pure helpers are client-safe.
 import type { D1Database } from "@cloudflare/workers-types";
+import {
+  deviatesFromSetting, formatSetting, low, validateExpansionRecipe, type Setting,
+} from "./productionExpansionRecipe";
 
-// The expansion bucket is 1 L. Also snapshotted onto each expansion sheet (bucket_volume_l) so a
-// future bucket change doesn't corrupt historical pcf.
-export const BUCKET_VOLUME_L = 1;
+// The expansion sample bucket is 2 L, filled level (confirmed by Steve 2026-12-17). Also snapshotted
+// onto each expansion sheet (bucket_volume_l) so a bucket change doesn't corrupt historical pcf.
+export const BUCKET_VOLUME_L = 2;
 export const G_PER_L_PER_PCF = 16.0185;
 
 // Decimal rounding via exponent notation so 1.255 -> 1.26 (v * 100 would give 125.4999…).
@@ -34,14 +37,6 @@ export function pcfFromBucket(bucketG: number | null, volumeL: number | null): n
   return posOrNull(round(g / (G_PER_L_PER_PCF * v), 3));
 }
 
-// Target bucket grams = pcf × 16.0185 × V_L, 1 dp. Same null rules.
-export function targetGramsFromPcf(pcf: number | null, volumeL: number | null): number | null {
-  const d = posOrNull(pcf);
-  const v = posOrNull(volumeL);
-  if (d === null || v === null) return null;
-  return posOrNull(round(d * G_PER_L_PER_PCF * v, 1));
-}
-
 export interface RecipeRow {
   id: string;
   recipe_key: string;
@@ -56,6 +51,7 @@ export interface RecipeRow {
   rc_speed: number | null;
   virgin_pct_open: number | null;
   virgin_speed: number | null;
+  expansion_json: string | null; // full ExpansionRecipe (rec-01); NULL on molding + older rows
   notes: string | null;
   active: number;
   created_by: string | null;
@@ -134,20 +130,29 @@ export interface RecipeValues {
   rc_speed: number | null;
   virgin_pct_open: number | null;
   virgin_speed: number | null;
+  expansion_json: string | null;
 }
 
 // Server-side value validation shared by recipe create (POST) and new-version (PUT). Expansion:
-// heating_time_s finite > 0, molding fields stored NULL. Molding: all four setpoints finite >= 0,
-// the two % fields <= 100, heating time stored NULL.
+// p.expansion is the full recipe (validateExpansionRecipe); heating_time_s is kept filled with the
+// Time-page heating (low end of a range) for History, Report and the TV; molding fields stored
+// NULL. Molding: all four setpoints finite >= 0, the two % fields <= 100, expansion fields NULL.
 export function validateRecipeValues(
   kind: "expansion" | "molding",
   p: Record<string, unknown>
-): { ok: true; values: RecipeValues } | { ok: false; error: "heating_time_required" | "invalid_param"; detail: string } {
+): { ok: true; values: RecipeValues } | { ok: false; error: "invalid_param"; detail: string } {
   const num = (v: unknown) => (v === undefined || v === null || v === "" ? NaN : Number(v));
   if (kind === "expansion") {
-    const h = num(p.heating_time_s);
-    if (!(Number.isFinite(h) && h > 0)) return { ok: false, error: "heating_time_required", detail: "heating_time_s" };
-    return { ok: true, values: { heating_time_s: h, rc_pct_open: null, rc_speed: null, virgin_pct_open: null, virgin_speed: null } };
+    const r = validateExpansionRecipe(p.expansion);
+    if (!r.ok) return { ok: false, error: "invalid_param", detail: r.field };
+    return {
+      ok: true,
+      values: {
+        heating_time_s: low(r.value.time.heating),
+        rc_pct_open: null, rc_speed: null, virgin_pct_open: null, virgin_speed: null,
+        expansion_json: JSON.stringify(r.value),
+      },
+    };
   }
   const out: Record<string, number> = {};
   for (const f of ["rc_pct_open", "rc_speed", "virgin_pct_open", "virgin_speed"] as const) {
@@ -163,6 +168,7 @@ export function validateRecipeValues(
       heating_time_s: null,
       rc_pct_open: out.rc_pct_open, rc_speed: out.rc_speed,
       virgin_pct_open: out.virgin_pct_open, virgin_speed: out.virgin_speed,
+      expansion_json: null,
     },
   };
 }
@@ -174,7 +180,6 @@ export const MOLDING_RECIPE_FIELDS = {
   virgin_pct_open: "recipe_virgin_pct_open",
   virgin_speed: "recipe_virgin_speed",
 } as const;
-export const EXPANSION_RECIPE_FIELDS = { heating_time_s: "recipe_heating_time_s" } as const;
 
 /**
  * True only when both are finite numbers and differ. Null/undefined on either side → false.
@@ -186,4 +191,18 @@ export function isRecipeDeviation(value: unknown, recipeValue: unknown): boolean
   const a = n(value);
   const b = n(recipeValue);
   return Number.isFinite(a) && Number.isFinite(b) && a !== b;
+}
+
+// rec-01: expansion heating against the sheet's snapshot. Returns the recipe value to show in the
+// badge, or null when there is no deviation. Any value inside a range is fine; sheets from before
+// rec-01 (no snapshot setting) keep the exact check against recipe_heating_time_s.
+export function heatingDeviation(
+  value: unknown,
+  setting: Setting | undefined,
+  recipeHeatingS: number | null | undefined
+): string | null {
+  if (setting !== null && setting !== undefined) {
+    return deviatesFromSetting(value, setting) ? formatSetting(setting) : null;
+  }
+  return isRecipeDeviation(value, recipeHeatingS) ? String(recipeHeatingS) : null;
 }

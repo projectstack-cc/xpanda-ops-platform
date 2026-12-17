@@ -66,14 +66,14 @@ export async function PUT(request: NextRequest, ctx: { params: Promise<{ key: st
       DB.prepare(
         `INSERT INTO production_recipes
            (id, recipe_key, version, kind, bead_supplier, bead_type, density, block_type, heating_time_s,
-            rc_pct_open, rc_speed, virgin_pct_open, virgin_speed, notes, active, created_by, created_at)
-         SELECT ?, recipe_key, ?, kind, bead_supplier, bead_type, density, block_type, ?, ?, ?, ?, ?, ?, 1, ?, ?
+            rc_pct_open, rc_speed, virgin_pct_open, virgin_speed, expansion_json, notes, active, created_by, created_at)
+         SELECT ?, recipe_key, ?, kind, bead_supplier, bead_type, density, block_type, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?
            FROM production_recipes
           WHERE recipe_key = ? AND version = ? AND active = 0 AND retired_by = ? AND retired_at = ?
             AND NOT EXISTS (SELECT 1 FROM production_recipes WHERE recipe_key = ? AND active = 1)`
       ).bind(
         newId, nextVersion, v.heating_time_s, v.rc_pct_open, v.rc_speed, v.virgin_pct_open, v.virgin_speed,
-        text(p.notes), actorId, ts, key, cur.version, actorId, ts, key
+        v.expansion_json, text(p.notes), actorId, ts, key, cur.version, actorId, ts, key
       ),
     ]);
     if (!retire.meta.changes || !insert.meta.changes) {
