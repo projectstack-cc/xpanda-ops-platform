@@ -1,20 +1,23 @@
 "use client";
 // Bead board view (prod-b-03): received lots with bag counts (received / opened / on hand),
 // filtered by supplier + bead type, optional inactive lots. Everyone can view; managers get
-// Receive bead, and per-row Adjust / Edit.
+// Upload COA + Receive bead, and per-row Adjust / Edit. The per-row COA button is for everyone (coa-02).
 import { useCallback, useEffect, useState } from "react";
-import { Pencil, SlidersHorizontal } from "lucide-react";
+import { FileText, Pencil, SlidersHorizontal } from "lucide-react";
 import { useLang } from "@/components/lang";
 import type { BeadLotRow } from "@/lib/productionSilos";
 import type { OptionsData } from "./fields";
 import ReceiveLotModal from "./ReceiveLotModal";
 import AdjustLotModal from "./AdjustLotModal";
 import EditLotModal from "./EditLotModal";
-import { BTN_PRIMARY, type DescribeError } from "./ui";
+import CoaUploadModal from "./CoaUploadModal";
+import LotCoaModal from "./LotCoaModal";
+import { BTN_GHOST, BTN_PRIMARY, type DescribeError } from "./ui";
 
 interface Props {
   canManage: boolean;
   options: OptionsData;
+  onOptionsChanged: () => void;
   onToast: (msg: string, ok?: boolean) => void;
   describeError: DescribeError;
 }
@@ -26,8 +29,10 @@ const FILTER =
   "min-h-[44px] px-3 rounded border border-border bg-bg text-text text-sm cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]";
 const ICON_BTN =
   "w-11 h-11 flex items-center justify-center rounded text-muted hover:text-text hover:bg-[var(--ghost-bg)] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]";
+const COA_BTN =
+  "h-11 px-2 flex items-center gap-1 rounded text-xs font-semibold text-muted hover:text-text hover:bg-[var(--ghost-bg)] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]";
 
-export default function BeadView({ canManage, options, onToast, describeError }: Props) {
+export default function BeadView({ canManage, options, onOptionsChanged, onToast, describeError }: Props) {
   const { t } = useLang();
   const [supplier, setSupplier] = useState("");
   const [beadType, setBeadType] = useState("");
@@ -35,6 +40,8 @@ export default function BeadView({ canManage, options, onToast, describeError }:
   const [lots, setLots] = useState<BeadLotRow[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [receiveOpen, setReceiveOpen] = useState(false);
+  const [coaOpen, setCoaOpen] = useState(false);
+  const [coaLot, setCoaLot] = useState<BeadLotRow | null>(null);
   const [adjusting, setAdjusting] = useState<BeadLotRow | null>(null);
   const [editing, setEditing] = useState<BeadLotRow | null>(null);
 
@@ -106,9 +113,14 @@ export default function BeadView({ canManage, options, onToast, describeError }:
           </label>
         </div>
         {canManage && (
-          <button type="button" onClick={() => setReceiveOpen(true)} className={BTN_PRIMARY}>
-            {t("production.bead.receiveBead")}
-          </button>
+          <div className="flex flex-wrap gap-2">
+            <button type="button" onClick={() => setReceiveOpen(true)} className={BTN_GHOST}>
+              {t("production.bead.receiveBead")}
+            </button>
+            <button type="button" onClick={() => setCoaOpen(true)} className={BTN_PRIMARY}>
+              {t("production.coa.upload")}
+            </button>
+          </div>
         )}
       </div>
 
@@ -149,7 +161,7 @@ export default function BeadView({ canManage, options, onToast, describeError }:
                 <th className={HEAD + " text-right"}>{t("production.bead.received")}</th>
                 <th className={HEAD + " text-right"}>{t("production.bead.opened")}</th>
                 <th className={HEAD + " text-right"}>{t("production.bead.onHand")}</th>
-                {canManage && <th className={HEAD}>{t("production.grid.actions")}</th>}
+                <th className={HEAD}>{t("production.grid.actions")}</th>
               </tr>
             </thead>
             <tbody>
@@ -171,28 +183,39 @@ export default function BeadView({ canManage, options, onToast, describeError }:
                   <td className={[NUM, "font-semibold", l.on_hand < 0 ? "text-[var(--danger-bg)]" : ""].join(" ")}>
                     {l.on_hand}
                   </td>
-                  {canManage && (
-                    <td className={CELL}>
-                      <div className="flex gap-1">
-                        <button
-                          type="button"
-                          onClick={() => setAdjusting(l)}
-                          aria-label={t("production.bead.adjustAria")}
-                          className={ICON_BTN}
-                        >
-                          <SlidersHorizontal size={16} aria-hidden="true" />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => setEditing(l)}
-                          aria-label={t("production.bead.editAria")}
-                          className={ICON_BTN}
-                        >
-                          <Pencil size={16} aria-hidden="true" />
-                        </button>
-                      </div>
-                    </td>
-                  )}
+                  <td className={CELL}>
+                    <div className="flex gap-1">
+                      <button
+                        type="button"
+                        onClick={() => setCoaLot(l)}
+                        aria-label={`COA ${l.lot_no}`}
+                        className={COA_BTN}
+                      >
+                        <FileText size={16} aria-hidden="true" />
+                        COA
+                      </button>
+                      {canManage && (
+                        <>
+                          <button
+                            type="button"
+                            onClick={() => setAdjusting(l)}
+                            aria-label={t("production.bead.adjustAria")}
+                            className={ICON_BTN}
+                          >
+                            <SlidersHorizontal size={16} aria-hidden="true" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setEditing(l)}
+                            aria-label={t("production.bead.editAria")}
+                            className={ICON_BTN}
+                          >
+                            <Pencil size={16} aria-hidden="true" />
+                          </button>
+                        </>
+                      )}
+                    </div>
+                  </td>
                 </tr>
               ))}
             </tbody>
@@ -200,10 +223,24 @@ export default function BeadView({ canManage, options, onToast, describeError }:
         </div>
       ) : null}
 
+      {coaOpen && (
+        <CoaUploadModal
+          onClose={() => setCoaOpen(false)}
+          options={options}
+          onOptionsChanged={onOptionsChanged}
+          onSaved={(lotCount, bags) => {
+            onToast(t("production.coa.saved").replace("{lots}", String(lotCount)).replace("{bags}", String(bags)));
+            fetchLots();
+          }}
+          describeError={describeError}
+        />
+      )}
+      <LotCoaModal lot={coaLot} onClose={() => setCoaLot(null)} describeError={describeError} />
       <ReceiveLotModal
         isOpen={receiveOpen}
         onClose={() => setReceiveOpen(false)}
         options={options}
+        onOptionsChanged={onOptionsChanged}
         prefill={{ supplier: supplier || null, beadType: beadType || null }}
         onReceived={(_lot, created) => {
           setReceiveOpen(false);

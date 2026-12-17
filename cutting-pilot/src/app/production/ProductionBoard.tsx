@@ -185,6 +185,10 @@ const ERROR_KEY: Record<string, string> = {
   label_invalid: "production.error.labelInvalid",
   lot_no_required: "production.error.lotNoRequired",
   lot_conflict: "production.error.lotConflict",
+  coa_exists: "production.error.coaExists",
+  coa_file_invalid: "production.error.coaFileInvalid",
+  coa_delivery_required: "production.error.coaDeliveryRequired",
+  coa_lines_invalid: "production.error.coaLinesInvalid",
   lot_immutable_field: "production.error.lotImmutableField",
   // prod-c-02 recipe codes (unknown_bead_type / unknown_block_type are mapped above).
   recipe_exists: "production.error.recipeExists",
@@ -975,7 +979,13 @@ export default function ProductionBoard({ canManage, isAdmin, userName }: Props)
         </div>
       ) : board === "bead" ? (
         <div className="flex-1 overflow-y-auto">
-          <BeadView canManage={canManage || isAdmin} options={options} onToast={showToast} describeError={describeError} />
+          <BeadView
+            canManage={canManage || isAdmin}
+            options={options}
+            onOptionsChanged={fetchOptions}
+            onToast={showToast}
+            describeError={describeError}
+          />
         </div>
       ) : loading ? (
         <div className="flex-1 overflow-y-auto p-4 space-y-3">
@@ -1454,6 +1464,7 @@ export default function ProductionBoard({ canManage, isAdmin, userName }: Props)
         isOpen={receiveFromRowOpen}
         onClose={() => setReceiveFromRowOpen(false)}
         options={options}
+        onOptionsChanged={fetchOptions}
         prefill={{
           supplier: selectedExpansionSession?.bead_supplier,
           beadType: selectedExpansionSession?.bead_type,

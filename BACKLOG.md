@@ -234,6 +234,7 @@ Scope: Claude project `claude/home-nav-scope.md` + `claude/shell-phase-inventory
 
 ## Production Log (v2)
 
+- [ ] Native-speaker review of the coa-02 ES/HT strings (listed in CHANGELOG → Production Log → coa-02).
 - [ ] COA email intake: read supplier COAs from a mailbox instead of a manual upload (coa-01).
 - [ ] COA auto-filing to Google Drive (coa-01).
 - [ ] COA "undo this upload" action: remove a saved delivery's ledger rows, COA rows and PDF. Today the

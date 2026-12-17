@@ -2894,6 +2894,64 @@ current series).
 
 ## Production Log (v2)
 
+- **coa-02 — COA upload + review in the Bead view, add bead types from Receive bead, "Batch Weight"
+  (react-component-agent §9b). No migration, no API change.** New `CoaUploadModal.tsx` (managers, "Upload
+  COA", now the primary button; Receive bead is the secondary): pick one or more PDFs, parsed in the
+  browser, one card per PDF and one row per page, each card saved on its own. Supplier, delivery #, PO #,
+  bead type, lot # and bags are editable; an unticked page is left out, and the header follows the pages
+  still included until it is typed over. Save is blocked while a field is missing, a repeated page has no
+  **Keep both** / **Remove this page** choice, the total is over 20,000 kg without a confirm (a changed
+  total asks again), or pages mix suppliers / delivery numbers. An unreadable page stays as a blank row to
+  fill in. An unknown bead type can be added to the list in place (a retired one says so). New
+  `LotCoaModal.tsx`: a COA button on every lot row (everyone) lists delivery #, bags, pentane, moisture and
+  "Open PDF". `ReceiveLotModal`: the bead type select ends with "+ Add new…" (shared `AddOptionModal`,
+  rendered beside the form, not inside it). `production.field.weightKg` now reads "Batch Weight (KG)",
+  including the History header. Four `coa_*` codes added to `ERROR_KEY`.
+  **New ES / HT strings for native-speaker review** (keys under `production.`; also
+  `field.weightKg`: Peso del Lote (KG) / Pwa Batch la (KG)):
+  - `coa.upload`: Subir COA / Telechaje COA
+  - `coa.hint`: Cada PDF es una entrega y cada página es un lote. Revisa la cantidad de sacos y agrégalos al inventario. / Chak PDF se yon livrezon epi chak paj se yon lo. Verifye kantite sak yo, epi ajoute yo nan envantè a.
+  - `coa.choose`: Elegir PDF / Chwazi PDF
+  - `coa.chooseMore`: Agregar más PDF / Ajoute plis PDF
+  - `coa.reading`: Leyendo el PDF… / Ap li PDF la…
+  - `coa.openFailed`: No se pudo abrir este PDF. No se guardó nada de él. / Nou pa t ka louvri PDF sa a. Anyen pa anrejistre ladan l.
+  - `coa.removeFile`: Quitar archivo / Retire fichye a
+  - `coa.page`: Página {n} / Paj {n}
+  - `coa.deliveryNo`: Entrega # / Livrezon #
+  - `coa.weight`: Peso en COA / Pwa sou COA
+  - `coa.pentane`: Pentano / Pentàn
+  - `coa.moisture`: Humedad / Imidite
+  - `coa.total`: {bags} sacos · {kg} kg / {bags} sak · {kg} kg
+  - `coa.partial`: Carga parcial. Un camión lleno lleva {max} kg. / Chajman pasyèl. Yon kamyon plen se {max} kg.
+  - `coa.unreadable`: No se pudo leer esta página. Llénala a mano. / Nou pa t ka li paj sa a. Ranpli l alamen.
+  - `coa.needSupplier`: Elige un proveedor. / Chwazi yon founisè.
+  - `coa.needLot`: Ingresa el lote #. / Antre lo # la.
+  - `coa.needType`: Elige un tipo de perla. / Chwazi yon tip grenn.
+  - `coa.needBags`: Ingresa la cantidad de sacos, de 1 a 100. / Antre kantite sak yo, 1 a 100.
+  - `coa.bagsNotWhole`: El peso no corresponde a un número entero de sacos. Ingresa la cantidad de sacos, de 1 a 100. / Pwa a pa bay yon kantite sak antye. Antre kantite sak yo, 1 a 100.
+  - `coa.typeUnknown`: {type} no está en la lista de tipos de perla de {supplier}. / {type} pa nan lis tip grenn {supplier} yo.
+  - `coa.addType`: Agregar {type} a la lista / Ajoute {type} nan lis la
+  - `coa.typeRetired`: {type} se retiró de la lista de tipos de perla. Elige otro tipo. / Yo te retire {type} nan lis tip grenn yo. Chwazi yon lòt tip.
+  - `coa.repeat`: Mismo lote y peso que la página {n}. Revisa la cantidad de sacos en el camión. / Menm lo ak menm pwa ak paj {n}. Verifye kantite sak ki nan kamyon an.
+  - `coa.keepBoth`: Conservar ambas / Kenbe toude
+  - `coa.removePage`: Quitar esta página / Retire paj sa a
+  - `coa.over`: Esto suma {kg} kg. Un camión lleno lleva {max} kg. / Sa fè {kg} kg antou. Yon kamyon plen se {max} kg.
+  - `coa.overConfirm`: Revisé la cantidad de sacos y es correcta. / Mwen verifye kantite sak yo epi yo kòrèk.
+  - `coa.mixed`: Este PDF tiene páginas de distintos proveedores o entregas. Desmarca las páginas que no corresponden o sube un PDF por entrega. / PDF sa a gen paj ki soti nan diferan founisè oswa livrezon. Dekoche paj ki pa ladan l yo, oswa telechaje yon PDF pou chak livrezon.
+  - `coa.noPages`: Conserva al menos una página para guardar. / Kenbe omwen yon paj pou w ka anrejistre.
+  - `coa.save`: Agregar al inventario / Ajoute nan envantè
+  - `coa.saving`: Guardando… / Ap anrejistre…
+  - `coa.saved`: Agregado al inventario. Lotes: {lots}. Sacos: {bags}. / Ajoute nan envantè a. Lo: {lots}. Sak: {bags}.
+  - `coa.saveFailed`: No se pudo guardar este COA. / Nou pa t ka anrejistre COA sa a.
+  - `coa.close`: Cerrar / Fèmen
+  - `coa.none`: No hay COA registrado / Pa gen COA nan dosye a
+  - `coa.openPdf`: Abrir PDF / Louvri PDF
+  - `coa.loadFailed`: No se pudieron cargar los COA de este lote. / Nou pa t ka chaje COA pou lo sa a.
+  - `error.coaExists`: Esta entrega ya está en el inventario. / Livrezon sa a deja nan envantè a.
+  - `error.coaFileInvalid`: Elige un archivo PDF de 25 MB o menos. / Chwazi yon fichye PDF, 25 MB oswa mwens.
+  - `error.coaDeliveryRequired`: Ingresa el número de entrega. / Antre nimewo livrezon an.
+  - `error.coaLinesInvalid`: Un COA puede tener de 1 a 30 páginas. / Yon COA ka gen 1 a 30 paj.
+
 - **coa-01 — COA parser, storage and API for bead receiving (§9a / §9). Migration
   `DB_Migrations/coa-intake.sql` (already applied to prod): `production_coa_files`,
   `production_coa_lines`, six bead-type options.** No UI yet (coa-02). New pure parser
