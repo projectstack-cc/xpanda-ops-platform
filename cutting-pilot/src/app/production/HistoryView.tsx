@@ -17,6 +17,8 @@ import {
 import { agingHours, filtersToQuery, type HistoryData, type HistoryFilters } from "@/lib/productionHistory";
 import type { OptionsData } from "./fields";
 import RecipeDeviationBadge from "./RecipeDeviationBadge";
+import TransitionTag from "./TransitionTag";
+import { splitBlocks, withTransitions } from "@/lib/productionTransition";
 import LotTraceModal from "./LotTraceModal";
 import ReportView from "./ReportView";
 import { BTN_GHOST, type DescribeError } from "./ui";
@@ -134,7 +136,7 @@ export default function HistoryView({ options, describeError }: Props) {
     .filter(Boolean)
     .join(" · ");
 
-  const blockTotalLbs = data ? data.blocks.reduce((s, b) => s + (b.block_weight_lbs ?? 0), 0) : 0;
+  const blockTotals = splitBlocks(data?.blocks ?? []); // good blocks; transition blocks counted apart
   const batchTotalKg = data ? data.batches.reduce((s, b) => s + (b.weight_kg ?? 0), 0) : 0;
 
   return (
@@ -303,10 +305,18 @@ export default function HistoryView({ options, describeError }: Props) {
                     <tbody>
                       {data.blocks.map((b) => {
                         const aging = agingHours(b.created_at, b.silo_full_at);
+                        // No "≠" on a transition block: it runs between two recipes.
+                        const recipe = (k: keyof typeof MOLDING_RECIPE_FIELDS) =>
+                          b.transition ? undefined : b[MOLDING_RECIPE_FIELDS[k]];
                         return (
                           <tr key={b.id} className="border-b border-border">
                             <td className={NUM}>{b.log_date}</td>
-                            <td className={NUM + " font-semibold"}>{show(b.block_no)}</td>
+                            <td className={NUM + " font-semibold"}>
+                              <span className="inline-flex flex-col items-start gap-0.5">
+                                {show(b.block_no)}
+                                <TransitionTag row={b} />
+                              </span>
+                            </td>
                             <td className={CELL}>{show(b.block_type)}</td>
                             <td className={CELL}>{show(b.block_size)}</td>
                             <td className={NUM}>{show(b.silo)}</td>
@@ -316,12 +326,12 @@ export default function HistoryView({ options, describeError }: Props) {
                             </td>
                             <td className={NUM}>{show(b.density)}</td>
                             <td className={NUM}>
-                              {withBadge(b.rc_pct_open, b[MOLDING_RECIPE_FIELDS.rc_pct_open], "%")} /{" "}
-                              {withBadge(b.rc_speed, b[MOLDING_RECIPE_FIELDS.rc_speed])}
+                              {withBadge(b.rc_pct_open, recipe("rc_pct_open"), "%")} /{" "}
+                              {withBadge(b.rc_speed, recipe("rc_speed"))}
                             </td>
                             <td className={NUM}>
-                              {withBadge(b.virgin_pct_open, b[MOLDING_RECIPE_FIELDS.virgin_pct_open], "%")} /{" "}
-                              {withBadge(b.virgin_speed, b[MOLDING_RECIPE_FIELDS.virgin_speed])}
+                              {withBadge(b.virgin_pct_open, recipe("virgin_pct_open"), "%")} /{" "}
+                              {withBadge(b.virgin_speed, recipe("virgin_speed"))}
                             </td>
                             <td className={NUM + " text-right"}>{show(b.block_weight_lbs)}</td>
                             <td className={NUM + " text-right"}>{aging === null ? "—" : aging.toFixed(1)}</td>
@@ -333,10 +343,13 @@ export default function HistoryView({ options, describeError }: Props) {
                     <tfoot>
                       <tr className="bg-[var(--surface-2)]">
                         <td className={CELL + " font-semibold"} colSpan={10}>
-                          {t("production.history.total")}: <span className="font-mono tabular-nums">{data.blocks.length}</span>{" "}
-                          {t("production.today.blocksUnit")}
+                          {t("production.history.total")}:{" "}
+                          <span className="font-mono tabular-nums">
+                            {withTransitions(blockTotals.good.length, blockTotals.transitions, t("production.transition.count"))}
+                          </span>{" "}
+                          {!blockTotals.transitions && t("production.today.blocksUnit")}
                         </td>
-                        <td className={NUM + " text-right font-semibold"}>{blockTotalLbs.toFixed(1)}</td>
+                        <td className={NUM + " text-right font-semibold"}>{blockTotals.lbs.toFixed(1)}</td>
                         <td colSpan={2} />
                       </tr>
                     </tfoot>

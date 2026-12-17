@@ -5,6 +5,8 @@
 // limits (lib/productionStats) — NOT spec limits; recipes carry no target weight or tolerance.
 // Honest labelling: block weight is always "Demold weight (lbs, wet)" — this plant cuts green, so
 // no density is ever derived from block weight. Print (landscape) + RFC 4180 CSV exports.
+// mold-01: every figure and chart is good blocks only. Transition blocks appear as "+ N transition"
+// in the output counts, and the blocks CSV keeps every block.
 import { useMemo, useState } from "react";
 import {
   Bar,
@@ -26,6 +28,7 @@ import { useTokenColors } from "@/components/charts/useTokenColors";
 import { agingHours, type HistoryBatch, type HistoryBlock, type HistoryData } from "@/lib/productionHistory";
 import { BUCKET_VOLUME_L, pcfFromBucket } from "@/lib/productionRecipes";
 import { groupBy, imrLimits, mean, minMax, outOfLimits, pearson, MIN_MEANINGFUL_N, type ImrLimits } from "@/lib/productionStats";
+import { splitBlocks, withTransitions } from "@/lib/productionTransition";
 import { downloadCsv, toCsv } from "@/lib/productionCsv";
 import { BTN_GHOST, FIELD_CLASS, LABEL_CLASS } from "./ui";
 
@@ -71,6 +74,8 @@ export default function ReportView({ data, filterSummary }: Props) {
 
   const blocks = data.blocks;
   const batches = data.batches;
+  const split = useMemo(() => splitBlocks(blocks), [blocks]);
+  const goodBlocks = split.good;
   const tooltipStyle = { backgroundColor: c.surface, border: `1px solid ${c.border}`, color: c.text, fontSize: 12 };
   const axisProps = { stroke: c.muted, tick: { fontSize: 11, fill: c.muted } };
 
@@ -80,17 +85,21 @@ export default function ReportView({ data, filterSummary }: Props) {
       dim === "bead_type" ? beadKey(b.bead_supplier, b.bead_type) : dim === "density" ? f(b.density, 2) : b.block_type ?? "—";
     const batchKey = (b: HistoryBatch) =>
       dim === "bead_type" ? beadKey(b.bead_supplier, b.bead_type) : dim === "density" ? f(b.density, 2) : null;
-    const rows = new Map<string, { group: string; blocks: number; lbs: number; batches: number | null; kg: number | null }>();
+    const rows = new Map<string, { group: string; blocks: number; transitions: number; lbs: number; batches: number | null; kg: number | null }>();
     const row = (g: string) => {
       let r = rows.get(g);
       if (!r) {
-        r = { group: g, blocks: 0, lbs: 0, batches: dim === "block_type" ? null : 0, kg: dim === "block_type" ? null : 0 };
+        r = { group: g, blocks: 0, transitions: 0, lbs: 0, batches: dim === "block_type" ? null : 0, kg: dim === "block_type" ? null : 0 };
         rows.set(g, r);
       }
       return r;
     };
     for (const b of blocks) {
       const r = row(blockKey(b));
+      if (b.transition) {
+        r.transitions += 1;
+        continue;
+      }
       r.blocks += 1;
       r.lbs += b.block_weight_lbs ?? 0;
     }
@@ -105,14 +114,14 @@ export default function ReportView({ data, filterSummary }: Props) {
   }, [blocks, batches, dim]);
 
   const totals = {
-    blocks: blocks.length,
-    lbs: blocks.reduce((s, b) => s + (b.block_weight_lbs ?? 0), 0),
+    blocks: goodBlocks.length,
+    lbs: split.lbs,
     batches: batches.length,
     kg: batches.reduce((s, b) => s + (b.weight_kg ?? 0), 0),
   };
 
   // ---- 2. Block demold-weight control, per block type --------------------------------------
-  const byType = useMemo(() => groupBy(blocks, (b) => b.block_type ?? "—"), [blocks]);
+  const byType = useMemo(() => groupBy(goodBlocks, (b) => b.block_type ?? "—"), [goodBlocks]);
   const typesByCount = byCountDesc(byType).map(([k]) => k);
   const ctrlKey = ctrlType && byType.has(ctrlType) ? ctrlType : typesByCount[0] ?? "";
   const ctrlStats = useMemo(
@@ -197,6 +206,7 @@ export default function ReportView({ data, filterSummary }: Props) {
       "bead_type", "density", "silo_full_at", "rc_pct_open", "rc_speed", "virgin_pct_open", "virgin_speed",
       "mold_time", "block_weight_lbs", "operator_name", "created_at", "recipe_id", "recipe_version",
       "recipe_rc_pct_open", "recipe_rc_speed", "recipe_virgin_pct_open", "recipe_virgin_speed",
+      "transition", "transition_from", "transition_from_lot", "transition_usable", "transition_note",
     ] as const;
     const rows = blocks.map((b) => [...cols.map((k) => b[k]), agingHours(b.created_at, b.silo_full_at)]);
     downloadCsv(`production-blocks_${data.range.from}_${data.range.to}.csv`, toCsv([...cols, "aging_h"], rows));
@@ -289,8 +299,10 @@ export default function ReportView({ data, filterSummary }: Props) {
           <h2 className={H2}>{t("production.report.outputTitle")}</h2>
           <p className={CAPTION}>{t("production.report.outputCaption")}</p>
           <p className="text-sm text-muted">
-            <span className="text-text font-semibold font-mono tabular-nums text-lg">{totals.blocks}</span>{" "}
-            {t("production.today.blocksUnit")} ·{" "}
+            <span className="text-text font-semibold font-mono tabular-nums text-lg">
+              {withTransitions(totals.blocks, split.transitions, t("production.transition.count"))}
+            </span>{" "}
+            {!split.transitions && t("production.today.blocksUnit")} ·{" "}
             <span className="text-text font-semibold font-mono tabular-nums text-lg">{totals.lbs.toFixed(1)}</span> {demoldLabel}
             <span className="mx-3 text-border">|</span>
             <span className="text-text font-semibold font-mono tabular-nums text-lg">{totals.batches}</span>{" "}
@@ -334,7 +346,7 @@ export default function ReportView({ data, filterSummary }: Props) {
                 {output.map((r) => (
                   <tr key={r.group} className="border-b border-border">
                     <td className={TD + " font-sans"}>{r.group}</td>
-                    <td className={TD + " text-right"}>{r.blocks}</td>
+                    <td className={TD + " text-right"}>{withTransitions(r.blocks, r.transitions, t("production.transition.count"))}</td>
                     <td className={TD + " text-right"}>{r.lbs.toFixed(1)}</td>
                     <td className={TD + " text-right"}>{r.batches ?? "—"}</td>
                     <td className={TD + " text-right"}>{r.kg === null ? "—" : r.kg.toFixed(1)}</td>

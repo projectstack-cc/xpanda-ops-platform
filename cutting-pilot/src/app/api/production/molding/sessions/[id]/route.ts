@@ -19,7 +19,16 @@ export async function GET(_request: NextRequest, ctx: { params: Promise<{ id: st
       `SELECT * FROM production_molding_blocks WHERE session_id = ? ORDER BY created_at ASC`
     ).bind(id).all();
 
-    return NextResponse.json({ ok: true, session, blocks: blocks.results ?? [] });
+    // mold-01: what the mold ran before this sheet (hint + prefill for a transition block).
+    const previous = await DB.prepare(
+      `SELECT block_type FROM production_molding_sessions
+        WHERE id <> ? AND deleted_at IS NULL AND created_at <= ?
+        ORDER BY created_at DESC, id DESC LIMIT 1`
+    ).bind(id, session.created_at).first<{ block_type: string | null }>();
+
+    return NextResponse.json({
+      ok: true, session, blocks: blocks.results ?? [], previous_block_type: previous?.block_type ?? null,
+    });
   } catch (e: any) {
     return NextResponse.json(
       { ok: false, error: "Server error.", detail: String(e?.message || e) },

@@ -549,6 +549,43 @@ export const catalog: Record<string, Record<Lang, string>> = {
   "production.board.history": { en: "History", es: "Historial", ht: "Istorik" },
 
   // prod-c-04 — Production report. Values are composed in JSX; CSV headers stay English snake_case.
+  // mold-01: transition blocks (ES / HT to review).
+  "production.transition.count": { en: "transition", es: "de transición", ht: "tranzisyon" },
+  "production.transition.toggle": { en: "Transition block", es: "Bloque de transición", ht: "Blòk tranzisyon" },
+  "production.transition.chip": { en: "Transition", es: "Transición", ht: "Tranzisyon" },
+  "production.transition.from": { en: "from", es: "de", ht: "soti nan" },
+  "production.transition.changedFrom": { en: "Changed from", es: "Cambió de", ht: "Chanje soti nan" },
+  "production.transition.changingFrom": { en: "Changing from", es: "Cambiando de", ht: "Ap chanje soti nan" },
+  "production.transition.usableLabel": { en: "Can the block be used?", es: "¿Se puede usar el bloque?", ht: "Èske yo ka sèvi ak blòk la?" },
+  "production.transition.usable": { en: "Usable", es: "Utilizable", ht: "Itilizab" },
+  "production.transition.notUsable": { en: "Not usable", es: "No utilizable", ht: "Pa itilizab" },
+  "production.transition.later": { en: "Decide later", es: "Decidir después", ht: "Deside pita" },
+  "production.transition.undecided": { en: "Not decided", es: "Sin decidir", ht: "Poko deside" },
+  "production.transition.decide": { en: "Decide", es: "Decidir", ht: "Deside" },
+  "production.transition.note": { en: "Note", es: "Nota", ht: "Nòt" },
+  "production.transition.optional": { en: "optional", es: "opcional", ht: "opsyonèl" },
+  "production.transition.decisionSaved": { en: "Decision saved.", es: "Decisión guardada.", ht: "Desizyon anrejistre." },
+  "production.tv.plusTransition": { en: "+ {n} transition", es: "+ {n} de transición", ht: "+ {n} tranzisyon" },
+  "production.error.transitionFromRequired": {
+    en: "Pick the block type the mold is changing from.",
+    es: "Elige el tipo de bloque del que cambia el molde.",
+    ht: "Chwazi tip blòk moul la ap kite a.",
+  },
+  "production.error.transitionFromSame": {
+    en: "Changing from must be a different block type than this sheet.",
+    es: "El tipo del que cambia debe ser distinto al de esta hoja.",
+    ht: "Tip blòk moul la ap kite a dwe diferan de tip fèy sa a.",
+  },
+  "production.error.transitionNoteInvalid": {
+    en: "The note can be up to 200 characters.",
+    es: "La nota puede tener hasta 200 caracteres.",
+    ht: "Nòt la ka gen jiska 200 karaktè.",
+  },
+  "production.error.notTransitionBlock": {
+    en: "This is not a transition block.",
+    es: "Este no es un bloque de transición.",
+    ht: "Sa a se pa yon blòk tranzisyon.",
+  },
   "production.history.mode.report": { en: "Report", es: "Informe", ht: "Rapò" },
   "production.report.title": { en: "Production report", es: "Informe de producción", ht: "Rapò pwodiksyon" },
   "production.report.print": { en: "Print", es: "Imprimir", ht: "Enprime" },

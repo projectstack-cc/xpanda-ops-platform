@@ -17,6 +17,17 @@ import { nextBlockNo } from "@/lib/productionNumbering";
 import NewSheetModal, { type SheetPrefill, type SheetVariant } from "./NewSheetModal";
 import TodaySchedule from "./TodaySchedule";
 import EditRowModal from "./EditRowModal";
+import TransitionFields, {
+  EMPTY_TRANSITION,
+  rowToTransition,
+  transitionBody,
+  usableValue,
+  type TransitionDraft,
+  type UsableChoice,
+} from "./TransitionFields";
+import TransitionTag from "./TransitionTag";
+import TransitionDecideModal from "./TransitionDecideModal";
+import { withTransitions } from "@/lib/productionTransition";
 import DeleteRowModal from "./DeleteRowModal";
 import DeleteSheetModal from "./DeleteSheetModal";
 import AddOptionModal, { type OptionKind } from "./AddOptionModal";
@@ -69,7 +80,8 @@ interface MoldingSession {
   recipe_virgin_pct_open?: number | null;
   recipe_virgin_speed?: number | null;
   status: "open" | "closed";
-  block_count: number;
+  block_count: number; // good blocks (mold-01)
+  transition_count: number;
   total_lbs: number;
 }
 
@@ -86,6 +98,10 @@ interface MoldingBlock {
   mold_time: string | null;
   block_weight_lbs: number | null;
   operator_name: string | null;
+  transition: number;
+  transition_from: string | null;
+  transition_usable: number | null;
+  transition_note: string | null;
 }
 
 interface ExpansionSession {
@@ -124,7 +140,8 @@ interface TodaySummary {
   molding: {
     block_count: number;
     total_lbs: number;
-    silos: { silo: number | null; block_count: number; total_lbs: number }[];
+    transition_count: number;
+    silos: { silo: number | null; block_count: number; total_lbs: number; transition_count: number }[];
   };
   expansion: {
     batch_count: number;
@@ -137,6 +154,7 @@ interface EditingRow {
   id: string;
   label: string;
   values: Record<string, string>;
+  transition: TransitionDraft;
 }
 
 interface DeletingRow {
@@ -213,6 +231,11 @@ const ERROR_KEY: Record<string, string> = {
   date_out_of_range: "production.error.dateOutOfRange",
   qty_invalid: "production.error.qtyInvalid",
   density_locked: "production.error.densityLocked",
+  // mold-01: transition blocks.
+  transition_from_required: "production.error.transitionFromRequired",
+  transition_from_same: "production.error.transitionFromSame",
+  transition_note_invalid: "production.error.transitionNoteInvalid",
+  not_transition_block: "production.error.notTransitionBlock",
 };
 
 // Errors that mean our silos list is stale — refetch it automatically.
@@ -256,6 +279,11 @@ export default function ProductionBoard({ canManage, isAdmin, userName }: Props)
   const [pendingSwitch, setPendingSwitch] = useState<{ prev: SiloRow; next: SiloRow } | null>(null);
   const [switchActing, setSwitchActing] = useState(false);
   const [receiveFromRowOpen, setReceiveFromRowOpen] = useState(false);
+  // mold-01: transition controls for the append row, the type molded before this sheet, and the
+  // "Decide later" block being decided.
+  const [transitionDraft, setTransitionDraft] = useState<TransitionDraft>(EMPTY_TRANSITION);
+  const [previousType, setPreviousType] = useState<string | null>(null);
+  const [deciding, setDeciding] = useState<MoldingBlock | null>(null);
 
   const isSheetBoard = board === "molding" || board === "expansion";
   const sheetKind: SheetKind = board === "molding" ? "molding" : "expansion";
@@ -269,6 +297,10 @@ export default function ProductionBoard({ canManage, isAdmin, userName }: Props)
   const appendFields = fields.filter((f) => f.auto !== "operator");
   const rowPath = board === "molding" ? "blocks" : "batches";
   const optionValues: Record<string, string[]> = { block_sizes: options.block_sizes };
+
+  // The toggle is offered until the sheet has a good block; after that, a row is marked through Edit.
+  const offerTransition = board === "molding" && isEditable && !blocks.some((b) => b.transition !== 1);
+  const transitionOn = offerTransition && transitionDraft.on;
 
   function showToast(msg: string, ok = true) {
     setToast({ msg, ok });
@@ -374,14 +406,19 @@ export default function ProductionBoard({ canManage, isAdmin, userName }: Props)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  // Latest request wins: a slow answer for the sheet just left must not put its rows under this one.
+  const rowsReq = useRef(0);
   const fetchRows = useCallback(async (kind: SheetKind, sessionId: string, seedCarry = false) => {
+    const my = ++rowsReq.current;
     try {
       const res = await fetch(`/v2/api/production/${kind}/sessions/${sessionId}`);
       const data = await res.json();
-      if (!data.ok) return;
+      if (!data.ok || my !== rowsReq.current) return;
       const rows = kind === "molding" ? data.blocks ?? [] : data.batches ?? [];
-      if (kind === "molding") setBlocks(rows);
-      else setBatches(rows);
+      if (kind === "molding") {
+        setBlocks(rows);
+        setPreviousType(data.previous_block_type ?? null);
+      } else setBatches(rows);
       if (seedCarry) {
         const seeded = carryRow(fieldsFor(kind), rows[rows.length - 1] ?? null);
         if (kind === "molding") setBlockRow((r) => ({ ...r, ...seeded }));
@@ -466,6 +503,11 @@ export default function ProductionBoard({ canManage, isAdmin, userName }: Props)
       else setBatches([]);
     }
   }, [board, selectedMoldingId, selectedExpansionId, fetchRows]);
+
+  // The toggle always starts off on a sheet.
+  useEffect(() => {
+    setTransitionDraft(EMPTY_TRANSITION);
+  }, [selectedMoldingId]);
 
   // Block # is always the reactive suggestion off the current sheet's rows — recomputed on
   // every append, delete, and sheet change (whenever `blocks` changes), never on a timer.
@@ -589,11 +631,17 @@ export default function ProductionBoard({ canManage, isAdmin, userName }: Props)
       const res = await fetch("/v2/api/production/molding/blocks", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ session_id: selectedMoldingId, ...rowBody }),
+        body: JSON.stringify({
+          session_id: selectedMoldingId,
+          ...rowBody,
+          ...(transitionOn ? transitionBody(transitionDraft) : {}),
+        }),
       });
       const data = await res.json();
       if (data.ok) {
         setBlockRow((r) => ({ ...carryRow(MOLDING_FIELDS, r), lot_no: data.lot_no ?? "" }));
+        // The toggle and "from" stay for the next row; the decision and note belong to this block.
+        setTransitionDraft((d) => ({ ...d, usable: "", note: "" }));
         replaceSilo(data.silo);
         await Promise.all([fetchRows("molding", selectedMoldingId), fetchToday(), fetchSilos()]);
         inputRefs.current["block_weight_lbs"]?.focus();
@@ -639,7 +687,12 @@ export default function ProductionBoard({ canManage, isAdmin, userName }: Props)
       board === "molding"
         ? `${t("production.field.blockNo")} ${(row as MoldingBlock).block_no || row.id.slice(0, 8)}`
         : `${t("production.field.lotNo")} ${(row as ExpansionBatch).lot_no || row.id.slice(0, 8)}`;
-    setEditingRow({ id: row.id, label, values: rowToValues(fields, row) });
+    setEditingRow({
+      id: row.id,
+      label,
+      values: rowToValues(fields, row),
+      transition: board === "molding" ? rowToTransition(row as MoldingBlock) : EMPTY_TRANSITION,
+    });
     setEditLots([]);
     if (canManage || isAdmin) {
       // Managers may correct lot_no: Expansion = lots of the sheet's supplier; Molding = all lots.
@@ -664,11 +717,37 @@ export default function ProductionBoard({ canManage, isAdmin, userName }: Props)
     setDeletingRow({ id: row.id, label });
   }
 
-  async function submitEditRow(values: Record<string, string>) {
+  // Works on a closed sheet too: only the decision and the note are sent.
+  async function saveDecision(usable: UsableChoice, note: string) {
+    if (!deciding) return;
+    setActing(true);
+    try {
+      const res = await fetch(`/v2/api/production/molding/blocks/${deciding.id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ transition_usable: usableValue(usable), transition_note: note }),
+      });
+      const data = await res.json();
+      if (data.ok) {
+        showToast(t("production.transition.decisionSaved"));
+        setDeciding(null);
+        if (selectedMoldingId) await fetchRows("molding", selectedMoldingId);
+      } else {
+        showToast(errorMessage(data.error, "production.toast.updateRowFailed"), false);
+      }
+    } catch {
+      showToast(t("production.toast.networkError"), false);
+    } finally {
+      setActing(false);
+    }
+  }
+
+  async function submitEditRow(values: Record<string, string>, transition: TransitionDraft) {
     if (!editingRow) return;
-    const changed = Object.fromEntries(
-      Object.entries(values).filter(([k, v]) => v !== (editingRow.values[k] ?? ""))
-    );
+    const changed: Record<string, unknown> = {
+      ...Object.fromEntries(Object.entries(values).filter(([k, v]) => v !== (editingRow.values[k] ?? ""))),
+      ...(board === "molding" ? transitionBody(transition, editingRow.transition) : {}),
+    };
     if (!Object.keys(changed).length) {
       setEditingRow(null);
       return;
@@ -843,7 +922,25 @@ export default function ProductionBoard({ canManage, isAdmin, userName }: Props)
         </span>
       );
     }
-    const map: Record<string, string> = board === "molding" ? MOLDING_RECIPE_FIELDS : {};
+    if (board === "molding" && f.key === "block_no" && row.transition === 1) {
+      return (
+        <span className="inline-flex flex-col items-start gap-1 py-1">
+          {text}
+          <TransitionTag row={row} />
+          {row.transition_usable === null && (
+            <button
+              type="button"
+              onClick={() => setDeciding(row as MoldingBlock)}
+              className="min-h-[44px] px-4 rounded border border-border bg-[var(--ghost-bg)] text-text text-sm font-semibold cursor-pointer hover:bg-[var(--border-light)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]"
+            >
+              {t("production.transition.decide")}
+            </button>
+          )}
+        </span>
+      );
+    }
+    // A transition block runs between two recipes, so it never gets the badge.
+    const map: Record<string, string> = board === "molding" && row.transition !== 1 ? MOLDING_RECIPE_FIELDS : {};
     const recipeCol = map[f.key];
     const recipeValue = recipeCol ? (selectedSession as Record<string, any> | null)?.[recipeCol] : undefined;
     if (recipeCol && isRecipeDeviation(row[f.key], recipeValue)) {
@@ -942,8 +1039,10 @@ export default function ProductionBoard({ canManage, isAdmin, userName }: Props)
           </span>
           <span className="text-muted">
             {t("production.today.moldingLabel")}{" "}
-            <span className="font-semibold text-text">{today.molding.block_count}</span>{" "}
-            {t("production.today.blocksUnit")} ·{" "}
+            <span className="font-semibold text-text">
+              {withTransitions(today.molding.block_count, today.molding.transition_count, t("production.transition.count"))}
+            </span>{" "}
+            {!today.molding.transition_count && t("production.today.blocksUnit")} ·{" "}
             <span className="font-semibold text-text">{today.molding.total_lbs.toFixed(1)}</span>{" "}
             {t("production.today.lbsUnit")}
           </span>
@@ -952,7 +1051,9 @@ export default function ProductionBoard({ canManage, isAdmin, userName }: Props)
               key={`m-${String(s.silo)}`}
               className="px-2 py-0.5 rounded-full bg-[var(--ghost-bg)] text-muted"
             >
-              {t("production.today.silo")} {s.silo ?? "—"}: {s.block_count} {t("production.today.blkUnit")}
+              {t("production.today.silo")} {s.silo ?? "—"}:{" "}
+              {withTransitions(s.block_count, s.transition_count, t("production.transition.count"))}{" "}
+              {!s.transition_count && t("production.today.blkUnit")}
             </span>
           ))}
           <span className="text-muted">
@@ -1130,12 +1231,13 @@ export default function ProductionBoard({ canManage, isAdmin, userName }: Props)
                       aria-label={t("production.session.selectSheetAria")}
                       value={selectedId ?? ""}
                       onChange={(e) => selectSheet(e.target.value)}
-                      className="min-h-[44px] px-3 rounded border border-border bg-bg text-text text-sm cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]"
+                      className="max-w-full min-h-[44px] px-3 rounded border border-border bg-bg text-text text-sm cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]"
                     >
                       {board === "molding"
                         ? moldingSessions.map((s) => (
                             <option key={s.id} value={s.id}>
-                              {s.log_date} · {s.block_type || "—"} · {s.block_count} ·{" "}
+                              {s.log_date} · {s.block_type || "—"} ·{" "}
+                              {withTransitions(s.block_count, s.transition_count, t("production.transition.count"))} ·{" "}
                               {t(s.status === "open" ? "production.session.open" : "production.session.closed")}
                             </option>
                           ))
@@ -1206,6 +1308,20 @@ export default function ProductionBoard({ canManage, isAdmin, userName }: Props)
                   onError={(msg) => showToast(msg, false)}
                   describeError={describeError}
                 />
+              )}
+
+              {/* mold-01: transition block controls for the next row */}
+              {offerTransition && (
+                <div className="border border-border rounded px-4 py-3">
+                  <TransitionFields
+                    value={transitionDraft}
+                    onChange={setTransitionDraft}
+                    blockTypes={options.block_types}
+                    sheetType={selectedMoldingSession?.block_type ?? null}
+                    previousType={previousType}
+                    showHint
+                  />
+                </div>
               )}
 
               {/* Row grid */}
@@ -1373,8 +1489,12 @@ export default function ProductionBoard({ canManage, isAdmin, userName }: Props)
                                   }}
                                   type={f.input}
                                   step={f.input === "number" ? "any" : undefined}
-                                  placeholder={f.placeholder}
-                                  className={INPUT}
+                                  placeholder={
+                                    transitionOn && f.key === "block_weight_lbs"
+                                      ? t("production.transition.optional")
+                                      : f.placeholder
+                                  }
+                                  className={f.key === "block_weight_lbs" ? INPUT + " min-w-[6rem]" : INPUT}
                                   value={appendRow[f.key]}
                                   onChange={(e) => setAppendRow((r) => ({ ...r, [f.key]: e.target.value }))}
                                   onKeyDown={(e) => {
@@ -1451,7 +1571,19 @@ export default function ProductionBoard({ canManage, isAdmin, userName }: Props)
         acting={acting}
         canManage={canManage || isAdmin}
         lots={editLots}
+        transition={
+          board === "molding" && editingRow
+            ? {
+                initial: editingRow.transition,
+                blockTypes: options.block_types,
+                sheetType: selectedMoldingSession?.block_type ?? null,
+                previousType,
+              }
+            : undefined
+        }
       />
+
+      <TransitionDecideModal block={deciding} acting={acting} onClose={() => setDeciding(null)} onSave={saveDecision} />
 
       <DeleteRowModal
         isOpen={deletingRow !== null}

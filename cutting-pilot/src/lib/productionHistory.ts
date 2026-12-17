@@ -68,6 +68,11 @@ export interface HistoryBlock {
   bead_type: string | null;
   density: number | null;
   silo_full_at: string | null;
+  transition: number; // mold-01: 1 = transition block, never in good counts / pounds / charts
+  transition_from: string | null;
+  transition_from_lot: string | null;
+  transition_usable: number | null;
+  transition_note: string | null;
   // session
   log_date: string;
   block_type: string | null;

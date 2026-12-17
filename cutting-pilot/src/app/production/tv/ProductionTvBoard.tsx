@@ -9,7 +9,7 @@
 // poll, 503 = transient (keep old data, show stale), 401 confirmed against /api/auth/me before
 // "Signed out". Deliberately NOT components/schedule/FreshnessClock (its 20-min threshold is for
 // the shipping-schedule cron) and not a shared components/tv/ extraction (BACKLOG).
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { AlertTriangle, Check, Clock } from "lucide-react";
 import PlatformHeader from "@/components/PlatformHeader";
 import { translate } from "@/lib/i18n";
@@ -80,7 +80,7 @@ function Progress({ line }: { line: ScheduleLineWithProgress }) {
   );
 }
 
-function Stat({ k, value }: { k: string; value: string | number }) {
+function Stat({ k, value }: { k: string; value: ReactNode }) {
   return (
     <div className="flex flex-col">
       <Bi k={k} className="text-[clamp(0.8rem,1.1vw,1rem)] text-muted" />
@@ -342,7 +342,23 @@ export default function ProductionTvBoard({ userName, isAdmin, permissions }: Pr
                       <Stat k="production.tv.silo" value={s.last_block?.silo ?? "—"} />
                       <Stat k="production.tv.lot" value={s.last_block?.lot_no ?? "—"} />
                       <Stat k="production.tv.block" value={s.last_block?.block_no ?? "—"} />
-                      <Stat k="production.tv.blocks" value={s.block_count} />
+                      <Stat
+                        k="production.tv.blocks"
+                        value={
+                          s.transition_count ? (
+                            <span className="inline-flex items-center gap-2">
+                              {s.block_count}
+                              <Bi
+                                k="production.tv.plusTransition"
+                                vars={{ n: s.transition_count }}
+                                className="font-sans text-[clamp(0.8rem,1vw,1.05rem)]"
+                              />
+                            </span>
+                          ) : (
+                            s.block_count
+                          )
+                        }
+                      />
                     </div>
                     <div className="text-[clamp(1rem,1.5vw,1.4rem)] text-text">
                       {s.recipe_version !== null ? (

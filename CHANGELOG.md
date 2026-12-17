@@ -2894,6 +2894,37 @@ current series).
 
 ## Production Log (v2)
 
+- **mold-01 — Transition blocks on the molding log (next-platform-agent §9a, react-component-agent §9b).
+  Migration `DB_Migrations/molding-fields.sql` MUST run on prod before this is pushed.** A transition block is made
+  while the mold changes density, type (RC or V) or both. It goes first on the new sheet, shares its block
+  numbers, is counted apart from good blocks and never counts toward the schedule.
+  - **Migration:** `production_molding_blocks` gains `transition`, `transition_from`, `transition_from_lot`,
+    `transition_usable` (1 / 0 / NULL = not decided) and `transition_note`. Both sheet tables gain `closed_at`,
+    unused until mold-02.
+  - **API:** `POST molding/blocks` and `PATCH molding/blocks/:id` take the transition fields. The weight may be
+    blank only on a transition block; clearing a good block's weight through PATCH is now `weight_required`. The
+    server stamps `transition_from_lot` from the last block on the most recent earlier sheet of that type (sheets
+    with no blocks are passed over) and ignores any client value. A usable decision and / or note also saves on a
+    closed sheet; anything else there is still 409. New codes: `transition_from_required`, `transition_from_same`,
+    `transition_note_invalid`, `not_transition_block`.
+  - **Counts:** made-today, the TV, the sheet list, schedule progress, History and the Report count good blocks and
+    pounds only, and show "52 + 2 transition" when there is at least one (`transition_count` in the APIs). The
+    TV idle timer still uses the last block of any kind. The weight control and aging charts leave transition
+    blocks out; the blocks CSV keeps every block with the new columns. Shared helpers:
+    `lib/productionTransition.ts` (+ self-check).
+  - **Lot trace:** also lists transition blocks whose outgoing bead was the lot, with both lots shown.
+  - **Sheet:** a Transition block toggle above the append row until the sheet has a good block (always starts off),
+    with a "Changed from" hint and prefill (`previous_block_type` on `GET molding/sessions/:id`). After that, Edit
+    marks or unmarks a block. Saved rows show a Transition chip, the type it came from and its usable state;
+    undecided ones have a Decide button, also on a closed sheet. No recipe "≠" badge on transition blocks.
+  - **Also fixed:** switching sheets quickly could leave the previous sheet's rows under the new sheet's header
+    (a late response won). The latest request now wins.
+  - **ES/HT to review:** every `production.transition.*` string, `production.tv.plusTransition`, and
+    `production.error.transitionFromRequired` / `transitionFromSame` / `transitionNoteInvalid` /
+    `notTransitionBlock` in `lib/i18n.ts`.
+  - **Verified:** `tsc --noEmit` clean, `cf-build` green, all ten production self-checks pass. Built worker on local
+    D1: 56/56 API checks, then Playwright 374/374 at 390 / 768 / 1024 px, light + dark, EN + ES, and the TV at
+    1920×1080.
 - **rec-03 — Silo aging flags (72 h maximum, RC / V minimums), filled time, sample times
   (react-component-agent §9b, next-platform-agent §9a). No migration.** No bead should sit more than 72 hours,
   counted from the start of the fill. The recipe's aging hours are minimums before molding, counted from full.

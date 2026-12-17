@@ -18,7 +18,8 @@ export async function GET() {
         DB.prepare(
           `SELECT s.id AS session_id, s.log_date, s.block_type, s.created_at AS opened_at, s.recipe_version,
                   s.recipe_rc_pct_open, s.recipe_rc_speed, s.recipe_virgin_pct_open, s.recipe_virgin_speed,
-                  (SELECT COUNT(*) FROM production_molding_blocks c WHERE c.session_id = s.id) AS block_count,
+                  (SELECT COUNT(*) FROM production_molding_blocks c WHERE c.session_id = s.id AND c.transition = 0) AS block_count,
+                  (SELECT COUNT(*) FROM production_molding_blocks c WHERE c.session_id = s.id AND c.transition = 1) AS transition_count,
                   lb.block_no AS lb_block_no, lb.silo AS lb_silo, lb.lot_no AS lb_lot_no, lb.created_at AS lb_created_at
              FROM production_molding_sessions s
              LEFT JOIN production_molding_blocks lb ON lb.id = (
@@ -46,7 +47,9 @@ export async function GET() {
              FROM production_silos ORDER BY silo_no`
         ),
         DB.prepare(
-          `SELECT COUNT(b.id) AS block_count, COALESCE(SUM(b.block_weight_lbs), 0) AS total_lbs
+          `SELECT COALESCE(SUM(CASE WHEN b.transition = 0 THEN 1 ELSE 0 END), 0) AS block_count,
+                  COALESCE(SUM(CASE WHEN b.transition = 0 THEN b.block_weight_lbs ELSE 0 END), 0) AS total_lbs,
+                  COALESCE(SUM(b.transition), 0) AS transition_count
              FROM production_molding_blocks b
              JOIN production_molding_sessions s ON s.id = b.session_id
             WHERE s.log_date = ? AND s.deleted_at IS NULL`
@@ -72,7 +75,8 @@ export async function GET() {
       recipe_rc_speed: r.recipe_rc_speed,
       recipe_virgin_pct_open: r.recipe_virgin_pct_open,
       recipe_virgin_speed: r.recipe_virgin_speed,
-      block_count: Number(r.block_count) || 0,
+      block_count: Number(r.block_count) || 0, // good blocks; last_block is the last of any kind (idle timer)
+      transition_count: Number(r.transition_count) || 0,
       last_block: r.lb_created_at
         ? { block_no: r.lb_block_no, silo: r.lb_silo, lot_no: r.lb_lot_no, created_at: r.lb_created_at }
         : null,
@@ -107,6 +111,7 @@ export async function GET() {
       today: {
         block_count: Number(mt.block_count) || 0,
         total_lbs: Number(mt.total_lbs) || 0,
+        transition_count: Number(mt.transition_count) || 0,
         batch_count: Number(et.batch_count) || 0,
         total_kg: Number(et.total_kg) || 0,
       },

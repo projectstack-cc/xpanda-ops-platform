@@ -1,6 +1,7 @@
 // src/app/api/production/today/route.ts  →  GET /v2/api/production/today
 // "Made today" summary strip, keyed to the ET calendar date. Per-silo grouping is on the ROW's
-// silo now (prod-a-02), not the sheet's — deleted sheets excluded from every total.
+// silo now (prod-a-02), not the sheet's — deleted sheets excluded from every total. Molding counts
+// and pounds are good blocks only; transition blocks are counted apart (mold-01).
 import { NextResponse } from "next/server";
 import { getEnv } from "@/lib/db";
 
@@ -13,14 +14,19 @@ export async function GET() {
   const date = etToday();
   try {
     const moldingTotals = await DB.prepare(
-      `SELECT COUNT(b.id) AS block_count, COALESCE(SUM(b.block_weight_lbs), 0) AS total_lbs
+      `SELECT COALESCE(SUM(CASE WHEN b.transition = 0 THEN 1 ELSE 0 END), 0) AS block_count,
+              COALESCE(SUM(CASE WHEN b.transition = 0 THEN b.block_weight_lbs ELSE 0 END), 0) AS total_lbs,
+              COALESCE(SUM(b.transition), 0) AS transition_count
        FROM production_molding_blocks b
        JOIN production_molding_sessions s ON s.id = b.session_id
        WHERE s.log_date = ? AND s.deleted_at IS NULL`
     ).bind(date).first<any>();
 
     const moldingSilos = await DB.prepare(
-      `SELECT b.silo AS silo, COUNT(b.id) AS block_count, COALESCE(SUM(b.block_weight_lbs), 0) AS total_lbs
+      `SELECT b.silo AS silo,
+              COALESCE(SUM(CASE WHEN b.transition = 0 THEN 1 ELSE 0 END), 0) AS block_count,
+              COALESCE(SUM(CASE WHEN b.transition = 0 THEN b.block_weight_lbs ELSE 0 END), 0) AS total_lbs,
+              COALESCE(SUM(b.transition), 0) AS transition_count
        FROM production_molding_blocks b
        JOIN production_molding_sessions s ON s.id = b.session_id
        WHERE s.log_date = ? AND s.deleted_at IS NULL
@@ -50,10 +56,12 @@ export async function GET() {
       molding: {
         block_count: Number(moldingTotals?.block_count) || 0,
         total_lbs: Number(moldingTotals?.total_lbs) || 0,
+        transition_count: Number(moldingTotals?.transition_count) || 0,
         silos: (moldingSilos.results ?? []).map((r: any) => ({
           silo: r.silo,
           block_count: Number(r.block_count) || 0,
           total_lbs: Number(r.total_lbs) || 0,
+          transition_count: Number(r.transition_count) || 0,
         })),
       },
       expansion: {

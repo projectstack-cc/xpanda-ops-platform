@@ -235,6 +235,9 @@ Scope: Claude project `claude/home-nav-scope.md` + `claude/shell-phase-inventory
 ## Production Log (v2)
 
 - [ ] Native-speaker review of the rec-01, rec-02 and rec-03 ES/HT strings (listed in CHANGELOG → Production Log).
+- [ ] Native-speaker review of the mold-01 ES/HT strings (listed in CHANGELOG → Production Log → mold-01).
+- [ ] The sheet picker's block count stays at its page-load value while blocks are added (it only refreshes when a
+  sheet is started, closed or reopened). Seen in mold-01, older than it.
 - [ ] Native-speaker review of the coa-02 ES/HT strings (listed in CHANGELOG → Production Log → coa-02).
 - [ ] COA email intake: read supplier COAs from a mailbox instead of a manual upload (coa-01).
 - [ ] COA auto-filing to Google Drive (coa-01).

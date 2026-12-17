@@ -2,6 +2,7 @@
 // Appends one block row to a Molding session. block_no/mold_time auto-compute when blank.
 // prod-b-02: the silo must be full / in_use; lot_no is stamped server-side from the silo (any
 // client lot_no is ignored). The first block from a `full` silo moves it to `in_use`.
+// mold-01: transition blocks — the weight may be blank, and transition_from_lot is stamped here too.
 import { NextResponse, type NextRequest } from "next/server";
 import { getEnv } from "@/lib/db";
 import { logActivity } from "@/lib/activityLog";
@@ -9,6 +10,9 @@ import { nextBlockNo, etClockLabel } from "@/lib/productionNumbering";
 import {
   canMoldFrom, eventInsert, getSilo, now, siloIsGate, siloNoOrNull, siloStampGate, transitionUpdate,
 } from "@/lib/productionSilos";
+import {
+  checkTransitionFrom, parseTransitionFlag, parseTransitionNote, parseTransitionUsable, transitionFromLot,
+} from "@/lib/productionTransition";
 
 function numOrNull(v: any): number | null {
   if (v === undefined || v === null || v === "") return null;
@@ -36,7 +40,19 @@ export async function POST(request: NextRequest) {
   } = body ?? {};
 
   if (!session_id) return NextResponse.json({ ok: false, error: "session_id is required." }, { status: 400 });
-  if (block_weight_lbs === undefined || block_weight_lbs === null || block_weight_lbs === "") {
+  const transition = parseTransitionFlag(body.transition);
+  if (transition === undefined) {
+    return NextResponse.json({ ok: false, error: "invalid_param", detail: "transition" }, { status: 400 });
+  }
+  const usable = transition ? parseTransitionUsable(body.transition_usable) : null;
+  if (usable === undefined) {
+    return NextResponse.json({ ok: false, error: "invalid_param", detail: "transition_usable" }, { status: 400 });
+  }
+  const note = transition ? parseTransitionNote(body.transition_note) : null;
+  if (note === undefined) {
+    return NextResponse.json({ ok: false, error: "transition_note_invalid" }, { status: 400 });
+  }
+  if (!transition && (block_weight_lbs === undefined || block_weight_lbs === null || block_weight_lbs === "")) {
     return NextResponse.json({ ok: false, error: "weight_required" }, { status: 400 });
   }
   const siloNum = siloNoOrNull(silo);
@@ -44,8 +60,8 @@ export async function POST(request: NextRequest) {
 
   try {
     const session = await DB.prepare(
-      `SELECT id, status FROM production_molding_sessions WHERE id = ? AND deleted_at IS NULL`
-    ).bind(session_id).first<{ id: string; status: string }>();
+      `SELECT id, status, block_type, created_at FROM production_molding_sessions WHERE id = ? AND deleted_at IS NULL`
+    ).bind(session_id).first<{ id: string; status: string; block_type: string | null; created_at: string }>();
     if (!session) return NextResponse.json({ ok: false, error: "sheet_not_found" }, { status: 404 });
     if (session.status === "closed") {
       return NextResponse.json({ ok: false, error: "sheet_closed" }, { status: 409 });
@@ -56,6 +72,15 @@ export async function POST(request: NextRequest) {
         `SELECT id FROM production_options WHERE kind = 'block_size' AND value = ? AND active = 1`
       ).bind(block_size).first<{ id: string }>();
       if (!option) return NextResponse.json({ ok: false, error: "unknown_block_size" }, { status: 400 });
+    }
+
+    let from: string | null = null;
+    let fromLot: string | null = null;
+    if (transition) {
+      const checked = await checkTransitionFrom(DB, body.transition_from, session.block_type);
+      if (!checked.ok) return NextResponse.json({ ok: false, error: checked.error }, { status: 400 });
+      from = checked.from;
+      fromLot = await transitionFromLot(DB, session, from);
     }
 
     let finalBlockNo = typeof block_no === "string" ? block_no.trim() : "";
@@ -89,8 +114,9 @@ export async function POST(request: NextRequest) {
       `INSERT INTO production_molding_blocks
          (id, session_id, block_no, block_size, silo, lot_no, rc_pct_open, rc_speed,
           virgin_pct_open, virgin_speed, mold_time, block_weight_lbs, operator_id, operator_name, created_at,
-          bead_supplier, bead_type, density, silo_full_at)
-       SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ? WHERE ${gate.sql}`
+          bead_supplier, bead_type, density, silo_full_at,
+          transition, transition_from, transition_from_lot, transition_usable, transition_note)
+       SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ? WHERE ${gate.sql}`
     ).bind(
       id, session_id,
       finalBlockNo, block_size ?? null, siloNum, current.lot_no,
@@ -101,6 +127,7 @@ export async function POST(request: NextRequest) {
       ts,
       // Bead snapshot from the silo row already loaded (full_at survives full -> in_use).
       current.bead_supplier, current.bead_type, current.density, current.full_at,
+      transition ? 1 : 0, from, fromLot, usable, note,
       ...gate.binds
     ));
     if (startsUse) {

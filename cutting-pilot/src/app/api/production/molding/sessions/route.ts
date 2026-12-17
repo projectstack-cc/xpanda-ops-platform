@@ -24,8 +24,9 @@ export async function GET(request: NextRequest) {
   try {
     const rows = await DB.prepare(
       `SELECT s.*,
-         (SELECT COUNT(*) FROM production_molding_blocks b WHERE b.session_id = s.id) AS block_count,
-         (SELECT COALESCE(SUM(b.block_weight_lbs), 0) FROM production_molding_blocks b WHERE b.session_id = s.id) AS total_lbs
+         (SELECT COUNT(*) FROM production_molding_blocks b WHERE b.session_id = s.id AND b.transition = 0) AS block_count,
+         (SELECT COUNT(*) FROM production_molding_blocks b WHERE b.session_id = s.id AND b.transition = 1) AS transition_count,
+         (SELECT COALESCE(SUM(b.block_weight_lbs), 0) FROM production_molding_blocks b WHERE b.session_id = s.id AND b.transition = 0) AS total_lbs
        FROM production_molding_sessions s
        WHERE s.log_date >= ? AND s.deleted_at IS NULL
        ORDER BY s.log_date DESC, s.created_at DESC`

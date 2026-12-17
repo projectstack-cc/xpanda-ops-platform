@@ -4,6 +4,8 @@
 import { useEffect, useState } from "react";
 import Modal from "@/components/Modal";
 import { useLang } from "@/components/lang";
+import { splitBlocks, withTransitions } from "@/lib/productionTransition";
+import TransitionTag from "./TransitionTag";
 import type { DescribeError } from "./ui";
 
 interface TraceLot {
@@ -41,6 +43,12 @@ interface TraceBlock {
   block_type: string | null;
   silo: number | null;
   block_weight_lbs: number | null;
+  lot_no: string | null;
+  transition: number;
+  transition_from: string | null;
+  transition_from_lot: string | null; // a transition block can hold bead of both lots
+  transition_usable: number | null;
+  transition_note: string | null;
 }
 interface TraceData {
   lots: TraceLot[];
@@ -90,7 +98,7 @@ export default function LotTraceModal({ lotNo, onClose, describeError }: Props) 
 
   const empty =
     data && !data.lots.length && !data.batches.length && !data.silo_events.length && !data.blocks.length;
-  const totalLbs = data ? data.blocks.reduce((sum, b) => sum + (b.block_weight_lbs ?? 0), 0) : 0;
+  const totals = splitBlocks(data?.blocks ?? []);
 
   return (
     <Modal isOpen onClose={onClose} title={`${t("production.history.traceTitle")} — ${lotNo}`} size="xl">
@@ -177,7 +185,8 @@ export default function LotTraceModal({ lotNo, onClose, describeError }: Props) 
             <h3 className={H3}>
               {t("production.history.traceBlocks")}{" "}
               <span className={NUM + " text-muted font-normal"}>
-                ({data.blocks.length} · {totalLbs.toFixed(1)} lbs {t("production.history.demoldShort")})
+                ({withTransitions(totals.good.length, totals.transitions, t("production.transition.count"))} ·{" "}
+                {totals.lbs.toFixed(1)} lbs {t("production.history.demoldShort")})
               </span>
             </h3>
             {data.truncated && <p className="text-xs text-[var(--warn-text)]">{t("production.history.traceTruncated")}</p>}
@@ -190,6 +199,12 @@ export default function LotTraceModal({ lotNo, onClose, describeError }: Props) 
                   {t("production.field.silo")} <span className={NUM}>{b.silo ?? "—"}</span>
                 </span>
                 <span className={NUM}>{b.block_weight_lbs ?? "—"} lbs</span>
+                {b.transition === 1 && (
+                  <span className={NUM}>
+                    {t("production.field.lotNo")} {b.transition_from_lot ?? "—"} → {b.lot_no ?? "—"}
+                  </span>
+                )}
+                <TransitionTag row={b} />
               </div>
             ))}
           </section>

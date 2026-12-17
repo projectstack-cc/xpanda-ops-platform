@@ -1,7 +1,7 @@
 // src/app/api/production/lot-trace/route.ts  →  GET /v2/api/production/lot-trace?lot=
 // Lot trace (prod-c-03), read-only: received lot(s) with bag totals, expansion batches, silo
 // events and molded blocks for one supplier lot #. Exact (trimmed) match. Soft-deleted sheets are
-// excluded. Gated production.log by the /v2/api/production middleware prefix.
+// excluded. Blocks include transition blocks whose outgoing bead was this lot (mold-01). Gated production.log by the /v2/api/production middleware prefix.
 import { NextResponse, type NextRequest } from "next/server";
 import { getEnv } from "@/lib/db";
 
@@ -41,9 +41,9 @@ export async function GET(request: NextRequest) {
         `SELECT b.*, s.log_date, s.block_type
            FROM production_molding_blocks b
            JOIN production_molding_sessions s ON s.id = b.session_id AND s.deleted_at IS NULL
-          WHERE b.lot_no = ?
+          WHERE b.lot_no = ? OR b.transition_from_lot = ?
           ORDER BY b.created_at ASC LIMIT ${BLOCK_CAP + 1}`
-      ).bind(lot),
+      ).bind(lot, lot),
     ]);
 
     const blocks = blocksRes.results ?? [];

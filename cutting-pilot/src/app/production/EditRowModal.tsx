@@ -4,10 +4,12 @@
 // Only `editable` fields render (operator is display-only, never editable here).
 // prod-b-03: `manageOnly` fields (silo / lot) render only for managers — silo as a 1–12 select,
 // lot as a select of received lots. They never change silo state.
+// mold-01: `transition` (molding only) adds the Transition block controls under the fields.
 import { useEffect, useState } from "react";
 import Modal from "@/components/Modal";
 import { useLang } from "@/components/lang";
 import { type RowFieldDef } from "./fields";
+import TransitionFields, { EMPTY_TRANSITION, type TransitionDraft } from "./TransitionFields";
 
 const SILO_NOS = Array.from({ length: 12 }, (_, i) => String(i + 1));
 
@@ -19,11 +21,12 @@ interface Props {
   fields: RowFieldDef[];
   optionValues: Record<string, string[]>;
   initialValues: Record<string, string>;
-  onSubmit: (values: Record<string, string>) => void;
+  onSubmit: (values: Record<string, string>, transition: TransitionDraft) => void;
   acting: boolean;
   canManage: boolean;
   // Lot numbers a manager may pick for lot_no (already filtered by the caller).
   lots: string[];
+  transition?: { initial: TransitionDraft; blockTypes: string[]; sheetType: string | null; previousType: string | null };
 }
 
 const FIELD_CLASS =
@@ -42,14 +45,19 @@ export default function EditRowModal({
   acting,
   canManage,
   lots,
+  transition,
 }: Props) {
   const { t } = useLang();
   const [values, setValues] = useState<Record<string, string>>(initialValues);
+  const [draft, setDraft] = useState<TransitionDraft>(EMPTY_TRANSITION);
   const editableFields = fields.filter((f) => f.editable && (!f.manageOnly || canManage));
   const hasManageOnly = editableFields.some((f) => f.manageOnly);
 
   useEffect(() => {
-    if (isOpen) setValues(initialValues);
+    if (isOpen) {
+      setValues(initialValues);
+      setDraft(transition?.initial ?? EMPTY_TRANSITION);
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isOpen]);
 
@@ -59,7 +67,7 @@ export default function EditRowModal({
 
   function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
-    onSubmit(values);
+    onSubmit(values, draft);
   }
 
   return (
@@ -68,7 +76,12 @@ export default function EditRowModal({
         <div className="grid grid-cols-2 gap-3">
           {editableFields.map((f) => (
             <label key={f.key} className="block">
-              <span className={LABEL_CLASS}>{t(f.labelKey)}</span>
+              <span className={LABEL_CLASS}>
+                {t(f.labelKey)}
+                {draft.on && f.key === "block_weight_lbs" && (
+                  <span className="font-normal"> ({t("production.transition.optional")})</span>
+                )}
+              </span>
               {f.key === "silo" || f.key === "lot_no" ? (
                 <select
                   className={FIELD_CLASS + " cursor-pointer"}
@@ -111,6 +124,15 @@ export default function EditRowModal({
             </label>
           ))}
         </div>
+        {transition && (
+          <TransitionFields
+            value={draft}
+            onChange={setDraft}
+            blockTypes={transition.blockTypes}
+            sheetType={transition.sheetType}
+            previousType={transition.previousType}
+          />
+        )}
         {hasManageOnly && <p className="text-xs text-muted">{t("production.silo.editNote")}</p>}
 
         <div className="flex gap-2 justify-end pt-1">

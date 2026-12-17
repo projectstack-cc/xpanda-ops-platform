@@ -194,7 +194,7 @@ export async function loadScheduleWithProgress(
       `SELECT s.log_date, s.block_type, COUNT(b.id) AS n
          FROM production_molding_blocks b
          JOIN production_molding_sessions s ON s.id = b.session_id AND s.deleted_at IS NULL
-        WHERE s.log_date BETWEEN ? AND ?
+        WHERE s.log_date BETWEEN ? AND ? AND b.transition = 0
         GROUP BY s.log_date, s.block_type`
     ).bind(from, to),
     // Grouped per UTC hour: ET offsets are whole hours, so an hour never straddles an ET day.
@@ -276,7 +276,8 @@ export interface DashboardData {
     recipe_rc_speed: number | null;
     recipe_virgin_pct_open: number | null;
     recipe_virgin_speed: number | null;
-    block_count: number;
+    block_count: number; // good blocks
+    transition_count: number;
     last_block: { block_no: string | null; silo: number | null; lot_no: string | null; created_at: string } | null;
   }>;
   expansion: Array<{
@@ -307,5 +308,5 @@ export interface DashboardData {
     aging_min_v_h: number | null;
   }>;
   schedule: { molding: ScheduleLineWithProgress[]; expansion: ScheduleLineWithProgress[] };
-  today: { block_count: number; total_lbs: number; batch_count: number; total_kg: number };
+  today: { block_count: number; total_lbs: number; transition_count: number; batch_count: number; total_kg: number };
 }
