@@ -2894,6 +2894,20 @@ current series).
 
 ## Production Log (v2)
 
+- **coa-01 — COA parser, storage and API for bead receiving (§9a / §9). Migration
+  `DB_Migrations/coa-intake.sql` (already applied to prod): `production_coa_files`,
+  `production_coa_lines`, six bead-type options.** No UI yet (coa-02). New pure parser
+  `lib/productionCoa.ts` (+ self-check, 17/17) reads Epsilyte and Styropek Certificates of Analysis:
+  one page = one lot, rows rebuilt from x/y position because Epsilyte text order is scrambled,
+  bags derived from the printed weight (2,203 lb or 1,000 kg Epsilyte bags, 800 kg Styropek), never a part bag.
+  `POST /v2/api/production/manage/coa` (multipart `file` + reviewed `meta`; `production.manage`)
+  validates everything first, then writes the PDF to R2 (`production-coa/<id>.pdf`), then one D1 batch:
+  the file row, new or re-activated lots, and one `receive` ledger row + one COA line per page. Bags are
+  on hand immediately. The same lot twice in one delivery stays two ledger rows. A delivery already
+  saved → 409 `coa_exists`; a lot under another bead type → 409 `lot_conflict`; nothing is written in either case.
+  Reads (`production.log`): `GET /v2/api/production/coa?lot_id=` and `GET /v2/api/production/coa/:id/file`
+  (inline PDF). `r2_key` is never returned. No middleware change.
+
 - **quickwin-08 — two DRY refactors: FinancialsPanel → `useTokenColors`; shared silo-state styles (react-component-agent §9b). No migration, no data-logic change.** (A) `components/logistics/FinancialsPanel.tsx` resolved `--brand` / `--accent` once on mount with its own inline `getComputedStyle` copy predating the shared `components/charts/useTokenColors.ts` hook (prod-c-04), so its charts didn't recolor on a theme toggle. Now a module-level `FIN_TOKENS` + `const colors = useTokenColors(FIN_TOKENS)`; call sites unchanged; the hook's header no longer mentions the inline copy. Small dark-mode fix: Financials charts recolor immediately on light/dark toggle. (B) New `app/production/siloStateStyle.ts` exports `SILO_STATE_KEY` / `SILO_STATE_CLS` (`Record<SiloState, string>`, token classes only), moved verbatim from `SiloGrid.tsx` after an entry-by-entry diff against `tv/ProductionTvBoard.tsx`'s copies (identical). Both files import the shared maps; the TV board keeps its fallbacks and casts at the two call sites (`s.state as SiloState`) rather than loosening the map type. `AMBER_CLS` untouched. Verified: `tsc --noEmit` clean, `cf-build` green (batch build), LF-only; no `getComputedStyle` left in FinancialsPanel; the state maps are defined only in `siloStateStyle.ts`.
 
 - **prod-d-04 follow-up — TV layout fix (found in live browser verification).** With more cards
