@@ -2894,6 +2894,32 @@ current series).
 
 ## Production Log (v2)
 
+- **mold-02 — Automatic sheet times, RC / V aging check, 72 h warning on molding sheets, sheet-switch fix
+  (next-platform-agent §9a, react-component-agent §9b). No new migration** (`closed_at` came with mold-01).
+  - **Sheet times:** start = `created_at`, finish = `closed_at`. Both session PATCH routes stamp `closed_at` when an
+    open sheet closes, leave it alone when it is already closed, and clear it on reopen; it is never read from the
+    client. The typed Start / Finish time inputs are gone and `start_time` / `finish_time` are no longer read (the
+    old columns stay). The header shows "Started 10:07 AM · Finished 2:15 PM" (ET), with the date when it is not the
+    sheet's `log_date`. History rows show both; the CSVs gain `sheet_started_at` / `sheet_finished_at` (UTC, like
+    `created_at`). Sheets closed before this change have no finish time.
+  - **Closing:** when the last row is more than 2 hours old, a confirm says when it was and that the finish time will
+    be now (new `CloseSheetModal.tsx`). Otherwise closing still asks nothing.
+  - **Aging check:** `blockKind()` reads RC or V from the sheet's block type. The molding picker warns on that kind's
+    minimum only, and names it; a type that is neither keeps the old rule (both minimums still ahead). A minimum the
+    recipe does not have never warns. Still a warning only.
+  - **72 h banner:** above the append row on an open molding sheet, for the picked silo: amber "Use by …" from 60 h,
+    red "Over 72 h" with the age past it. Uses the existing 30 s silo refresh. It does not block.
+  - **Sheet switch:** rows are only drawn for the sheet they belong to, on both boards. A save that returns after
+    you switch no longer refetches the old sheet, carries its values down or closes another sheet's pop-up. A
+    skeleton shows while a sheet's rows load (append row and transition switch hidden), and a failed load shows an
+    error with Try again instead of an empty sheet.
+  - **ES/HT to review** (`lib/i18n.ts`): `production.session.started`, `.finished`, `.closeConfirmTitle`,
+    `.closeLastBlock`, `.closeLastBatch`, `.rowsLoading`, `.rowsFailed`, `.tryAgain`;
+    `production.history.col.sheetStarted`, `.sheetFinished`; `production.silo.age.underRc`, `.underV`.
+  - **Verified:** `tsc --noEmit` clean, `cf-build` green, all eleven production self-checks pass (new
+    `productionSiloAging.selfcheck.ts`). Built worker on local D1: 22/22 API checks; 117/117 delayed-response and
+    failed-load checks on both boards (save, edit, delete, Decide); Playwright 232/232 at 390 / 1024 px, light +
+    dark, EN + ES.
 - **mold-01 — Transition blocks on the molding log (next-platform-agent §9a, react-component-agent §9b).
   Migration `DB_Migrations/molding-fields.sql` MUST run on prod before this is pushed.** A transition block is made
   while the mold changes density, type (RC or V) or both. It goes first on the new sheet, shares its block

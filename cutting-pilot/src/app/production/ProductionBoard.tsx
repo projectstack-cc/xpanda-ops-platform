@@ -11,7 +11,7 @@
 // lot select + "+1 bag" on Expansion, read-only server-stamped lot on Molding, manager-only
 // silo/lot row edits. Codes against prod-b-02's API contract.
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Pencil, Trash2 } from "lucide-react";
+import { AlertTriangle, Clock, Pencil, Trash2 } from "lucide-react";
 import { useLang } from "@/components/lang";
 import { nextBlockNo } from "@/lib/productionNumbering";
 import NewSheetModal, { type SheetPrefill, type SheetVariant } from "./NewSheetModal";
@@ -41,7 +41,12 @@ import RecipeDeviationBadge from "./RecipeDeviationBadge";
 import ExpansionSheetPanel from "./ExpansionSheetPanel";
 import { BUCKET_VOLUME_L, MOLDING_RECIPE_FIELDS, heatingDeviation, isRecipeDeviation, pcfFromBucket, type RecipeRow } from "@/lib/productionRecipes";
 import { parseExpansionRecipe } from "@/lib/productionExpansionRecipe";
-import { formatEtClock } from "@/lib/etDateTime";
+import { etDateKey, formatEtClock, parseStoredUtc } from "@/lib/etDateTime";
+import { sheetClock } from "@/lib/productionHistory";
+import { ageNoteText, ageOfSilo, limitNote } from "@/lib/productionSiloAging";
+import { SkelBar, SkelRegion } from "@/components/skeleton/Skeleton";
+import { useShowSkeleton } from "@/components/skeleton/useShowSkeleton";
+import CloseSheetModal from "./CloseSheetModal";
 import BagCounter from "./BagCounter";
 import ReceiveLotModal from "./ReceiveLotModal";
 import type { DescribeError } from "./ui";
@@ -72,6 +77,8 @@ const BOARD_LABEL_KEY: Record<BoardKind, string> = {
 interface MoldingSession {
   id: string;
   log_date: string;
+  created_at: string; // started
+  closed_at: string | null; // finished
   block_type: string | null;
   recipe_id?: string | null;
   recipe_version?: number | null;
@@ -98,6 +105,7 @@ interface MoldingBlock {
   mold_time: string | null;
   block_weight_lbs: number | null;
   operator_name: string | null;
+  created_at: string;
   transition: number;
   transition_from: string | null;
   transition_usable: number | null;
@@ -107,8 +115,8 @@ interface MoldingBlock {
 interface ExpansionSession {
   id: string;
   log_date: string;
-  start_time: string | null;
-  finish_time: string | null;
+  created_at: string; // started
+  closed_at: string | null; // finished
   bead_supplier: string | null;
   bead_type: string | null;
   density: number | null;
@@ -176,6 +184,8 @@ const INPUT =
   "w-full min-h-[40px] px-2 rounded border border-border bg-bg text-text text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]";
 
 const ADD_NEW = "__add_new__";
+// mold-02: closing a sheet whose last row is older than this says so first.
+const CLOSE_NOTE_MS = 2 * 3_600_000;
 
 const ERROR_KEY: Record<string, string> = {
   sheet_closed: "production.error.sheetClosed",
@@ -284,6 +294,17 @@ export default function ProductionBoard({ canManage, isAdmin, userName }: Props)
   const [transitionDraft, setTransitionDraft] = useState<TransitionDraft>(EMPTY_TRANSITION);
   const [previousType, setPreviousType] = useState<string | null>(null);
   const [deciding, setDeciding] = useState<MoldingBlock | null>(null);
+  // mold-02: which sheet the loaded rows belong to, per board, and a failed load.
+  const [rowsFor, setRowsFor] = useState<Record<SheetKind, string | null>>({ molding: null, expansion: null });
+  const [rowsError, setRowsError] = useState<Record<SheetKind, { id: string; code?: string } | null>>({
+    molding: null,
+    expansion: null,
+  });
+  const rowsReq = useRef<Record<SheetKind, number>>({ molding: 0, expansion: 0 });
+  const seedPending = useRef<Record<SheetKind, boolean>>({ molding: false, expansion: false });
+  const selectedRef = useRef<Record<SheetKind, string | null>>({ molding: null, expansion: null });
+  selectedRef.current = { molding: selectedMoldingId, expansion: selectedExpansionId };
+  const [closeNote, setCloseNote] = useState<string | null>(null); // last row's time, while asking
 
   const isSheetBoard = board === "molding" || board === "expansion";
   const sheetKind: SheetKind = board === "molding" ? "molding" : "expansion";
@@ -293,13 +314,17 @@ export default function ProductionBoard({ canManage, isAdmin, userName }: Props)
   const selectedExpansionSession = expansionSessions.find((s) => s.id === selectedExpansionId) ?? null;
   const selectedSession = board === "molding" ? selectedMoldingSession : selectedExpansionSession;
   const isEditable = selectedSession?.status === "open";
+  const rowsReady = selectedId !== null && rowsFor[sheetKind] === selectedId;
+  const rowsFailed = rowsError[sheetKind]?.id === selectedId ? rowsError[sheetKind] : null;
+  const rowsPending = isSheetBoard && selectedSession !== null && !rowsReady && !rowsFailed;
+  const showRowsSkeleton = useShowSkeleton(rowsPending);
   const fields = fieldsFor(sheetKind);
   const appendFields = fields.filter((f) => f.auto !== "operator");
   const rowPath = board === "molding" ? "blocks" : "batches";
   const optionValues: Record<string, string[]> = { block_sizes: options.block_sizes };
 
   // The toggle is offered until the sheet has a good block; after that, a row is marked through Edit.
-  const offerTransition = board === "molding" && isEditable && !blocks.some((b) => b.transition !== 1);
+  const offerTransition = board === "molding" && isEditable && rowsReady && !blocks.some((b) => b.transition !== 1);
   const transitionOn = offerTransition && transitionDraft.on;
 
   function showToast(msg: string, ok = true) {
@@ -406,26 +431,40 @@ export default function ProductionBoard({ canManage, isAdmin, userName }: Props)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // Latest request wins: a slow answer for the sheet just left must not put its rows under this one.
-  const rowsReq = useRef(0);
+  // Rows belong to the sheet in `rowsFor`; nothing is drawn under a header until they match (mold-02).
+  // Per board: a request for a sheet that is no longer selected is never sent, so a save that
+  // finishes late can't cancel the new sheet's request, and the latest request wins.
   const fetchRows = useCallback(async (kind: SheetKind, sessionId: string, seedCarry = false) => {
-    const my = ++rowsReq.current;
+    if (selectedRef.current[kind] !== sessionId) return;
+    const my = ++rowsReq.current[kind];
+    // Remembered until rows arrive, so a refetch that overtakes the first load still seeds the row.
+    if (seedCarry) seedPending.current[kind] = true;
+    const current = () => my === rowsReq.current[kind] && selectedRef.current[kind] === sessionId;
+    setRowsError((e) => ({ ...e, [kind]: null }));
     try {
       const res = await fetch(`/v2/api/production/${kind}/sessions/${sessionId}`);
       const data = await res.json();
-      if (!data.ok || my !== rowsReq.current) return;
+      if (!current()) return;
+      if (!data.ok) {
+        setRowsError((e) => ({ ...e, [kind]: { id: sessionId, code: data.error } }));
+        return;
+      }
       const rows = kind === "molding" ? data.blocks ?? [] : data.batches ?? [];
       if (kind === "molding") {
         setBlocks(rows);
         setPreviousType(data.previous_block_type ?? null);
       } else setBatches(rows);
-      if (seedCarry) {
+      setRowsFor((r) => ({ ...r, [kind]: sessionId }));
+      if (seedPending.current[kind]) {
+        seedPending.current[kind] = false;
         const seeded = carryRow(fieldsFor(kind), rows[rows.length - 1] ?? null);
         if (kind === "molding") setBlockRow((r) => ({ ...r, ...seeded }));
         else setBatchRow((r) => ({ ...r, ...seeded }));
       }
     } catch {
-      // row-list refetch failure surfaces via the append/edit/delete action's own error path instead
+      if (current()) {
+        setRowsError((e) => ({ ...e, [kind]: { id: sessionId } }));
+      }
     }
   }, []);
 
@@ -521,7 +560,7 @@ export default function ProductionBoard({ canManage, isAdmin, userName }: Props)
   // setpoints; after the first block, carry-down takes over. Never overwrites a non-blank value.
   useEffect(() => {
     const s = selectedMoldingSession;
-    if (board !== "molding" || !s?.recipe_id || blocks.length !== 0) return;
+    if (board !== "molding" || !s?.recipe_id || rowsFor.molding !== s.id || blocks.length !== 0) return;
     const keys = Object.keys(MOLDING_RECIPE_FIELDS) as (keyof typeof MOLDING_RECIPE_FIELDS)[];
     setBlockRow((r) => {
       if (keys.some((k) => (r[k] ?? "") !== "")) return r;
@@ -533,7 +572,7 @@ export default function ProductionBoard({ canManage, isAdmin, userName }: Props)
       return next;
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [board, blocks, selectedMoldingSession?.id, selectedMoldingSession?.recipe_id]);
+  }, [board, blocks, rowsFor.molding, selectedMoldingSession?.id, selectedMoldingSession?.recipe_id]);
 
   function selectSheet(id: string) {
     if (board === "molding") setSelectedMoldingId(id);
@@ -575,6 +614,14 @@ export default function ProductionBoard({ canManage, isAdmin, userName }: Props)
     }
   }
 
+  function requestClose() {
+    const last = rowsReady ? rows[rows.length - 1]?.created_at : undefined;
+    const lastMs = parseStoredUtc(last);
+    if (lastMs !== null && Date.now() - lastMs > CLOSE_NOTE_MS) {
+      setCloseNote(sheetClock(last, etDateKey(new Date().toISOString())));
+    } else closeSheet();
+  }
+
   async function closeSheet() {
     if (!selectedSession) return;
     setActing(true);
@@ -586,6 +633,7 @@ export default function ProductionBoard({ canManage, isAdmin, userName }: Props)
       });
       const data = await res.json();
       if (data.ok) {
+        setCloseNote(null);
         showToast(t("production.toast.sheetClosed"));
         await fetchSessions(true);
         await fetchToday();
@@ -595,6 +643,7 @@ export default function ProductionBoard({ canManage, isAdmin, userName }: Props)
     } catch {
       showToast(t("production.toast.networkError"), false);
     } finally {
+      setCloseNote(null);
       setActing(false);
     }
   }
@@ -623,7 +672,9 @@ export default function ProductionBoard({ canManage, isAdmin, userName }: Props)
   }
 
   async function submitBlockRow() {
-    if (!selectedMoldingId) return;
+    const sheetId = selectedMoldingId;
+    if (!sheetId) return;
+    const stillHere = () => selectedRef.current.molding === sheetId;
     setActing(true);
     try {
       // lot_no is stamped server-side from the silo — never sent.
@@ -632,19 +683,21 @@ export default function ProductionBoard({ canManage, isAdmin, userName }: Props)
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          session_id: selectedMoldingId,
+          session_id: sheetId,
           ...rowBody,
           ...(transitionOn ? transitionBody(transitionDraft) : {}),
         }),
       });
       const data = await res.json();
       if (data.ok) {
-        setBlockRow((r) => ({ ...carryRow(MOLDING_FIELDS, r), lot_no: data.lot_no ?? "" }));
-        // The toggle and "from" stay for the next row; the decision and note belong to this block.
-        setTransitionDraft((d) => ({ ...d, usable: "", note: "" }));
+        if (stillHere()) {
+          setBlockRow((r) => ({ ...carryRow(MOLDING_FIELDS, r), lot_no: data.lot_no ?? "" }));
+          // The toggle and "from" stay for the next row; the decision and note belong to this block.
+          setTransitionDraft((d) => ({ ...d, usable: "", note: "" }));
+        }
         replaceSilo(data.silo);
-        await Promise.all([fetchRows("molding", selectedMoldingId), fetchToday(), fetchSilos()]);
-        inputRefs.current["block_weight_lbs"]?.focus();
+        await Promise.all([fetchRows("molding", sheetId), fetchToday(), fetchSilos()]);
+        if (stillHere()) inputRefs.current["block_weight_lbs"]?.focus();
       } else {
         showToast(errorMessage(data.error, "production.toast.saveBlockFailed"), false);
         if (SILO_REFETCH_ERRORS.has(data.error)) fetchSilos();
@@ -657,20 +710,22 @@ export default function ProductionBoard({ canManage, isAdmin, userName }: Props)
   }
 
   async function submitBatchRow() {
-    if (!selectedExpansionId) return;
+    const sheetId = selectedExpansionId;
+    if (!sheetId) return;
+    const stillHere = () => selectedRef.current.expansion === sheetId;
     setActing(true);
     try {
       const res = await fetch("/v2/api/production/expansion/batches", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ session_id: selectedExpansionId, ...batchRow }),
+        body: JSON.stringify({ session_id: sheetId, ...batchRow }),
       });
       const data = await res.json();
       if (data.ok) {
-        setBatchRow((r) => carryRow(EXPANSION_FIELDS, r));
+        if (stillHere()) setBatchRow((r) => carryRow(EXPANSION_FIELDS, r));
         replaceSilo(data.silo);
-        await Promise.all([fetchRows("expansion", selectedExpansionId), fetchToday(), fetchSilos()]);
-        inputRefs.current["weight_kg"]?.focus();
+        await Promise.all([fetchRows("expansion", sheetId), fetchToday(), fetchSilos()]);
+        if (stillHere()) inputRefs.current["weight_kg"]?.focus();
       } else {
         showToast(errorMessage(data.error, "production.toast.saveBatchFailed"), false);
         if (SILO_REFETCH_ERRORS.has(data.error)) fetchSilos();
@@ -718,6 +773,7 @@ export default function ProductionBoard({ canManage, isAdmin, userName }: Props)
   }
 
   // Works on a closed sheet too: only the decision and the note are sent.
+  // A save that finishes late only closes its own pop-up, not one opened on another sheet since.
   async function saveDecision(usable: UsableChoice, note: string) {
     if (!deciding) return;
     setActing(true);
@@ -730,7 +786,7 @@ export default function ProductionBoard({ canManage, isAdmin, userName }: Props)
       const data = await res.json();
       if (data.ok) {
         showToast(t("production.transition.decisionSaved"));
-        setDeciding(null);
+        setDeciding((cur) => (cur === deciding ? null : cur));
         if (selectedMoldingId) await fetchRows("molding", selectedMoldingId);
       } else {
         showToast(errorMessage(data.error, "production.toast.updateRowFailed"), false);
@@ -749,7 +805,7 @@ export default function ProductionBoard({ canManage, isAdmin, userName }: Props)
       ...(board === "molding" ? transitionBody(transition, editingRow.transition) : {}),
     };
     if (!Object.keys(changed).length) {
-      setEditingRow(null);
+      setEditingRow((cur) => (cur === editingRow ? null : cur));
       return;
     }
     setActing(true);
@@ -762,7 +818,7 @@ export default function ProductionBoard({ canManage, isAdmin, userName }: Props)
       const data = await res.json();
       if (data.ok) {
         showToast(t("production.toast.rowUpdated"));
-        setEditingRow(null);
+        setEditingRow((cur) => (cur === editingRow ? null : cur));
         if (selectedId) await Promise.all([fetchRows(sheetKind, selectedId), fetchToday(), fetchSilos()]);
       } else {
         showToast(errorMessage(data.error, "production.toast.updateRowFailed"), false);
@@ -784,15 +840,15 @@ export default function ProductionBoard({ canManage, isAdmin, userName }: Props)
       const data = await res.json();
       if (data.ok) {
         showToast(t("production.toast.rowDeleted"));
-        setDeletingRow(null);
+        setDeletingRow((cur) => (cur === deletingRow ? null : cur));
         if (selectedId) await Promise.all([fetchRows(sheetKind, selectedId), fetchToday(), fetchSilos()]);
       } else {
         showToast(errorMessage(data.error, "production.toast.deleteRowFailed"), false);
-        setDeletingRow(null);
+        setDeletingRow((cur) => (cur === deletingRow ? null : cur));
       }
     } catch {
       showToast(t("production.toast.networkError"), false);
-      setDeletingRow(null);
+      setDeletingRow((cur) => (cur === deletingRow ? null : cur));
     } finally {
       setActing(false);
     }
@@ -957,6 +1013,7 @@ export default function ProductionBoard({ canManage, isAdmin, userName }: Props)
   const rows: (MoldingBlock | ExpansionBatch)[] = board === "molding" ? blocks : batches;
   const submitAppendRow = board === "molding" ? submitBlockRow : submitBatchRow;
   const carriedSilo = silos?.find((x) => x.silo_no === Number(appendRow.silo)) ?? null;
+  const siloLimit = board === "molding" && carriedSilo ? limitNote(ageOfSilo(carriedSilo, Date.now())) : null;
   const selectedLot = board === "expansion" ? lots.find((l) => l.lot_no === batchRow.lot_no) ?? null : null;
 
   // Board tabs in process order (rec-02). Recipes: managers only.
@@ -1178,6 +1235,22 @@ export default function ProductionBoard({ canManage, isAdmin, userName }: Props)
                         {t(isEditable ? "production.session.open" : "production.session.closed")}
                       </span>
                     </div>
+                    {/* mold-02: start = when the sheet was started, finish = when it was closed */}
+                    <p className="text-sm text-text">
+                      {t("production.session.started").replace(
+                        "{when}",
+                        sheetClock(selectedSession.created_at, selectedSession.log_date) ?? "—"
+                      )}
+                      {selectedSession.closed_at && (
+                        <>
+                          {" · "}
+                          {t("production.session.finished").replace(
+                            "{when}",
+                            sheetClock(selectedSession.closed_at, selectedSession.log_date) ?? "—"
+                          )}
+                        </>
+                      )}
+                    </p>
                     {board === "molding" && (
                       <p className="text-xs text-muted">{t("production.session.blockTypeHint")}</p>
                     )}
@@ -1259,8 +1332,8 @@ export default function ProductionBoard({ canManage, isAdmin, userName }: Props)
                   {selectedSession && isEditable && (
                     <button
                       type="button"
-                      disabled={acting}
-                      onClick={closeSheet}
+                      disabled={acting || rowsPending}
+                      onClick={requestClose}
                       className="min-h-[44px] px-4 rounded border border-border text-text text-sm font-semibold cursor-pointer hover:bg-[var(--ghost-bg)] disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]"
                     >
                       {t("production.session.closeSheet")}
@@ -1300,7 +1373,7 @@ export default function ProductionBoard({ canManage, isAdmin, userName }: Props)
               )}
 
               {/* +1 bag (Expansion, open sheet, lot picked) */}
-              {board === "expansion" && isEditable && selectedExpansionSession && selectedLot && (
+              {board === "expansion" && isEditable && rowsReady && selectedExpansionSession && selectedLot && (
                 <BagCounter
                   lot={selectedLot}
                   sessionId={selectedExpansionSession.id}
@@ -1324,8 +1397,30 @@ export default function ProductionBoard({ canManage, isAdmin, userName }: Props)
                 </div>
               )}
 
+              {rowsFailed && (
+                <div role="alert" className="border border-border rounded px-4 py-3 flex flex-wrap items-center gap-3">
+                  <p className="text-sm text-[var(--danger-ink)] font-medium">{errorMessage(rowsFailed.code, "production.session.rowsFailed")}</p>
+                  <button
+                    type="button"
+                    onClick={() => fetchRows(sheetKind, rowsFailed.id)}
+                    className="min-h-[44px] px-4 rounded border border-border bg-[var(--ghost-bg)] text-text text-sm font-semibold cursor-pointer hover:bg-[var(--border-light)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]"
+                  >
+                    {t("production.session.tryAgain")}
+                  </button>
+                </div>
+              )}
+              {showRowsSkeleton && (
+                <SkelRegion label={t("production.session.rowsLoading")} className="border border-border rounded">
+                  {[0, 1, 2, 3].map((i) => (
+                    <div key={i} className="h-11 px-3 flex items-center border-b border-border">
+                      <SkelBar w={i === 0 ? "60%" : "85%"} />
+                    </div>
+                  ))}
+                </SkelRegion>
+              )}
+
               {/* Row grid */}
-              {selectedSession && (
+              {selectedSession && rowsReady && (
                 <div className="overflow-x-auto border border-border rounded">
                   <table className="w-full border-collapse">
                     <thead>
@@ -1379,6 +1474,32 @@ export default function ProductionBoard({ canManage, isAdmin, userName }: Props)
                           )}
                         </tr>
                       ))}
+
+                      {/* mold-02: the picked silo's 60 h / 72 h flag. Re-read on the 30 s silo refresh. */}
+                      {isEditable && siloLimit && carriedSilo && (
+                        <tr>
+                          <td colSpan={fields.length + 1} className="px-2 pt-2 pb-1">
+                            <div
+                              role="status"
+                              className={[
+                                "sticky left-2 w-fit max-w-[calc(100vw-4rem)] flex items-center gap-2 px-3 py-2 rounded border text-base font-semibold",
+                                siloLimit.tone === "over"
+                                  ? "bg-[var(--danger-bg)] text-[var(--danger-text)] border-[var(--danger-bg)]"
+                                  : "bg-[var(--warn-bg)] text-[var(--warn-text)] border-[var(--warn-border)]",
+                              ].join(" ")}
+                            >
+                              {siloLimit.tone === "over" ? (
+                                <AlertTriangle size={20} className="shrink-0" aria-hidden="true" />
+                              ) : (
+                                <Clock size={20} className="shrink-0" aria-hidden="true" />
+                              )}
+                              <span>
+                                {carriedSilo.label} · {ageNoteText(siloLimit, t)}
+                              </span>
+                            </div>
+                          </td>
+                        </tr>
+                      )}
 
                       {isEditable && (
                         <tr className="sticky bottom-0 bg-surface border-t-2 border-border">
@@ -1585,6 +1706,15 @@ export default function ProductionBoard({ canManage, isAdmin, userName }: Props)
 
       <TransitionDecideModal block={deciding} acting={acting} onClose={() => setDeciding(null)} onSave={saveDecision} />
 
+      <CloseSheetModal
+        isOpen={closeNote !== null}
+        variant={sheetKind}
+        lastRowTime={closeNote ?? ""}
+        acting={acting}
+        onConfirm={closeSheet}
+        onCancel={() => setCloseNote(null)}
+      />
+
       <DeleteRowModal
         isOpen={deletingRow !== null}
         rowLabel={deletingRow?.label}
@@ -1618,6 +1748,7 @@ export default function ProductionBoard({ canManage, isAdmin, userName }: Props)
         silos={silos}
         rowLotId={selectedLot?.id ?? null}
         selectedNo={Number(appendRow.silo) || null}
+        blockType={selectedMoldingSession?.block_type ?? null}
         onPick={handlePickSilo}
       />
 

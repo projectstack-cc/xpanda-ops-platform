@@ -2,6 +2,7 @@
 // Production Log v2 History (prod-c-03): shared types + pure helpers for the history route, the
 // History view, and prod-c-04's report. Pure and client-safe — no DB, no React, no DOM.
 
+import { etDateKey, formatEtClock, formatEtDateTime } from "./etDateTime";
 import type { Setting } from "./productionExpansionRecipe";
 
 // `now()` stamps (`YYYY-MM-DD HH:MM:SS`) and ISO strings are both UTC. Returns epoch ms or null.
@@ -25,6 +26,11 @@ export function agingHours(createdAt: string | null | undefined, siloFullAt: str
   const h = (a - b) / 3_600_000;
   if (h < 0) return null;
   return Math.round(h * 10) / 10;
+}
+
+// Clock time of a sheet's start / finish, ET; with the date ("12/18 2:15 PM") when that is not `date`.
+export function sheetClock(ts: string | null | undefined, date: string | null | undefined): string | null {
+  return etDateKey(ts) === date ? formatEtClock(ts) : formatEtDateTime(ts);
 }
 
 export interface HistoryFilters {
@@ -75,6 +81,8 @@ export interface HistoryBlock {
   transition_note: string | null;
   // session
   log_date: string;
+  sheet_started_at: string; // mold-02: the sheet's created_at / closed_at (UTC)
+  sheet_finished_at: string | null;
   block_type: string | null;
   recipe_id: string | null;
   recipe_version: number | null;
@@ -99,6 +107,8 @@ export interface HistoryBatch {
   updated_at: string | null;
   // session
   log_date: string;
+  sheet_started_at: string; // mold-02: the sheet's created_at / closed_at (UTC)
+  sheet_finished_at: string | null;
   bead_supplier: string | null;
   bead_type: string | null;
   density: number | null;

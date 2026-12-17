@@ -2,7 +2,7 @@
 // Guarded dev self-check for productionHistory.ts. Mirrors productionNumbering.selfcheck.ts's
 // shape: a check()/results table, one exported run*SelfCheck() function. Not part of the
 // production build path.
-import { agingHours, filtersToQuery, parseUtcTs } from "./productionHistory";
+import { agingHours, filtersToQuery, parseUtcTs, sheetClock } from "./productionHistory";
 
 interface CheckResult {
   name: string;
@@ -29,6 +29,13 @@ export function runProductionHistorySelfCheck(): { pass: boolean; results: Check
     parseUtcTs("2026-09-28 12:00:00") === Date.UTC(2026, 8, 28, 12, 0, 0) &&
       parseUtcTs("2026-09-28T12:00:00Z") === Date.UTC(2026, 8, 28, 12, 0, 0)
   );
+
+  // Sheet times (mold-02): ET clock, with the date only when it is not the sheet's own.
+  const plain = (s: string | null) => s?.replace(/\s/g, " ");
+  check("sheetClock same day", plain(sheetClock("2026-12-17 15:07:00", "2026-12-17")) === "10:07 AM");
+  check("sheetClock next day", plain(sheetClock("2026-12-18 19:15:00", "2026-12-17")) === "12/18 2:15 PM");
+  check("sheetClock after UTC midnight is still the ET day", plain(sheetClock("2026-12-18 02:00:00", "2026-12-17")) === "9:00 PM");
+  check("sheetClock null", sheetClock(null, "2026-12-17") === null);
 
   const q = filtersToQuery({ from: "2026-09-01", to: "2026-09-28", supplier: "", bead_type: "  ", lot: "L1" });
   check("filtersToQuery omits blanks", q === "from=2026-09-01&to=2026-09-28&lot=L1", q);

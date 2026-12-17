@@ -14,7 +14,7 @@ import {
   isRecipeDeviation,
   pcfFromBucket,
 } from "@/lib/productionRecipes";
-import { agingHours, filtersToQuery, type HistoryData, type HistoryFilters } from "@/lib/productionHistory";
+import { agingHours, filtersToQuery, sheetClock, type HistoryData, type HistoryFilters } from "@/lib/productionHistory";
 import type { OptionsData } from "./fields";
 import RecipeDeviationBadge from "./RecipeDeviationBadge";
 import TransitionTag from "./TransitionTag";
@@ -300,6 +300,8 @@ export default function HistoryView({ options, describeError }: Props) {
                         <th className={HEAD + " text-right"}>{t("production.history.col.demoldLbs")}</th>
                         <th className={HEAD + " text-right"}>{t("production.history.col.agingH")}</th>
                         <th className={HEAD}>{t("production.field.operator")}</th>
+                        <th className={HEAD}>{t("production.history.col.sheetStarted")}</th>
+                        <th className={HEAD}>{t("production.history.col.sheetFinished")}</th>
                       </tr>
                     </thead>
                     <tbody>
@@ -336,6 +338,8 @@ export default function HistoryView({ options, describeError }: Props) {
                             <td className={NUM + " text-right"}>{show(b.block_weight_lbs)}</td>
                             <td className={NUM + " text-right"}>{aging === null ? "—" : aging.toFixed(1)}</td>
                             <td className={CELL}>{show(b.operator_name)}</td>
+                            <td className={NUM}>{show(sheetClock(b.sheet_started_at, b.log_date))}</td>
+                            <td className={NUM}>{show(sheetClock(b.sheet_finished_at, b.log_date))}</td>
                           </tr>
                         );
                       })}
@@ -350,7 +354,7 @@ export default function HistoryView({ options, describeError }: Props) {
                           {!blockTotals.transitions && t("production.today.blocksUnit")}
                         </td>
                         <td className={NUM + " text-right font-semibold"}>{blockTotals.lbs.toFixed(1)}</td>
-                        <td colSpan={2} />
+                        <td colSpan={4} />
                       </tr>
                     </tfoot>
                   </table>
@@ -382,6 +386,8 @@ export default function HistoryView({ options, describeError }: Props) {
                         <th className={HEAD + " text-right"}>{t("production.field.bucketWeightG")}</th>
                         <th className={HEAD + " text-right"}>{t("production.unit.pcf")}</th>
                         <th className={HEAD}>{t("production.field.operator")}</th>
+                        <th className={HEAD}>{t("production.history.col.sheetStarted")}</th>
+                        <th className={HEAD}>{t("production.history.col.sheetFinished")}</th>
                       </tr>
                     </thead>
                     <tbody>
@@ -409,6 +415,8 @@ export default function HistoryView({ options, describeError }: Props) {
                             <td className={NUM + " text-right"}>{show(b.bucket_weight_g)}</td>
                             <td className={NUM + " text-right"}>{pcf === null ? "—" : pcf.toFixed(2)}</td>
                             <td className={CELL}>{show(b.operator_name)}</td>
+                            <td className={NUM}>{show(sheetClock(b.sheet_started_at, b.log_date))}</td>
+                            <td className={NUM}>{show(sheetClock(b.sheet_finished_at, b.log_date))}</td>
                           </tr>
                         );
                       })}
@@ -420,7 +428,7 @@ export default function HistoryView({ options, describeError }: Props) {
                           {t("production.today.batchesUnit")}
                         </td>
                         <td className={NUM + " text-right font-semibold"}>{batchTotalKg.toFixed(1)}</td>
-                        <td colSpan={4} />
+                        <td colSpan={6} />
                       </tr>
                     </tfoot>
                   </table>

@@ -1,7 +1,8 @@
 "use client";
 // Create-session form for both boards. One component, variant prop — composes the shared
 // Modal primitive rather than a hand-rolled overlay. Molding: single required Block type.
-// Expansion: Supplier -> Bead type (filtered to that supplier), density, target weight, times.
+// Expansion: Supplier -> Bead type (filtered to that supplier), density, target weight.
+// Start and finish times are automatic (mold-02).
 // No silo, control #, or operators here — those moved onto the row (prod-a-02).
 import { useEffect, useState } from "react";
 import Modal from "@/components/Modal";
@@ -233,26 +234,6 @@ export default function NewSheetModal({
                 {beadTypeOptions.length === 0 && !canManage && fields.bead_supplier && (
                   <p className="mt-1 text-xs text-muted">{t("production.options.emptyHint")}</p>
                 )}
-              </Field>
-            </div>
-            <div className="grid grid-cols-2 gap-3">
-              <Field label={t("production.newSheet.startTime")}>
-                <input
-                  type="text"
-                  placeholder="9:30 AM"
-                  className={FIELD_CLASS}
-                  value={fields.start_time ?? ""}
-                  onChange={(e) => set("start_time", e.target.value)}
-                />
-              </Field>
-              <Field label={t("production.newSheet.finishTime")}>
-                <input
-                  type="text"
-                  placeholder="11:00 AM"
-                  className={FIELD_CLASS}
-                  value={fields.finish_time ?? ""}
-                  onChange={(e) => set("finish_time", e.target.value)}
-                />
               </Field>
             </div>
             {expansionRecipes.length > 0 && (

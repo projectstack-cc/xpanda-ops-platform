@@ -51,8 +51,8 @@ export async function PATCH(request: NextRequest, ctx: { params: Promise<{ id: s
 
   try {
     const existing = await DB.prepare(
-      `SELECT bead_supplier, bead_type, density FROM production_expansion_sessions WHERE id = ? AND deleted_at IS NULL`
-    ).bind(id).first<{ bead_supplier: string | null; bead_type: string | null; density: number | null }>();
+      `SELECT status, bead_supplier, bead_type, density FROM production_expansion_sessions WHERE id = ? AND deleted_at IS NULL`
+    ).bind(id).first<{ status: string; bead_supplier: string | null; bead_type: string | null; density: number | null }>();
     if (!existing) return NextResponse.json({ ok: false, error: "sheet_not_found" }, { status: 404 });
 
     const sets: string[] = [];
@@ -82,12 +82,20 @@ export async function PATCH(request: NextRequest, ctx: { params: Promise<{ id: s
       if (p.status !== "open" && p.status !== "closed") {
         return NextResponse.json({ ok: false, error: "Invalid status." }, { status: 400 });
       }
-      sets.push("status = ?");
-      binds.push(p.status);
-      changed.push("status");
+      // mold-02: the finish time is the moment the sheet closes. Closing a closed sheet changes nothing
+      // (the CASE covers two closes at once); reopening clears it. Never taken from the client.
+      if (!(p.status === "closed" && existing.status === "closed")) {
+        sets.push("status = ?");
+        binds.push(p.status);
+        if (p.status === "closed") {
+          sets.push("closed_at = CASE WHEN status = 'closed' THEN closed_at ELSE ? END");
+          binds.push(now());
+        } else {
+          sets.push("closed_at = NULL");
+        }
+        changed.push("status");
+      }
     }
-    if ("start_time" in p) { sets.push("start_time = ?"); binds.push(p.start_time ?? null); changed.push("start_time"); }
-    if ("finish_time" in p) { sets.push("finish_time = ?"); binds.push(p.finish_time ?? null); changed.push("finish_time"); }
     // prod-d-02: density is locked once the sheet has batches (the silo + blocks snapshot it at
     // fill). Re-sending the same (normalized) density is a no-op for this check.
     if ("density" in p && normDensity(p.density) !== normDensity(existing.density)) {
@@ -122,6 +130,7 @@ export async function PATCH(request: NextRequest, ctx: { params: Promise<{ id: s
       }
     }
 
+    if (!sets.length && "status" in p) return NextResponse.json({ ok: true }); // already closed
     if (!sets.length) return NextResponse.json({ ok: false, error: "Nothing to update." }, { status: 400 });
     sets.push("updated_at = ?");
     binds.push(now());

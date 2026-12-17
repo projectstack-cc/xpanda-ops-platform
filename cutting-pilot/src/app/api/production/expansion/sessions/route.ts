@@ -1,5 +1,6 @@
 // src/app/api/production/expansion/sessions/route.ts  →  /v2/api/production/expansion/sessions
 // Standalone v2 Expansion log sessions. No job_id, no jobs.status writes, no inventory side-effects.
+// Start = created_at, finish = closed_at (mold-02); the old typed start_time / finish_time are unused.
 // Control #, header lot, and operators removed — lot + silo now live per batch row (prod-a-02).
 import { NextResponse, type NextRequest } from "next/server";
 import { getEnv } from "@/lib/db";
@@ -61,7 +62,7 @@ export async function POST(request: NextRequest) {
   }
 
   const {
-    bead_supplier, bead_type, density, target_weight_g, start_time, finish_time, log_date,
+    bead_supplier, bead_type, density, target_weight_g, log_date,
   } = body ?? {};
 
   if (!bead_supplier || !bead_type) {
@@ -93,15 +94,13 @@ export async function POST(request: NextRequest) {
 
     await DB.prepare(
       `INSERT INTO production_expansion_sessions
-         (id, log_date, start_time, finish_time, bead_supplier, bead_type, density, target_weight_g,
+         (id, log_date, bead_supplier, bead_type, density, target_weight_g,
           status, created_by, created_at, recipe_id, recipe_version, recipe_density,
           recipe_heating_time_s, bucket_volume_l, recipe_expansion_json)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'open', ?, ?, ?, ?, ?, ?, ?, ?)`
+       VALUES (?, ?, ?, ?, ?, ?, 'open', ?, ?, ?, ?, ?, ?, ?, ?)`
     ).bind(
       id,
       log_date || etToday(),
-      start_time ?? null,
-      finish_time ?? null,
       bead_supplier,
       bead_type,
       dens,

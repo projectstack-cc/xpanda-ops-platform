@@ -235,6 +235,7 @@ Scope: Claude project `claude/home-nav-scope.md` + `claude/shell-phase-inventory
 ## Production Log (v2)
 
 - [ ] Native-speaker review of the rec-01, rec-02 and rec-03 ES/HT strings (listed in CHANGELOG → Production Log).
+- [ ] Native-speaker review of the mold-02 ES/HT strings (listed in CHANGELOG → Production Log → mold-02).
 - [ ] Native-speaker review of the mold-01 ES/HT strings (listed in CHANGELOG → Production Log → mold-01).
 - [ ] The sheet picker's block count stays at its page-load value while blocks are added (it only refreshes when a
   sheet is started, closed or reopened). Seen in mold-01, older than it.

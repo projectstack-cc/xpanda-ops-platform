@@ -1,13 +1,14 @@
 "use client";
 // Silo picker for the append row's silo cell (prod-b-03). Composes Modal + the shared SiloGrid;
 // only tiles valid for this board (and, on Expansion, the row's lot) are clickable.
-// rec-03: on Molding, a silo over 72 h or under both aging minimums asks first. It only warns —
-// the operator can always continue, and no note is asked for.
+// rec-03: on Molding, a silo over 72 h or not aged enough asks first. It only warns — the operator
+// can always continue, and no note is asked for. mold-02: the minimum is the one for the sheet's
+// blocks (RC or V).
 import { useEffect, useState } from "react";
 import { AlertTriangle } from "lucide-react";
 import Modal from "@/components/Modal";
 import { useLang } from "@/components/lang";
-import { ageNoteText, ageOfSilo, readyNotes, underBothMinimums } from "@/lib/productionSiloAging";
+import { ageNoteText, ageOfSilo, blockKind, underMinimumNotes } from "@/lib/productionSiloAging";
 import type { SiloRow } from "@/lib/productionSilos";
 import SiloGrid from "./SiloGrid";
 
@@ -18,13 +19,15 @@ interface Props {
   silos: SiloRow[] | null;
   rowLotId: string | null;
   selectedNo: number | null;
+  // Molding: the open sheet's block type.
+  blockType?: string | null;
   onPick: (silo: SiloRow) => void;
 }
 
 const BTN =
   "min-h-[44px] px-4 py-2 rounded text-sm font-semibold cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]";
 
-export default function SiloPickerModal({ isOpen, onClose, mode, silos, rowLotId, selectedNo, onPick }: Props) {
+export default function SiloPickerModal({ isOpen, onClose, mode, silos, rowLotId, selectedNo, blockType, onPick }: Props) {
   const { t } = useLang();
   const [asking, setAsking] = useState<{ silo: SiloRow; reasons: string[] } | null>(null);
 
@@ -40,10 +43,8 @@ export default function SiloPickerModal({ isOpen, onClose, mode, silos, rowLotId
       if (age.level === "over") {
         reasons.push(t("production.silo.age.confirmOver").replace("{h}", (age.oldest_h ?? 0).toFixed(1)));
       }
-      if (underBothMinimums(age, nowMs)) {
-        const times = readyNotes(age, nowMs).map((n) => ageNoteText(n, t)).join(" · ");
-        reasons.push(`${t("production.silo.age.confirmUnder")} ${times}`);
-      }
+      const [under, ...times] = underMinimumNotes(age, blockKind(blockType), nowMs).map((n) => ageNoteText(n, t));
+      if (under) reasons.push(`${under} ${times.join(" · ")}`.trim());
       if (reasons.length) {
         setAsking({ silo, reasons });
         return;

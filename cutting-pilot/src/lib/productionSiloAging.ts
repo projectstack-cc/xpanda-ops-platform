@@ -67,9 +67,24 @@ export function readyNotes(a: SiloAge, nowMs: number): SiloAgeNote[] {
   return [...one(a.rc_ready_at, "rc"), ...one(a.v_ready_at, "v")];
 }
 
-// Molding picker: true when neither RC nor V blocks have reached their minimum yet.
-export function underBothMinimums(a: SiloAge, nowMs: number): boolean {
-  return a.rc_ready_at !== null && a.rc_ready_at > nowMs && a.v_ready_at !== null && a.v_ready_at > nowMs;
+// "rc" | "v" from a block type name: RC or V as its own run of letters, any case ("1.0RC-50",
+// "2.5 V"). Anything else, or both, is null.
+export function blockKind(blockType: string | null | undefined): "rc" | "v" | null {
+  const words: string[] = (blockType ?? "").toLowerCase().match(/[a-z]+/g) ?? [];
+  const rc = words.includes("rc");
+  const v = words.includes("v");
+  return rc === v ? null : rc ? "rc" : "v";
+}
+
+// Molding picker: what to warn about, or [] when the bead is ready. An RC or V sheet is judged on its
+// own minimum; a type that is neither warns only while both minimums are still ahead. A minimum the
+// recipe does not have never warns.
+export function underMinimumNotes(a: SiloAge, kind: "rc" | "v" | null, nowMs: number): SiloAgeNote[] {
+  const rcAhead = a.rc_ready_at !== null && a.rc_ready_at > nowMs;
+  const vAhead = a.v_ready_at !== null && a.v_ready_at > nowMs;
+  if (kind === "rc") return rcAhead ? [{ tone: "wait", key: "production.silo.age.underRc", at: etDayTime(a.rc_ready_at!) }] : [];
+  if (kind === "v") return vAhead ? [{ tone: "wait", key: "production.silo.age.underV", at: etDayTime(a.v_ready_at!) }] : [];
+  return rcAhead && vAhead ? [{ tone: "wait", key: "production.silo.age.confirmUnder" }, ...readyNotes(a, nowMs)] : [];
 }
 
 export function ageNoteText(n: SiloAgeNote, tr: (key: string) => string): string {

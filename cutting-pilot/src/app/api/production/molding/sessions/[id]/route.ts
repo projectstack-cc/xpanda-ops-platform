@@ -53,8 +53,8 @@ export async function PATCH(request: NextRequest, ctx: { params: Promise<{ id: s
 
   try {
     const existing = await DB.prepare(
-      `SELECT id FROM production_molding_sessions WHERE id = ? AND deleted_at IS NULL`
-    ).bind(id).first<{ id: string }>();
+      `SELECT id, status FROM production_molding_sessions WHERE id = ? AND deleted_at IS NULL`
+    ).bind(id).first<{ id: string; status: string }>();
     if (!existing) return NextResponse.json({ ok: false, error: "sheet_not_found" }, { status: 404 });
 
     const sets: string[] = [];
@@ -65,9 +65,19 @@ export async function PATCH(request: NextRequest, ctx: { params: Promise<{ id: s
       if (p.status !== "open" && p.status !== "closed") {
         return NextResponse.json({ ok: false, error: "Invalid status." }, { status: 400 });
       }
-      sets.push("status = ?");
-      binds.push(p.status);
-      changed.push("status");
+      // mold-02: the finish time is the moment the sheet closes. Closing a closed sheet changes nothing
+      // (the CASE covers two closes at once); reopening clears it. Never taken from the client.
+      if (!(p.status === "closed" && existing.status === "closed")) {
+        sets.push("status = ?");
+        binds.push(p.status);
+        if (p.status === "closed") {
+          sets.push("closed_at = CASE WHEN status = 'closed' THEN closed_at ELSE ? END");
+          binds.push(now());
+        } else {
+          sets.push("closed_at = NULL");
+        }
+        changed.push("status");
+      }
     }
     if ("block_type" in p) {
       const option = await DB.prepare(
@@ -89,6 +99,7 @@ export async function PATCH(request: NextRequest, ctx: { params: Promise<{ id: s
       changed.push("recipe");
     }
 
+    if (!sets.length && "status" in p) return NextResponse.json({ ok: true }); // already closed
     if (!sets.length) return NextResponse.json({ ok: false, error: "Nothing to update." }, { status: 400 });
     sets.push("updated_at = ?");
     binds.push(now());

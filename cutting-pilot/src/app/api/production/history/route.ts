@@ -66,7 +66,7 @@ export async function GET(request: NextRequest) {
 
     const [blocksRes, batchesRes, densRes, typesRes] = await DB.batch([
       DB.prepare(
-        `SELECT b.*, s.log_date, s.block_type, s.recipe_id, s.recipe_version, s.recipe_rc_pct_open,
+        `SELECT b.*, s.log_date, s.created_at AS sheet_started_at, s.closed_at AS sheet_finished_at, s.block_type, s.recipe_id, s.recipe_version, s.recipe_rc_pct_open,
                 s.recipe_rc_speed, s.recipe_virgin_pct_open, s.recipe_virgin_speed
            FROM production_molding_blocks b
            JOIN production_molding_sessions s ON s.id = b.session_id AND s.deleted_at IS NULL
@@ -74,7 +74,7 @@ export async function GET(request: NextRequest) {
           ORDER BY b.created_at ASC LIMIT ${ROW_CAP + 1}`
       ).bind(...bBinds),
       DB.prepare(
-        `SELECT b.*, s.log_date, s.bead_supplier, s.bead_type, s.density, s.target_weight_g, s.recipe_id,
+        `SELECT b.*, s.log_date, s.created_at AS sheet_started_at, s.closed_at AS sheet_finished_at, s.bead_supplier, s.bead_type, s.density, s.target_weight_g, s.recipe_id,
                 s.recipe_version, s.recipe_density, s.recipe_heating_time_s, s.bucket_volume_l,
                 s.recipe_expansion_json -> '$.time.heating' AS recipe_heating_setting
            FROM production_expansion_batches b
