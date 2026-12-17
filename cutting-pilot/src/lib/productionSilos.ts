@@ -43,6 +43,9 @@ export interface SiloRow {
   updated_by: string | null;
   updated_at: string | null;
   kg_added: number;
+  // rec-03: minimum aging hours from the active expansion recipe for this bead; null = no recipe / none set.
+  aging_min_rc_h: number | null;
+  aging_min_v_h: number | null;
 }
 
 export interface BeadLotRow {
@@ -83,10 +86,21 @@ export function siloNoOrNull(v: unknown): number | null {
   return Number.isInteger(n) && n >= 1 && n <= 12 ? n : null;
 }
 
-// All production_silos columns + derived kg_added (expanded kg of the current lot since the fill
+// rec-03: aging minimums of the active expansion recipe matching the silo's supplier + bead type +
+// density (unique per active recipe). Two select columns for any query FROM production_silos.
+const agingMinSql = (kind: "rc" | "v") => `(SELECT json_extract(r.expansion_json, '$.aging_min_h.${kind}')
+    FROM production_recipes r
+    WHERE r.kind = 'expansion' AND r.active = 1 AND r.bead_supplier = production_silos.bead_supplier
+      AND r.bead_type = production_silos.bead_type AND r.density = production_silos.density
+      AND json_valid(r.expansion_json)) AS aging_min_${kind}_h`;
+export const SILO_AGING_COLUMNS = `${agingMinSql("rc")},
+  ${agingMinSql("v")}`;
+
+// All production_silos columns + aging minimums + derived kg_added (expanded kg of the current lot since the fill
 // started; 0 when empty). Derived on every read — never cached — so row edits/deletes reflect.
 // Callers append `WHERE production_silos.silo_no = ?` or `ORDER BY production_silos.silo_no`.
 export const SILO_SELECT_SQL = `SELECT production_silos.*,
+  ${SILO_AGING_COLUMNS},
   CASE WHEN production_silos.state = 'empty' THEN 0 ELSE
     COALESCE((SELECT SUM(b.weight_kg) FROM production_expansion_batches b
       JOIN production_expansion_sessions s ON s.id = b.session_id AND s.deleted_at IS NULL

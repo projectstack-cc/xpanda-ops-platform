@@ -6,6 +6,7 @@
 // only (no target, no good/bad colouring).
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useLang } from "@/components/lang";
+import { formatEtClock } from "@/lib/etDateTime";
 import {
   BUCKET_VOLUME_L,
   MOLDING_RECIPE_FIELDS,
@@ -357,6 +358,7 @@ export default function HistoryView({ options, describeError }: Props) {
                     <thead>
                       <tr className="border-b border-border bg-[var(--surface-2)]">
                         <th className={HEAD}>{t("production.history.col.date")}</th>
+                        <th className={HEAD}>{t("production.field.time")}</th>
                         <th className={HEAD}>{t("production.history.col.supplierType")}</th>
                         <th className={HEAD}>{t("production.history.col.densityPcf")}</th>
                         <th className={HEAD}>{t("production.history.col.recipe")}</th>
@@ -376,6 +378,7 @@ export default function HistoryView({ options, describeError }: Props) {
                         return (
                           <tr key={b.id} className="border-b border-border">
                             <td className={NUM}>{b.log_date}</td>
+                            <td className={NUM}>{formatEtClock(b.created_at) ?? "—"}</td>
                             <td className={CELL}>
                               {show(b.bead_supplier)} · {show(b.bead_type)}
                             </td>
@@ -399,7 +402,7 @@ export default function HistoryView({ options, describeError }: Props) {
                     </tbody>
                     <tfoot>
                       <tr className="bg-[var(--surface-2)]">
-                        <td className={CELL + " font-semibold"} colSpan={6}>
+                        <td className={CELL + " font-semibold"} colSpan={7}>
                           {t("production.history.total")}: <span className="font-mono tabular-nums">{data.batches.length}</span>{" "}
                           {t("production.today.batchesUnit")}
                         </td>

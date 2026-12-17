@@ -301,7 +301,10 @@ export interface DashboardData {
     bead_supplier: string | null;
     bead_type: string | null;
     density: number | null;
+    fill_started_at: string | null;
     full_at: string | null;
+    aging_min_rc_h: number | null;
+    aging_min_v_h: number | null;
   }>;
   schedule: { molding: ScheduleLineWithProgress[]; expansion: ScheduleLineWithProgress[] };
   today: { block_count: number; total_lbs: number; batch_count: number; total_kg: number };

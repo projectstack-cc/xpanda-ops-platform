@@ -14,6 +14,7 @@ import { AlertTriangle, Check, Clock } from "lucide-react";
 import PlatformHeader from "@/components/PlatformHeader";
 import { translate } from "@/lib/i18n";
 import { parseUtcTs } from "@/lib/productionHistory";
+import { ageNoteText, ageOfSilo, limitNote } from "@/lib/productionSiloAging";
 import { SILO_STATE_CLS, SILO_STATE_KEY } from "../siloStateStyle";
 import type { SiloState } from "@/lib/productionSilos";
 import { expansionKey, type DashboardData, type ScheduleLineWithProgress } from "@/lib/productionSchedule";
@@ -26,6 +27,8 @@ const EXPANSION_IDLE_MIN = 30;
 // Copied from components/schedule/ScheduleBoard.tsx (P415 wall-display cursor hide).
 const CURSOR_IDLE_MS = 15_000;
 
+// rec-03: a silo over 72 h. Used in place of its state color.
+const RED_CLS = "bg-[var(--danger-bg)] text-[var(--danger-text)] border-[var(--danger-bg)]";
 const AMBER_CLS = "bg-[var(--warn-bg)] text-[var(--warn-text)] border-[var(--warn-border)]";
 
 // Bilingual label: English with Spanish beneath. Labels only — never data values.
@@ -413,10 +416,27 @@ export default function ProductionTvBoard({ userName, isAdmin, permissions }: Pr
               {data.silos.map((s) => {
                 const fullMs = s.state === "full" || s.state === "in_use" ? parseUtcTs(s.full_at) : null;
                 const st = bi(SILO_STATE_KEY[s.state as SiloState] ?? "production.silo.state.empty");
+                const age = ageOfSilo(s, nowMs);
+                const limit = limitNote(age);
+                const tone =
+                  limit?.tone === "over"
+                    ? `border-2 ${RED_CLS}`
+                    : limit
+                      ? "border-2 bg-[var(--warn-bg)] text-[var(--warn-text)] border-[var(--warn-text)]"
+                      : `border ${SILO_STATE_CLS[s.state as SiloState] ?? SILO_STATE_CLS.empty}`;
+                const LimitIcon = limit?.tone === "over" ? AlertTriangle : Clock;
+                // "Over 72 h · 73.4 h" as two lines: the tile is too narrow for one.
+                const limitLines = (lang: "en" | "es") =>
+                  limit &&
+                  ageNoteText(limit, (k) => translate(lang, k)).split(" · ").map((x) => (
+                    <span key={x} className="block">{x}</span>
+                  ));
+                const sinceFull = bi("production.tv.hoursSinceFull");
+                const hours = fullMs === null ? "" : ((nowMs - fullMs) / 3_600_000).toFixed(1);
                 return (
                   <div
                     key={s.silo_no}
-                    className={["rounded border px-2 py-1.5 flex flex-col gap-0.5", SILO_STATE_CLS[s.state as SiloState] ?? SILO_STATE_CLS.empty, s.active ? "" : "opacity-40"].join(" ")}
+                    className={["rounded px-2 py-1.5 flex flex-col gap-0.5", tone, s.active ? "" : "opacity-40"].join(" ")}
                   >
                     <span className="flex items-baseline justify-between gap-1">
                       <span className="font-bold text-[clamp(0.9rem,1.2vw,1.2rem)]">{s.label}</span>
@@ -432,12 +452,22 @@ export default function ProductionTvBoard({ userName, isAdmin, permissions }: Pr
                         {s.density !== null ? ` · ${s.density.toFixed(2)}` : ""}
                       </span>
                     )}
-                    {fullMs !== null && (
-                      <Bi
-                        k="production.tv.hoursSinceFull"
-                        vars={{ h: ((nowMs - fullMs) / 3_600_000).toFixed(1) }}
-                        className="font-mono tabular-nums text-[0.75rem]"
-                      />
+                    {/* Text color is inherited: Bi's muted Spanish line can't be read on red or amber. */}
+                    {limit && (
+                      <span className="flex flex-col leading-[1.1] font-bold text-[clamp(1rem,1.05vw,1.4rem)]">
+                        <span className="flex items-start gap-1">
+                          <LimitIcon size={20} className="shrink-0" aria-hidden="true" />
+                          <span>{limitLines("en")}</span>
+                        </span>
+                        <span className="text-[0.8em] font-semibold">{limitLines("es")}</span>
+                      </span>
+                    )}
+                    {/* Left out on a flagged tile: the strip must still fit under two open sheets at 1080p. */}
+                    {fullMs !== null && !limit && (
+                      <span className="flex flex-col font-mono tabular-nums text-[0.75rem] leading-tight">
+                        <span>{sinceFull.en.replace("{h}", hours)}</span>
+                        <span className="text-[0.9em]">{sinceFull.es.replace("{h}", hours)}</span>
+                      </span>
                     )}
                   </div>
                 );

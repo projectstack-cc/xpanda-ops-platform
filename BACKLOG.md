@@ -234,8 +234,7 @@ Scope: Claude project `claude/home-nav-scope.md` + `claude/shell-phase-inventory
 
 ## Production Log (v2)
 
-- [ ] **rec-03** — silo aging (72 h maximum, RC / V minimums) on top of rec-01's `siloAge`.
-- [ ] Native-speaker review of the rec-01 and rec-02 ES/HT strings (listed in CHANGELOG → Production Log).
+- [ ] Native-speaker review of the rec-01, rec-02 and rec-03 ES/HT strings (listed in CHANGELOG → Production Log).
 - [ ] Native-speaker review of the coa-02 ES/HT strings (listed in CHANGELOG → Production Log → coa-02).
 - [ ] COA email intake: read supplier COAs from a mailbox instead of a manual upload (coa-01).
 - [ ] COA auto-filing to Google Drive (coa-01).
@@ -252,9 +251,6 @@ Scope: Claude project `claude/home-nav-scope.md` + `claude/shell-phase-inventory
   a real run; consider a per-recipe target + tolerance as recipe v2. (Steve declined spec bands for v1.)
 - [ ] Report: consider moving stats server-side if filtered ranges regularly hit the
   5,000-row cap.
-
-- [ ] Silo aging: display-only "time since full" ships in prod-b-03; enforce a minimum age
-  before molding once the plant has a confirmed aging target (see eps-engineer-agent §6.6).
 
 ---
 

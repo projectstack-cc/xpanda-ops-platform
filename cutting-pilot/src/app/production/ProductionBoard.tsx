@@ -30,6 +30,7 @@ import RecipeDeviationBadge from "./RecipeDeviationBadge";
 import ExpansionSheetPanel from "./ExpansionSheetPanel";
 import { BUCKET_VOLUME_L, MOLDING_RECIPE_FIELDS, heatingDeviation, isRecipeDeviation, pcfFromBucket, type RecipeRow } from "@/lib/productionRecipes";
 import { parseExpansionRecipe } from "@/lib/productionExpansionRecipe";
+import { formatEtClock } from "@/lib/etDateTime";
 import BagCounter from "./BagCounter";
 import ReceiveLotModal from "./ReceiveLotModal";
 import type { DescribeError } from "./ui";
@@ -115,6 +116,7 @@ interface ExpansionBatch {
   heating_time_s: number | null;
   bucket_weight_g: number | null;
   operator_name: string | null;
+  created_at: string;
 }
 
 interface TodaySummary {
@@ -1213,6 +1215,8 @@ export default function ProductionBoard({ canManage, isAdmin, userName }: Props)
                     <thead>
                       <tr className="border-b border-border bg-[var(--surface-2)]">
                         {board === "expansion" && <th className={HEAD}>{t("production.grid.rowIndex")}</th>}
+                        {/* rec-03: when the batch was saved (created_at). Not a field — never sent or edited. */}
+                        {board === "expansion" && <th className={HEAD}>{t("production.field.time")}</th>}
                         {fields.map((f) => (
                           <th key={f.key} className={HEAD}>
                             {t(f.labelKey)}
@@ -1225,6 +1229,11 @@ export default function ProductionBoard({ canManage, isAdmin, userName }: Props)
                       {rows.map((row, idx) => (
                         <tr key={row.id} className="border-b border-border">
                           {board === "expansion" && <td className={CELL}>{idx + 1}</td>}
+                          {board === "expansion" && (
+                            <td className={CELL + " font-mono tabular-nums"}>
+                              {formatEtClock((row as ExpansionBatch).created_at) ?? "—"}
+                            </td>
+                          )}
                           {fields.map((f) => (
                             <td key={f.key} className={CELL}>
                               {renderCell(f, row)}
@@ -1258,6 +1267,9 @@ export default function ProductionBoard({ canManage, isAdmin, userName }: Props)
                       {isEditable && (
                         <tr className="sticky bottom-0 bg-surface border-t-2 border-border">
                           {board === "expansion" && <td className="px-2 py-1.5" />}
+                          {board === "expansion" && (
+                            <td className={CELL + " text-muted"}>{t("production.field.autoChip")}</td>
+                          )}
                           {appendFields.map((f, i) => {
                             const isLast = i === appendFields.length - 1;
                             let control: React.ReactNode;

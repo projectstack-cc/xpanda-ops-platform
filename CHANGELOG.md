@@ -2894,6 +2894,27 @@ current series).
 
 ## Production Log (v2)
 
+- **rec-03 — Silo aging flags (72 h maximum, RC / V minimums), filled time, sample times
+  (react-component-agent §9b, next-platform-agent §9a). No migration.** No bead should sit more than 72 hours,
+  counted from the start of the fill. The recipe's aging hours are minimums before molding, counted from full.
+  Math is rec-01's `siloAge()`; wording is the new `lib/productionSiloAging.ts`, shared by every screen.
+  - **API (additive):** silo rows gain `aging_min_rc_h` / `aging_min_v_h` from the active expansion recipe with the
+    silo's supplier + bead type + density (null when none matches), on `GET /v2/api/production/silos`, every
+    route that returns a silo, and `/v2/api/production/dashboard` (which also gains `fill_started_at`).
+  - **Silo tiles (Silos view + pickers):** "Filled 12/17 10:07 AM" (ET); from 60 h an amber "Use by <day time>";
+    past 72 h a red border and "Over 72 h" with the age, also while still filling; "RC ready" / "V ready", with
+    the day and time until reached. Nothing for a minimum the recipe does not have.
+  - **Molding picker:** a silo over 72 h, or under both minimums, asks "Use Silo N?" with the reason. It only
+    warns; no note. With only one minimum on the recipe, the second case does not ask. Expansion never asks.
+  - **Production TV:** the same amber and red states on the silo strip, English + Español, timed by the server
+    clock. Red replaces the state color. A flagged tile leaves out "h since full" so the strip fits under two
+    open molding sheets.
+  - **Sample time:** each expansion batch's saved time (`created_at`, ET) is a read-only Time column on the sheet
+    and in History → Batches.
+  - **ES/HT to review:** `production.silo.filled` and every `production.silo.age.*` string in `lib/i18n.ts`.
+  - **Verified:** `tsc --noEmit` clean, `cf-build` green, recipe self-check passes. Built worker on local D1 with
+    silos at 20, 61 and 73 h, one still filling at 73 h and one without a recipe: Playwright 359/359 at 390 /
+    1024 px and the TV at 1920×1080, light + dark (ES + HT at 390 px), ET times computed independently.
 - **rec-02 — Expansion recipe form + full view, recipe panel on sheets, tabs in process order
   (react-component-agent §9b). No migration, no API change.** Settings are grouped like the machine: Home,
   Time, Process and Weighing pages. Home and Time are always shown apart and never copied into each other.

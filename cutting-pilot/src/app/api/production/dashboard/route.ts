@@ -7,6 +7,7 @@
 import { NextResponse } from "next/server";
 import { getEnv } from "@/lib/db";
 import { etToday, loadScheduleWithProgress, type DashboardData } from "@/lib/productionSchedule";
+import { SILO_AGING_COLUMNS } from "@/lib/productionSilos";
 
 export async function GET() {
   const { DB } = await getEnv();
@@ -40,7 +41,8 @@ export async function GET() {
             ORDER BY COALESCE(lb.created_at, s.created_at) DESC`
         ),
         DB.prepare(
-          `SELECT silo_no, label, active, state, lot_no, bead_supplier, bead_type, density, full_at
+          `SELECT silo_no, label, active, state, lot_no, bead_supplier, bead_type, density, fill_started_at, full_at,
+                  ${SILO_AGING_COLUMNS}
              FROM production_silos ORDER BY silo_no`
         ),
         DB.prepare(
