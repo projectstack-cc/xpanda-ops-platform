@@ -258,6 +258,24 @@ html.wall-cursor-hidden * {
 @media (prefers-reduced-motion: reduce) {
   .skel { animation: none; opacity: 0.8; }
 }
+
+/* sched-xmas-01: Schedule TV snowfall (components/schedule/SnowOverlay.tsx). Transform-only so the
+   compositor does the work; per-flake duration/delay are inline. Hidden under reduced motion.
+   Inert outside Dec 21 – Jan 2 (the overlay isn't rendered). */
+@keyframes xmas-snow {
+  0%   { transform: translate3d(0, -5vh, 0); }
+  50%  { transform: translate3d(1.5vw, 50vh, 0); }
+  100% { transform: translate3d(-0.5vw, 105vh, 0); }
+}
+.xmas-flake {
+  will-change: transform;
+  animation-name: xmas-snow;
+  animation-timing-function: linear;
+  animation-iteration-count: infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .xmas-flake { display: none; }
+}
 /* The first useShowSkeleton() delay: tiles keep their skeleton line boxes (so nothing jumps) but
    the blocks stay invisible until the delay passes. */
 .skel-wait .skel { visibility: hidden; }

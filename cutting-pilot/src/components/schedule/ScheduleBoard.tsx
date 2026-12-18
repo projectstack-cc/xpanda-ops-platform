@@ -16,6 +16,14 @@ import RollingBand from "./RollingBand";
 import { shipWeekTabForDate } from "@/lib/schedule/rollingWindow";
 import FreshnessClock from "./FreshnessClock";
 import TodaysAssignments from "./TodaysAssignments";
+import SnowOverlay from "./SnowOverlay";
+import {
+  HOLIDAY_GREETING,
+  HOLIDAY_SNOW_ENABLED,
+  HOLIDAY_THEME_ENABLED,
+  holidayStrip,
+  isHolidaySeason,
+} from "./holiday";
 import { LiveLoadLegend } from "@/components/LiveLoadMarker";
 
 const POLL_MS = 60_000;
@@ -274,6 +282,10 @@ export default function ScheduleBoard({ userName, isAdmin, permissions }: Schedu
   const currentDays = data.days.filter((d) => d.ship_week === currentTab);
   const nextDays = data.days.filter((d) => d.ship_week === nextTab);
   const win = data.window?.length === 7 ? data.window : null;
+  // sched-xmas-01: holiday theme, gated on the server's window start (no client clock). Inert
+  // outside Dec 21 – Jan 2, and off on the no-window fallback.
+  const festive = HOLIDAY_THEME_ENABLED && !!win && isHolidaySeason(win[0]);
+  const strip = festive && win ? holidayStrip(win[0]) : null;
 
   return (
     <div ref={rootRef} className="h-screen flex flex-col bg-bg overflow-hidden">
@@ -299,11 +311,24 @@ export default function ScheduleBoard({ userName, isAdmin, permissions }: Schedu
             any hardware crop eats background color, not schedule data. Do not "simplify" this
             back to inset-0 thinking it's leftover pixel-shift cruft. */}
         <div className="absolute flex flex-col" style={{ inset: "var(--tv-safe-inset)" }}>
-          <div className="shrink-0 flex items-center justify-between px-3 py-0.5 border-b border-[var(--line)] bg-bg">
-            <h1 className="text-[11px] font-semibold uppercase tracking-wide text-muted">
+          <div
+            className={
+              festive
+                ? "shrink-0 flex items-center justify-between gap-3 px-3 py-0.5 border-t-2 border-b-2 border-t-[var(--brand)] border-b-[var(--success-ink)] bg-bg"
+                : "shrink-0 flex items-center justify-between px-3 py-0.5 border-b border-[var(--line)] bg-bg"
+            }
+          >
+            <h1 className="shrink-0 text-[11px] font-semibold uppercase tracking-wide text-muted">
+              {festive && <span aria-hidden="true" className="mr-1">🎄</span>}
               Shipping Schedule
             </h1>
-            <div className="flex items-center gap-2">
+            {strip && (
+              <p className="min-w-0 flex-1 truncate text-center text-[11px] font-semibold text-text">
+                {HOLIDAY_GREETING.en} · {strip.en}
+                <span className="font-normal text-muted"> / {HOLIDAY_GREETING.es} · {strip.es}</span>
+              </p>
+            )}
+            <div className="shrink-0 flex items-center gap-2">
               {stale && (
                 <span className="font-mono text-[10px] text-[var(--warn-text)]">
                   showing last loaded data
@@ -322,6 +347,7 @@ export default function ScheduleBoard({ userName, isAdmin, permissions }: Schedu
                   dayGroups={data.days}
                   birthdays={data.birthdays ?? []}
                   anchorTab={shipWeekTabForDate(win[0])}
+                  holidayTheme={festive}
                 />
                 <RollingBand
                   dates={win.slice(5)}
@@ -330,6 +356,7 @@ export default function ScheduleBoard({ userName, isAdmin, permissions }: Schedu
                   birthdays={data.birthdays ?? []}
                   anchorTab={shipWeekTabForDate(win[0])}
                   aside={<TodaysAssignments />}
+                  holidayTheme={festive}
                 />
               </>
             ) : (
@@ -353,6 +380,7 @@ export default function ScheduleBoard({ userName, isAdmin, permissions }: Schedu
             )}
           </div>
         </div>
+        {festive && HOLIDAY_SNOW_ENABLED && <SnowOverlay />}
       </div>
     </div>
   );

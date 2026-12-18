@@ -7,6 +7,7 @@
 import type { Birthday, ScheduleDayGroup } from "@/types/schedule";
 import DayColumn from "./DayColumn";
 import { birthdaysForDate } from "./birthdays";
+import { holidayFor } from "./holiday";
 import { weekTotals } from "./bandTotals";
 import { bandRangeLabel, shipWeekTabForDate, weekTagFor } from "@/lib/schedule/rollingWindow";
 
@@ -19,6 +20,8 @@ interface RollingBandProps {
   /** Last date of the band before this one, so the bottom band's first column can mark a week change. */
   prevDate?: string;
   aside?: React.ReactNode;
+  /** sched-xmas-01: holiday season → each column gets its HOLIDAY_DAYS card (if any). */
+  holidayTheme?: boolean;
 }
 
 const DAY_NAMES = ["SUNDAY", "MONDAY", "TUESDAY", "WEDNESDAY", "THURSDAY", "FRIDAY", "SATURDAY"] as const;
@@ -29,7 +32,7 @@ function dayNameFor(date: string): string {
   return DAY_NAMES[new Date(Date.UTC(y, (m || 1) - 1, d || 1)).getUTCDay()];
 }
 
-export default function RollingBand({ dates, dayGroups, birthdays, anchorTab, prevDate, aside }: RollingBandProps) {
+export default function RollingBand({ dates, dayGroups, birthdays, anchorTab, prevDate, aside, holidayTheme }: RollingBandProps) {
   const byDate = new Map(dayGroups.filter((g) => g.ship_date).map((g) => [g.ship_date as string, g]));
   const bandGroups = dates.map((d) => byDate.get(d)).filter((g): g is ScheduleDayGroup => !!g);
   // Totals cover exactly this band's dates (same job-id chunk dedupe, within the band).
@@ -48,6 +51,7 @@ export default function RollingBand({ dates, dayGroups, birthdays, anchorTab, pr
         birthdays={birthdaysForDate(birthdays, date)}
         weekTag={weekTagFor(date, anchorTab)}
         weekStart={!!prev && shipWeekTabForDate(prev) !== shipWeekTabForDate(date)}
+        holiday={holidayTheme ? holidayFor(date) : undefined}
       />
     );
   });

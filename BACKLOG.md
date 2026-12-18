@@ -509,6 +509,7 @@ Scope: Claude project `claude/home-nav-scope.md` + `claude/shell-phase-inventory
 
 *(All shipped items moved to `CHANGELOG.md` — 2026-09-04 backlog cleanup.)*
 
+- [ ] After Jan 2: optionally delete the sched-xmas-01 theme. It is already inert outside Dec 21 – Jan 2, so this is cleanup only.
 - [ ] **sched-roll-01 follow-up — Steve eyeball of the TV on a Tue and a Fri (week marker legibility, band labels).**
 - [ ] **sched-roll-01 follow-up — remove the TV's calendar-week fallback** (`ScheduleBoard.tsx` branch for a response without `window`) and `WeekBand`'s TV-only `dayCount` / `aside` props once a week has passed in prod.
 - [ ] **sched-dual-01 follow-up — Steve/production supervisor eyeball: dual pills on TV + desk (narrow column, multi-load "Loading X of Y" + Cutting).**
