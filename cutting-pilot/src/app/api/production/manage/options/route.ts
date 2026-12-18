@@ -5,6 +5,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { getEnv } from "@/lib/db";
 import { logActivity } from "@/lib/activityLog";
+import { parseBlockSize } from "@/lib/productionChangeover";
 
 const ADDABLE_KINDS = ["block_type", "block_size", "bead_type"];
 
@@ -28,7 +29,7 @@ export async function POST(request: NextRequest) {
   }
 
   const kind = body?.kind;
-  const value = normalizeValue(body?.value);
+  let value = normalizeValue(body?.value);
   const grp = kind === "bead_type" ? normalizeValue(body?.grp) : "";
 
   if (!ADDABLE_KINDS.includes(kind)) {
@@ -36,6 +37,13 @@ export async function POST(request: NextRequest) {
   }
   if (!value) {
     return NextResponse.json({ ok: false, error: "Value is required." }, { status: 400 });
+  }
+  // chk-03: the mold is always 199" × 50"; a new size is a height, saved as 199x50x<height>. The
+  // duplicate check below runs on that saved form.
+  if (kind === "block_size") {
+    const size = parseBlockSize(value);
+    if (!size) return NextResponse.json({ ok: false, error: "block_size_format" }, { status: 400 });
+    value = size;
   }
   if (kind === "bead_type" && !grp) {
     return NextResponse.json({ ok: false, error: "Supplier is required for a bead type." }, { status: 400 });

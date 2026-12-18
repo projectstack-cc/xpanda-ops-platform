@@ -65,6 +65,28 @@ export function moldHeight(size: string | null | undefined): number | null {
   return Number.isFinite(n) ? n : null;
 }
 
+// chk-03: a new block size as the mold takes it. The mold is always 199" × 50", so a size is a height
+// ("58") or a full size whose first two numbers are 199 and 50 ("199x50x58", "199 x 50 x 58",
+// "199X50X58 in"). The height must be positive with at most 2 decimals. Returns "199x50x<height>",
+// or null when the input is anything else.
+export const MOLD_LENGTH = 199;
+export const MOLD_WIDTH = 50;
+export function parseBlockSize(input: unknown): string | null {
+  if (typeof input !== "string") return null;
+  const s = input.trim().replace(/\s*(?:in|inch|inches|")\.?$/i, "").trim();
+  const NUM = "(\\d+(?:\\.\\d+)?)";
+  let height: string;
+  const one = s.match(new RegExp(`^${NUM}$`));
+  const three = s.match(new RegExp(`^${NUM}\\s*[x×]\\s*${NUM}\\s*[x×]\\s*${NUM}$`, "i"));
+  if (one) height = one[1];
+  else if (three && Number(three[1]) === MOLD_LENGTH && Number(three[2]) === MOLD_WIDTH) height = three[3];
+  else return null;
+  if (!/^\d+(?:\.\d{1,2})?$/.test(height)) return null;
+  const h = Number(height);
+  if (!Number.isFinite(h) || h <= 0) return null;
+  return `${MOLD_LENGTH}x${MOLD_WIDTH}x${h}`;
+}
+
 // Whether two sizes are a change for the mold. Blank on either side is never a change. Heights are
 // compared when both parse, the text otherwise.
 export function sizeChanged(prev: string | null | undefined, next: string | null | undefined): boolean {

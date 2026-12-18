@@ -196,6 +196,8 @@ const ERROR_KEY: Record<string, string> = {
   sheet_closed: "production.error.sheetClosed",
   sheet_not_found: "production.error.sheetNotFound",
   weight_required: "production.error.weightRequired",
+  block_size_required: "production.error.blockSizeRequired",
+  block_size_format: "production.error.blockSizeFormat",
   block_type_required: "production.error.blockTypeRequired",
   unknown_block_type: "production.error.unknownBlockType",
   unknown_block_size: "production.error.unknownBlockSize",
@@ -310,6 +312,8 @@ export default function ProductionBoard({ canManage, isAdmin, userName }: Props)
   const selectedRef = useRef<Record<SheetKind, string | null>>({ molding: null, expansion: null });
   selectedRef.current = { molding: selectedMoldingId, expansion: selectedExpansionId };
   const [closeNote, setCloseNote] = useState<string | null>(null); // last row's time, while asking
+  // chk-03: the molding append row's size is required; shown under the dropdown until one is picked.
+  const [sizeError, setSizeError] = useState(false);
   // chk-01: the sheet's saved checklists, and a row waiting on one (tied to the sheet it was saved on).
   const [changeoverChecks, setChangeoverChecks] = useState<Record<SheetKind, ChangeoverCheck[]>>({
     molding: [],
@@ -565,6 +569,11 @@ export default function ProductionBoard({ canManage, isAdmin, userName }: Props)
     setTransitionDraft(EMPTY_TRANSITION);
   }, [selectedMoldingId]);
 
+  // chk-03: a new sheet starts with no size error showing.
+  useEffect(() => {
+    setSizeError(false);
+  }, [selectedMoldingId]);
+
   // chk-01: a checklist for sheet A is dropped once another sheet is selected on that board.
   useEffect(() => {
     setPendingChangeover((p) => (p && selectedRef.current[p.kind] !== p.sheetId ? null : p));
@@ -696,6 +705,12 @@ export default function ProductionBoard({ canManage, isAdmin, userName }: Props)
   async function submitBlockRow() {
     const sheetId = selectedMoldingId;
     if (!sheetId) return;
+    // chk-03: every block needs a size; the first block of a sheet starts blank, so it is picked here.
+    if (!blockRow.block_size?.trim()) {
+      setSizeError(true);
+      inputRefs.current["block_size"]?.focus();
+      return;
+    }
     // lot_no is stamped server-side from the silo — never sent.
     const { lot_no: _ignoredLot, ...rowBody } = blockRow;
     await postRow("molding", sheetId, {
@@ -741,6 +756,10 @@ export default function ProductionBoard({ canManage, isAdmin, userName }: Props)
         else dropPending();
       } else {
         dropPending();
+        if (data.error === "block_size_required" && stillHere()) {
+          setSizeError(true);
+          inputRefs.current["block_size"]?.focus();
+        }
         showToast(
           errorMessage(data.error, kind === "molding" ? "production.toast.saveBlockFailed" : "production.toast.saveBatchFailed"),
           false
@@ -1542,6 +1561,13 @@ export default function ProductionBoard({ canManage, isAdmin, userName }: Props)
                         {fields.map((f) => (
                           <th key={f.key} className={HEAD}>
                             {t(f.labelKey)}
+                            {/* chk-03: a molding block's size is required */}
+                            {board === "molding" && f.key === "block_size" && isEditable && (
+                              <span className="text-[var(--danger-ink)]" title={t("production.field.required")}>
+                                {" *"}
+                                <span className="sr-only">({t("production.field.required")})</span>
+                              </span>
+                            )}
                           </th>
                         ))}
                         {isEditable && <th className={HEAD}>{t("production.grid.actions")}</th>}
@@ -1700,18 +1726,28 @@ export default function ProductionBoard({ canManage, isAdmin, userName }: Props)
                               );
                             } else if (f.input === "select") {
                               const opts = optionValues[f.optionsKey ?? ""] ?? [];
+                              const showSizeError = board === "molding" && f.key === "block_size" && sizeError;
                               control = (
+                                <span className="inline-flex flex-col gap-1">
                                 <select
                                   ref={(el) => {
                                     inputRefs.current[f.key] = el;
                                   }}
-                                  className={INPUT + " cursor-pointer"}
+                                  required={board === "molding" && f.key === "block_size"}
+                                  aria-invalid={showSizeError || undefined}
+                                  aria-describedby={showSizeError ? "block-size-error" : undefined}
+                                  className={
+                                    INPUT +
+                                    " cursor-pointer" +
+                                    (showSizeError ? " border-[var(--danger-ink)] ring-1 ring-[var(--danger-ink)]" : "")
+                                  }
                                   value={appendRow[f.key]}
                                   onChange={(e) => {
                                     if (e.target.value === ADD_NEW) {
                                       handleAddOptionRequest("block_size");
                                       return;
                                     }
+                                    if (f.key === "block_size" && e.target.value) setSizeError(false);
                                     setAppendRow((r) => ({ ...r, [f.key]: e.target.value }));
                                   }}
                                 >
@@ -1723,6 +1759,12 @@ export default function ProductionBoard({ canManage, isAdmin, userName }: Props)
                                   ))}
                                   {canManage && <option value={ADD_NEW}>{t("production.options.addNew")}</option>}
                                 </select>
+                                {showSizeError && (
+                                  <span id="block-size-error" role="alert" className="text-xs font-semibold text-[var(--danger-ink)] whitespace-nowrap">
+                                    {t("production.error.blockSizeRequired")}
+                                  </span>
+                                )}
+                                </span>
                               );
                             } else {
                               control = (

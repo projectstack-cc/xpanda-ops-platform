@@ -56,6 +56,10 @@ export async function POST(request: NextRequest) {
   if (!transition && (block_weight_lbs === undefined || block_weight_lbs === null || block_weight_lbs === "")) {
     return NextResponse.json({ ok: false, error: "weight_required" }, { status: 400 });
   }
+  // chk-03: every block has a size (transition blocks too) — the height checklist compares with it.
+  if (typeof block_size !== "string" || !block_size.trim()) {
+    return NextResponse.json({ ok: false, error: "block_size_required" }, { status: 400 });
+  }
   const siloNum = siloNoOrNull(silo);
   if (siloNum === null) return NextResponse.json({ ok: false, error: "silo_required" }, { status: 400 });
 

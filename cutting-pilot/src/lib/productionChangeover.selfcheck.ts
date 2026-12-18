@@ -2,7 +2,7 @@
 // Self-check for the changeover checklist helpers (chk-01). Pure; returns a pass/fail report.
 import {
   CHANGEOVER_ITEMS, changeoverRequired, expansionChange, expansionDecision, expansionKey, expansionLabel, heightValue,
-  itemsComplete, moldHeight, moldingDecision, requiredItems, sizeChanged,
+  itemsComplete, moldHeight, moldingDecision, parseBlockSize, requiredItems, sizeChanged,
 } from "./productionChangeover";
 
 export function runProductionChangeoverSelfCheck() {
@@ -83,6 +83,18 @@ export function runProductionChangeoverSelfCheck() {
   check("expansion: empty sheet can't invent a change", expansionDecision({ sheetHasBatches: false, lastKey: k10, sheetKey: k10 }).length === 0);
   check("expansion: no earlier batch → none", expansionDecision({ sheetHasBatches: false, lastKey: null, sheetKey: k15 }).length === 0);
   check("expansion: first batch only", expansionDecision({ sheetHasBatches: true, lastKey: k10, sheetKey: k15 }).length === 0);
+
+  // chk-03: new sizes are saved as 199x50x<height>.
+  const saves = ["58", "199x50x58", "199 x 50 x 58", "199X50X58 in", " 199×50×58 ", "058", "58 in", '58"'];
+  check("size: height or 199x50 forms save as 199x50x58", saves.every((v) => parseBlockSize(v) === "199x50x58"),
+    saves.map((v) => `${v}=${parseBlockSize(v)}`).join(" "));
+  check("size: decimals", parseBlockSize("48.5") === "199x50x48.5" && parseBlockSize("199x50x48.25") === "199x50x48.25");
+  check("size: trailing zeros dropped", parseBlockSize("58.0") === "199x50x58" && parseBlockSize("58.50") === "199x50x58.5");
+  const bad = ["58x50x199", "200x50x58", "199x48x58", "abc", "0", "0.00", "-5", "58.123", "", "199x50", "199x50x58x2"];
+  check("size: anything else refused", bad.every((v) => parseBlockSize(v) === null),
+    bad.filter((v) => parseBlockSize(v) !== null).join(","));
+  check("size: not text", parseBlockSize(58) === null && parseBlockSize(null) === null);
+  check("size: saved form keeps its height", moldHeight(parseBlockSize("199 x 50 x 65")) === 65);
 
   return { pass: results.every((x) => x.pass), results };
 }

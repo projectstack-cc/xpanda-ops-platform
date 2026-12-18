@@ -607,6 +607,16 @@ export const catalog: Record<string, Record<Lang, string>> = {
     es: "Este no es un bloque de transición.",
     ht: "Sa a se pa yon blòk tranzisyon.",
   },
+  // chk-03: block size required; new sizes are a mold height
+  "production.error.blockSizeRequired": { en: "Pick the block size", es: "Elija el tamaño del bloque", ht: "Chwazi gwosè blòk la" },
+  "production.error.blockSizeFormat": {
+    en: "Enter the mold height in inches, e.g. 58 (the mold is always 199 × 50).",
+    es: "Ingrese la altura del molde en pulgadas, p. ej. 58 (el molde siempre es 199 × 50).",
+    ht: "Antre wotè moul la an pous, pa egzanp 58 (moul la toujou 199 × 50).",
+  },
+  "production.field.required": { en: "required", es: "obligatorio", ht: "obligatwa" },
+  "production.addOption.heightLabel": { en: "Mold height (inches)", es: "Altura del molde (pulgadas)", ht: "Wotè moul (pous)" },
+  "production.addOption.savesAs": { en: "Saves as {value}", es: "Se guarda como {value}", ht: "Ap anrejistre kòm {value}" },
   // chk-01: changeover checklists
   "production.changeover.title": { en: "Changeover checklist", es: "Lista de cambio", ht: "Lis chanjman" },
   "production.changeover.hint": {

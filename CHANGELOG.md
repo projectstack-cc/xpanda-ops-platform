@@ -2894,6 +2894,36 @@ current series).
 
 ## Production Log (v2)
 
+- **chk-03 — Block size required on every molding block; new sizes saved as 199x50x<height>
+  (next-platform-agent §9a, react-component-agent §9b). No migration.** Steve (2026-12-18): the height checklist
+  compares each block's size with the last block made, so a block without a size breaks it. A new sheet is normally
+  started when a new size is queued, so the operator picks the size on its first block; after that it carries down.
+  - **API:** `POST molding/blocks` with a blank or missing `block_size` → **400 `block_size_required`**, before the
+    silo and changeover checks, transition blocks included. `PATCH molding/blocks/:id` with a blank / null
+    `block_size` → the same 400; changing it to another size still saves with no checklist. Older blocks without a
+    size are left as they are (nothing backfilled).
+  - **New sizes follow the mold:** `manage/options` POST for `block_size` accepts a height (`58`) or a full size whose
+    first two numbers are 199 and 50 (`199x50x58`, `199 x 50 x 58`, `199X50X58 in`) and saves `199x50x<height>`
+    (positive, up to 2 decimals); anything else → **400 `block_size_format`**. The duplicate check runs on the saved
+    form, so `199 x 50 x 58` answers `option_exists` with `199x50x58`. `parseBlockSize` lives beside `moldHeight` in
+    `lib/productionChangeover.ts` (+ self-check cases). Block types and bead types are unchanged.
+  - **Sheet:** the first row of a sheet starts with no size (never prefilled from another sheet). The Size column is
+    marked required (*); Add without a size shows "Pick the block size" under the dropdown and focuses it without
+    sending anything; the server code maps to the same text. Carry-down is unchanged, including after a changeover
+    checklist save and after a transition block. The Edit modal no longer offers a blank size (an older block
+    without one shows the placeholder, which can't be picked).
+  - **Add block size:** the modal shows "199 × 50 ×" before a height input (inches) and "Saves as 199x50x58"; Add
+    stays disabled until the height is valid. EN / ES / HT for every new string.
+  - **Verified:** `tsc --noEmit` clean, `cf-build` green, all twelve production self-checks pass
+    (`productionChangeover.selfcheck.ts` 41/41). Built worker on local D1: 19/19 API cases (missing / blank size,
+    transition block, size checked before silo, PATCH blank / null / other size / untouched, second block carries,
+    size change mid-sheet asks the height checklist only; `58` saved as `199x50x58`, `199 x 50 x 58` and
+    `199X50X58 in` refused as duplicates; `58x50x199`, `200x50x58`, `abc`, `0` → `block_size_format`). Playwright
+    56/56 at 390 / 1024 px, EN + ES: the size error shows and focuses with no request sent, picking a size clears it,
+    the next row carries the size, the add-size modal shows the saved form and disables Add on bad input; at 1024
+    EN the size also carries after a checklist save and after a transition block. Local D1 restored; nothing run
+    against prod.
+
 - **chk-02 — Changeover checks compare with the last block or batch made, so empty sheets can't hide a change
   (next-platform-agent §9a). No migration.** chk-01 compared with the most recently *opened* other sheet, even an
   empty one: with the mold on 1.0 RC, an abandoned empty 1.5 V sheet made the real 1.5 V sheet skip its checklist

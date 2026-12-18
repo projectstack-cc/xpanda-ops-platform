@@ -104,7 +104,17 @@ export default function EditRowModal({
                   value={values[f.key] ?? ""}
                   onChange={(e) => set(f.key, e.target.value)}
                 >
-                  <option value="">{t("production.newSheet.selectPlaceholder")}</option>
+                  {/* chk-03: a block size can be changed, never cleared. An older block saved without one
+                      shows the placeholder, which can't be picked again. */}
+                  {f.key === "block_size" ? (
+                    !initialValues.block_size && (
+                      <option value="" disabled hidden>
+                        {t("production.newSheet.selectPlaceholder")}
+                      </option>
+                    )
+                  ) : (
+                    <option value="">{t("production.newSheet.selectPlaceholder")}</option>
+                  )}
                   {(optionValues[f.optionsKey ?? ""] ?? []).map((v) => (
                     <option key={v} value={v}>
                       {v}

@@ -66,7 +66,13 @@ export async function PATCH(request: NextRequest, ctx: { params: Promise<{ id: s
     const changed: string[] = [];
 
     if ("block_no" in p) { sets.push("block_no = ?"); binds.push(p.block_no ?? null); changed.push("block_no"); }
-    if ("block_size" in p) { sets.push("block_size = ?"); binds.push(p.block_size ?? null); changed.push("block_size"); }
+    if ("block_size" in p) {
+      // chk-03: a size can be changed but never cleared. Older blocks without one are left as they are.
+      if (typeof p.block_size !== "string" || !p.block_size.trim()) {
+        return NextResponse.json({ ok: false, error: "block_size_required" }, { status: 400 });
+      }
+      sets.push("block_size = ?"); binds.push(p.block_size); changed.push("block_size");
+    }
     // No silo state transitions on PATCH — state corrections go through manage/silos/[no].
     if ("silo" in p) {
       const siloNo = siloNoOrNull(p.silo);
