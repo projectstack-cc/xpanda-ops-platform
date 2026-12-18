@@ -79,6 +79,9 @@ export interface HistoryBlock {
   transition_from_lot: string | null;
   transition_usable: number | null;
   transition_note: string | null;
+  changeover_by?: string | null; // chk-01: the checklist saved with this row (null = none)
+  changeover_at?: string | null;
+  changeover_kinds?: string | null; // space-separated kinds
   // session
   log_date: string;
   sheet_started_at: string; // mold-02: the sheet's created_at / closed_at (UTC)
@@ -105,6 +108,9 @@ export interface HistoryBatch {
   operator_name: string | null;
   created_at: string;
   updated_at: string | null;
+  changeover_by?: string | null; // chk-01: the checklist saved with this row (null = none)
+  changeover_at?: string | null;
+  changeover_kinds?: string | null; // space-separated kinds
   // session
   log_date: string;
   sheet_started_at: string; // mold-02: the sheet's created_at / closed_at (UTC)

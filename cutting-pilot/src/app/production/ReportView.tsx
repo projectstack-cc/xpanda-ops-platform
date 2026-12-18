@@ -207,7 +207,7 @@ export default function ReportView({ data, filterSummary }: Props) {
       "mold_time", "block_weight_lbs", "operator_name", "created_at", "recipe_id", "recipe_version",
       "recipe_rc_pct_open", "recipe_rc_speed", "recipe_virgin_pct_open", "recipe_virgin_speed",
       "transition", "transition_from", "transition_from_lot", "transition_usable", "transition_note",
-      "sheet_started_at", "sheet_finished_at",
+      "sheet_started_at", "sheet_finished_at", "changeover_by", "changeover_at", "changeover_kinds",
     ] as const;
     const rows = blocks.map((b) => [...cols.map((k) => b[k]), agingHours(b.created_at, b.silo_full_at)]);
     downloadCsv(`production-blocks_${data.range.from}_${data.range.to}.csv`, toCsv([...cols, "aging_h"], rows));
@@ -217,6 +217,7 @@ export default function ReportView({ data, filterSummary }: Props) {
       "id", "session_id", "log_date", "bead_supplier", "bead_type", "density", "target_weight_g", "lot_no", "silo",
       "weight_kg", "heating_time_s", "bucket_weight_g", "bucket_volume_l", "operator_name", "created_at",
       "recipe_id", "recipe_version", "recipe_density", "recipe_heating_time_s", "sheet_started_at", "sheet_finished_at",
+      "changeover_by", "changeover_at", "changeover_kinds",
     ] as const;
     const rows = batches.map((b) => [
       ...cols.map((k) => b[k]),

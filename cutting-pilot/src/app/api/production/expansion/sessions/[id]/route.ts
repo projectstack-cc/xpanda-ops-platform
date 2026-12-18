@@ -4,6 +4,7 @@ import { getEnv } from "@/lib/db";
 import { logActivity } from "@/lib/activityLog";
 import { normDensity, resolveExpansionRecipe } from "@/lib/productionRecipes";
 import { parseExpansionRecipe } from "@/lib/productionExpansionRecipe";
+import { sheetChecks } from "@/lib/productionChangeover";
 
 const now = () => new Date().toISOString().replace("T", " ").slice(0, 19);
 
@@ -26,7 +27,9 @@ export async function GET(_request: NextRequest, ctx: { params: Promise<{ id: st
       `SELECT * FROM production_expansion_batches WHERE session_id = ? ORDER BY created_at ASC`
     ).bind(id).all();
 
-    return NextResponse.json({ ok: true, session, batches: batches.results ?? [] });
+    const changeover_checks = await sheetChecks(DB, "expansion", id);
+
+    return NextResponse.json({ ok: true, session, batches: batches.results ?? [], changeover_checks });
   } catch (e: any) {
     return NextResponse.json(
       { ok: false, error: "Server error.", detail: String(e?.message || e) },

@@ -8,6 +8,7 @@ import { logActivity } from "@/lib/activityLog";
 import {
   canExpandInto, eventInsert, getSilo, now, siloIsGate, siloNoOrNull, siloStampGate, transitionUpdate,
 } from "@/lib/productionSilos";
+import { changeoverRequired, checkInserts, itemsComplete, neededExpansionChecks, requiredItems } from "@/lib/productionChangeover";
 
 function numOrNull(v: any): number | null {
   if (v === undefined || v === null || v === "") return null;
@@ -38,10 +39,11 @@ export async function POST(request: NextRequest) {
 
   try {
     const session = await DB.prepare(
-      `SELECT id, status, bead_supplier, bead_type, density FROM production_expansion_sessions
+      `SELECT id, status, created_at, bead_supplier, bead_type, density FROM production_expansion_sessions
         WHERE id = ? AND deleted_at IS NULL`
     ).bind(session_id).first<{
-      id: string; status: string; bead_supplier: string | null; bead_type: string | null; density: number | null;
+      id: string; status: string; created_at: string;
+      bead_supplier: string | null; bead_type: string | null; density: number | null;
     }>();
     if (!session) return NextResponse.json({ ok: false, error: "sheet_not_found" }, { status: 404 });
     if (session.status === "closed") {
@@ -61,6 +63,13 @@ export async function POST(request: NextRequest) {
     if (!current) return NextResponse.json({ ok: false, error: "silo_required" }, { status: 400 });
     const check = canExpandInto(current, lot.id);
     if (!check.ok) return NextResponse.json({ ok: false, error: check.error, detail: current.state }, { status: 409 });
+
+    // chk-01: a changed bead / density needs the checklist on the sheet's first batch. Checked last,
+    // so nobody ticks boxes and then hits a lot or silo error.
+    const checks = await neededExpansionChecks(DB, session);
+    if (checks.length && !itemsComplete(requiredItems(checks.map((c) => c.kind)), body.changeover?.items)) {
+      return NextResponse.json(changeoverRequired(checks), { status: 409 });
+    }
 
     const id = crypto.randomUUID();
     const ts = now();
@@ -102,6 +111,10 @@ export async function POST(request: NextRequest) {
         ],
       }));
     }
+    // Last, so the row's result index above stays put; each record is gated on the row insert.
+    stmts.push(...checkInserts(DB, {
+      checks, sessionKind: "expansion", sessionId: session.id, rowId: id, userId: operatorId, userName: operatorName, ts,
+    }));
     const results = await DB.batch(stmts);
     if (!results[startsFill ? 1 : 0].meta.changes) {
       return NextResponse.json({ ok: false, error: "silo_state_changed" }, { status: 409 });
@@ -112,6 +125,13 @@ export async function POST(request: NextRequest) {
         DB, "update", "production_silo", String(siloNo),
         `${operatorName || operatorId} started filling ${current.label} with lot ${lot.lot_no}`,
         { silo_no: siloNo, from: "empty", to: "filling", lot_no: lot.lot_no, batch_id: id }, operatorId
+      );
+    }
+    if (checks.length) {
+      await logActivity(
+        DB, "create", "production_changeover_check", id,
+        `${operatorName || operatorId} confirmed the changeover checklist (${checks.map((c) => c.kind).join(", ")})`,
+        { batch_id: id, session_id: session.id, checks }, operatorId
       );
     }
 

@@ -53,6 +53,7 @@ export async function DELETE(
 
       await DB.batch([
         DB.prepare(`DELETE FROM ${tables.rows} WHERE session_id = ?`).bind(id),
+        DB.prepare(`DELETE FROM production_changeover_checks WHERE session_kind = ? AND session_id = ?`).bind(kind, id),
         DB.prepare(`DELETE FROM ${tables.session} WHERE id = ?`).bind(id),
       ]);
 

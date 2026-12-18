@@ -191,9 +191,11 @@ export async function DELETE(request: NextRequest, ctx: { params: Promise<{ id: 
       return NextResponse.json({ ok: false, error: "sheet_closed" }, { status: 409 });
     }
 
-    const result = await DB.prepare(
-      `DELETE FROM production_molding_blocks WHERE id = ?`
-    ).bind(id).run();
+    // chk-01: the block's changeover record(s) go with it.
+    const [result] = await DB.batch([
+      DB.prepare(`DELETE FROM production_molding_blocks WHERE id = ?`).bind(id),
+      DB.prepare(`DELETE FROM production_changeover_checks WHERE row_id = ?`).bind(id),
+    ]);
     if (!result.meta.changes) return NextResponse.json({ ok: false, error: "sheet_not_found" }, { status: 404 });
 
     await logActivity(

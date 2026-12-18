@@ -18,6 +18,7 @@ import { agingHours, filtersToQuery, sheetClock, type HistoryData, type HistoryF
 import type { OptionsData } from "./fields";
 import RecipeDeviationBadge from "./RecipeDeviationBadge";
 import TransitionTag from "./TransitionTag";
+import ChangeoverChip, { kindsText } from "./ChangeoverChip";
 import { splitBlocks, withTransitions } from "@/lib/productionTransition";
 import LotTraceModal from "./LotTraceModal";
 import ReportView from "./ReportView";
@@ -302,6 +303,7 @@ export default function HistoryView({ options, describeError }: Props) {
                         <th className={HEAD}>{t("production.field.operator")}</th>
                         <th className={HEAD}>{t("production.history.col.sheetStarted")}</th>
                         <th className={HEAD}>{t("production.history.col.sheetFinished")}</th>
+                        <th className={HEAD}>{t("production.history.col.changeover")}</th>
                       </tr>
                     </thead>
                     <tbody>
@@ -340,6 +342,13 @@ export default function HistoryView({ options, describeError }: Props) {
                             <td className={CELL}>{show(b.operator_name)}</td>
                             <td className={NUM}>{show(sheetClock(b.sheet_started_at, b.log_date))}</td>
                             <td className={NUM}>{show(sheetClock(b.sheet_finished_at, b.log_date))}</td>
+                            <td className={CELL}>
+                              {b.changeover_at ? (
+                                <ChangeoverChip by={b.changeover_by} at={b.changeover_at} change={kindsText(t, b.changeover_kinds)} />
+                              ) : (
+                                "—"
+                              )}
+                            </td>
                           </tr>
                         );
                       })}
@@ -354,7 +363,7 @@ export default function HistoryView({ options, describeError }: Props) {
                           {!blockTotals.transitions && t("production.today.blocksUnit")}
                         </td>
                         <td className={NUM + " text-right font-semibold"}>{blockTotals.lbs.toFixed(1)}</td>
-                        <td colSpan={4} />
+                        <td colSpan={5} />
                       </tr>
                     </tfoot>
                   </table>
@@ -388,6 +397,7 @@ export default function HistoryView({ options, describeError }: Props) {
                         <th className={HEAD}>{t("production.field.operator")}</th>
                         <th className={HEAD}>{t("production.history.col.sheetStarted")}</th>
                         <th className={HEAD}>{t("production.history.col.sheetFinished")}</th>
+                        <th className={HEAD}>{t("production.history.col.changeover")}</th>
                       </tr>
                     </thead>
                     <tbody>
@@ -417,6 +427,13 @@ export default function HistoryView({ options, describeError }: Props) {
                             <td className={CELL}>{show(b.operator_name)}</td>
                             <td className={NUM}>{show(sheetClock(b.sheet_started_at, b.log_date))}</td>
                             <td className={NUM}>{show(sheetClock(b.sheet_finished_at, b.log_date))}</td>
+                            <td className={CELL}>
+                              {b.changeover_at ? (
+                                <ChangeoverChip by={b.changeover_by} at={b.changeover_at} change={kindsText(t, b.changeover_kinds)} />
+                              ) : (
+                                "—"
+                              )}
+                            </td>
                           </tr>
                         );
                       })}
@@ -428,7 +445,7 @@ export default function HistoryView({ options, describeError }: Props) {
                           {t("production.today.batchesUnit")}
                         </td>
                         <td className={NUM + " text-right font-semibold"}>{batchTotalKg.toFixed(1)}</td>
-                        <td colSpan={6} />
+                        <td colSpan={7} />
                       </tr>
                     </tfoot>
                   </table>

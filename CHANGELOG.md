@@ -2894,6 +2894,51 @@ current series).
 
 ## Production Log (v2)
 
+- **chk-01 — Required changeover checklists for density / bead, block type and mold height, recorded and shown
+  (next-platform-agent §9a, react-component-agent §9b, DB §9). Migration `DB_Migrations/changeover-checks.sql`
+  (new `production_changeover_checks` table + two indexes, additive) MUST run on prod before this is pushed.**
+  Steve's decisions (2026-12-18): the mold is always 199" × 50" and the last number of a size is the mold height;
+  the checklists are required (every box ticked before the row saves, on purpose an exception to warn-don't-block);
+  who ticked it and when is recorded and shown.
+  - **When:** `expansion` on the first batch of a sheet whose supplier, bead type or density (normalised) differs
+    from the most recent other non-deleted sheet started up to it (items: recipe checked, new silo for the new bead).
+    `molding_type` on the first block (transition or good) of a sheet whose block type differs from the previous
+    sheet (correct silo, mold height set, correct recipe). `molding_size` on any block whose size differs from the
+    last block made in the mold (latest block on any non-deleted molding sheet), first block of a sheet included
+    (mold height changed). Sizes compare by height. No previous sheet / block or a blank size on either side → no
+    check. Type + size on one block → one checklist with the height item once ("48 → 58 in"), one record per kind.
+    Editing a row (Edit modal, size included) never asks.
+  - **API:** new `lib/productionChangeover.ts` (`moldHeight`, `sizeChanged`, item keys per kind, `requiredItems`
+    merge, `itemsComplete`, the needed-check lookups, the gated inserts) + `productionChangeover.selfcheck.ts`.
+    `POST expansion/batches` and `POST molding/blocks` take `changeover: { items }`; the server decides what is
+    needed, after every existing lot / silo check, and answers **409 `changeover_required`** with
+    `{ kinds, from, to, items }` (`from` / `to` keyed by kind) unless the items are exactly the required keys. Nothing
+    is saved then. The records go in the same `DB.batch` as the row, after it, each gated on the row insert
+    (bead|density key, block type, or heights; user from the headers; `now()`), plus an activity-log entry.
+    Deleting a batch / block deletes its records in the same batch; an admin sheet purge deletes the sheet's.
+    `GET` sheet routes return `changeover_checks`; History rows get `changeover_by`, `changeover_at`,
+    `changeover_kinds`, and both CSVs gain those three columns.
+  - **UI:** a `changeover_required` answer opens the **Changeover checklist** (`ChangeoverModal.tsx`): the change
+    ("1.0 RC → 1.5 V · Height 48 → 58 in", "BF295 1.0 → BF295 1.25"), large tick rows with the value to check
+    beside each (silo + bead / lot, height, the sheet's recipe or "No … recipe"), **Confirm and save** disabled
+    until all are ticked, and **Cancel**; no X. Confirm resends the same row with the items; Cancel leaves the row
+    as typed. The checklist is tied to the sheet it was saved on and is dropped when another sheet is selected.
+    No client pre-check: the server decides. Saved rows show a **Checked** chip (name, ET time, what changed;
+    `ChangeoverChip.tsx`), the sheet header shows "Changeover checked by … at …", and History has a Changeover
+    column. EN / ES / HT for every new string.
+  - **Housekeeping:** the Production Log native-speaker review items (rec-01/02/03, coa-02, mold-01, mold-02) are
+    removed from `BACKLOG.md`; production prompts no longer add them.
+  - **Verified:** `tsc --noEmit` clean, `cf-build` green, all twelve production self-checks pass (new
+    `productionChangeover.selfcheck.ts`, 24/24). Built worker on local D1 (migration applied, sizes seeded as
+    `199x50x48/58/65`): 33/33 API checks (first sheet ever, density change 409 until both items then one record,
+    second batch and same bead/density need nothing, type + size → one 409 with the height once and two records,
+    same size later nothing, 58 → 65 mid-sheet size only, blank size nothing, editing a size nothing, partial /
+    extra items 409, a silo error wins and leaves no record, deleting the row removes its records, History fields).
+    Playwright: real molding flow (modal from the live 409, Cancel keeps the row, Confirm disabled until all
+    ticked, chip + header line after save) and 88/88 at 390 / 1024 px, light + dark, EN + ES (tick rows 62 px, no
+    horizontal page scroll on sheet, modal or History); expansion checklist text checked. Local D1 restored
+    afterwards with only the migration and the sizes; nothing run against prod.
+
 - **mold-02 — Automatic sheet times, RC / V aging check, 72 h warning on molding sheets, sheet-switch fix
   (next-platform-agent §9a, react-component-agent §9b). No new migration** (`closed_at` came with mold-01).
   - **Sheet times:** start = `created_at`, finish = `closed_at`. Both session PATCH routes stamp `closed_at` when an

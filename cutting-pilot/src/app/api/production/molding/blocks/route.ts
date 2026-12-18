@@ -13,6 +13,7 @@ import {
 import {
   checkTransitionFrom, parseTransitionFlag, parseTransitionNote, parseTransitionUsable, transitionFromLot,
 } from "@/lib/productionTransition";
+import { changeoverRequired, checkInserts, itemsComplete, neededMoldingChecks, requiredItems } from "@/lib/productionChangeover";
 
 function numOrNull(v: any): number | null {
   if (v === undefined || v === null || v === "") return null;
@@ -98,6 +99,13 @@ export async function POST(request: NextRequest) {
     const check = canMoldFrom(current);
     if (!check.ok) return NextResponse.json({ ok: false, error: check.error, detail: current.state }, { status: 409 });
 
+    // chk-01: block type change (first block) and / or mold height change. Checked last, so nobody
+    // ticks boxes and then hits a silo error.
+    const checks = await neededMoldingChecks(DB, session, typeof block_size === "string" ? block_size : null);
+    if (checks.length && !itemsComplete(requiredItems(checks.map((c) => c.kind)), body.changeover?.items)) {
+      return NextResponse.json(changeoverRequired(checks), { status: 409 });
+    }
+
     const id = crypto.randomUUID();
     const ts = now();
     const startsUse = current.state === "full";
@@ -140,6 +148,10 @@ export async function POST(request: NextRequest) {
         ],
       }));
     }
+    // Last, so the row's result index above stays put; each record is gated on the row insert.
+    stmts.push(...checkInserts(DB, {
+      checks, sessionKind: "molding", sessionId: session.id, rowId: id, userId: operatorId, userName: operatorName, ts,
+    }));
     const results = await DB.batch(stmts);
     if (!results[startsUse ? 1 : 0].meta.changes) {
       return NextResponse.json({ ok: false, error: "silo_state_changed" }, { status: 409 });
@@ -150,6 +162,13 @@ export async function POST(request: NextRequest) {
         DB, "update", "production_silo", String(siloNum),
         `${operatorName || operatorId} started molding from ${current.label} (lot ${current.lot_no})`,
         { silo_no: siloNum, from: "full", to: "in_use", lot_no: current.lot_no, block_id: id }, operatorId
+      );
+    }
+    if (checks.length) {
+      await logActivity(
+        DB, "create", "production_changeover_check", id,
+        `${operatorName || operatorId} confirmed the changeover checklist (${checks.map((c) => c.kind).join(", ")})`,
+        { block_id: id, session_id: session.id, checks }, operatorId
       );
     }
 

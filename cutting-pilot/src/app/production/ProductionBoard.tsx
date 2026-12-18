@@ -47,6 +47,11 @@ import { ageNoteText, ageOfSilo, limitNote } from "@/lib/productionSiloAging";
 import { SkelBar, SkelRegion } from "@/components/skeleton/Skeleton";
 import { useShowSkeleton } from "@/components/skeleton/useShowSkeleton";
 import CloseSheetModal from "./CloseSheetModal";
+import ChangeoverModal, { type ChangeoverItem } from "./ChangeoverModal";
+import ChangeoverChip, { changeText } from "./ChangeoverChip";
+import {
+  formatDensity, moldHeight, type ChangeoverCheck, type ChangeoverKind, type ChangeoverRequired,
+} from "@/lib/productionChangeover";
 import BagCounter from "./BagCounter";
 import ReceiveLotModal from "./ReceiveLotModal";
 import type { DescribeError } from "./ui";
@@ -305,6 +310,17 @@ export default function ProductionBoard({ canManage, isAdmin, userName }: Props)
   const selectedRef = useRef<Record<SheetKind, string | null>>({ molding: null, expansion: null });
   selectedRef.current = { molding: selectedMoldingId, expansion: selectedExpansionId };
   const [closeNote, setCloseNote] = useState<string | null>(null); // last row's time, while asking
+  // chk-01: the sheet's saved checklists, and a row waiting on one (tied to the sheet it was saved on).
+  const [changeoverChecks, setChangeoverChecks] = useState<Record<SheetKind, ChangeoverCheck[]>>({
+    molding: [],
+    expansion: [],
+  });
+  const [pendingChangeover, setPendingChangeover] = useState<{
+    kind: SheetKind;
+    sheetId: string;
+    body: Record<string, unknown>;
+    need: ChangeoverRequired;
+  } | null>(null);
 
   const isSheetBoard = board === "molding" || board === "expansion";
   const sheetKind: SheetKind = board === "molding" ? "molding" : "expansion";
@@ -450,6 +466,7 @@ export default function ProductionBoard({ canManage, isAdmin, userName }: Props)
         return;
       }
       const rows = kind === "molding" ? data.blocks ?? [] : data.batches ?? [];
+      setChangeoverChecks((c) => ({ ...c, [kind]: data.changeover_checks ?? [] }));
       if (kind === "molding") {
         setBlocks(rows);
         setPreviousType(data.previous_block_type ?? null);
@@ -547,6 +564,11 @@ export default function ProductionBoard({ canManage, isAdmin, userName }: Props)
   useEffect(() => {
     setTransitionDraft(EMPTY_TRANSITION);
   }, [selectedMoldingId]);
+
+  // chk-01: a checklist for sheet A is dropped once another sheet is selected on that board.
+  useEffect(() => {
+    setPendingChangeover((p) => (p && selectedRef.current[p.kind] !== p.sheetId ? null : p));
+  }, [selectedMoldingId, selectedExpansionId]);
 
   // Block # is always the reactive suggestion off the current sheet's rows — recomputed on
   // every append, delete, and sheet change (whenever `blocks` changes), never on a timer.
@@ -674,32 +696,55 @@ export default function ProductionBoard({ canManage, isAdmin, userName }: Props)
   async function submitBlockRow() {
     const sheetId = selectedMoldingId;
     if (!sheetId) return;
-    const stillHere = () => selectedRef.current.molding === sheetId;
+    // lot_no is stamped server-side from the silo — never sent.
+    const { lot_no: _ignoredLot, ...rowBody } = blockRow;
+    await postRow("molding", sheetId, {
+      session_id: sheetId,
+      ...rowBody,
+      ...(transitionOn ? transitionBody(transitionDraft) : {}),
+    });
+  }
+
+  async function submitBatchRow() {
+    const sheetId = selectedExpansionId;
+    if (!sheetId) return;
+    await postRow("expansion", sheetId, { session_id: sheetId, ...batchRow });
+  }
+
+  // Saves one row. chk-01: a `changeover_required` answer opens the checklist for this sheet (only if
+  // it is still the one on screen); Confirm resends the same body with the ticked items.
+  async function postRow(kind: SheetKind, sheetId: string, body: Record<string, unknown>, items?: string[]) {
+    const stillHere = () => selectedRef.current[kind] === sheetId;
+    const dropPending = () => setPendingChangeover((p) => (p && p.sheetId === sheetId ? null : p));
     setActing(true);
     try {
-      // lot_no is stamped server-side from the silo — never sent.
-      const { lot_no: _ignoredLot, ...rowBody } = blockRow;
-      const res = await fetch("/v2/api/production/molding/blocks", {
+      const res = await fetch(`/v2/api/production/${kind}/${kind === "molding" ? "blocks" : "batches"}`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          session_id: sheetId,
-          ...rowBody,
-          ...(transitionOn ? transitionBody(transitionDraft) : {}),
-        }),
+        body: JSON.stringify(items ? { ...body, changeover: { items } } : body),
       });
       const data = await res.json();
       if (data.ok) {
-        if (stillHere()) {
-          setBlockRow((r) => ({ ...carryRow(MOLDING_FIELDS, r), lot_no: data.lot_no ?? "" }));
-          // The toggle and "from" stay for the next row; the decision and note belong to this block.
-          setTransitionDraft((d) => ({ ...d, usable: "", note: "" }));
-        }
+        dropPending();
+        if (kind === "molding") {
+          if (stillHere()) {
+            setBlockRow((r) => ({ ...carryRow(MOLDING_FIELDS, r), lot_no: data.lot_no ?? "" }));
+            // The toggle and "from" stay for the next row; the decision and note belong to this block.
+            setTransitionDraft((d) => ({ ...d, usable: "", note: "" }));
+          }
+        } else if (stillHere()) setBatchRow((r) => carryRow(EXPANSION_FIELDS, r));
         replaceSilo(data.silo);
-        await Promise.all([fetchRows("molding", sheetId), fetchToday(), fetchSilos()]);
-        if (stillHere()) inputRefs.current["block_weight_lbs"]?.focus();
+        await Promise.all([fetchRows(kind, sheetId), fetchToday(), fetchSilos()]);
+        if (stillHere()) inputRefs.current[kind === "molding" ? "block_weight_lbs" : "weight_kg"]?.focus();
+      } else if (data.error === "changeover_required") {
+        if (stillHere()) setPendingChangeover({ kind, sheetId, body, need: data as ChangeoverRequired });
+        else dropPending();
       } else {
-        showToast(errorMessage(data.error, "production.toast.saveBlockFailed"), false);
+        dropPending();
+        showToast(
+          errorMessage(data.error, kind === "molding" ? "production.toast.saveBlockFailed" : "production.toast.saveBatchFailed"),
+          false
+        );
         if (SILO_REFETCH_ERRORS.has(data.error)) fetchSilos();
       }
     } catch {
@@ -709,32 +754,82 @@ export default function ProductionBoard({ canManage, isAdmin, userName }: Props)
     }
   }
 
-  async function submitBatchRow() {
-    const sheetId = selectedExpansionId;
-    if (!sheetId) return;
-    const stillHere = () => selectedRef.current.expansion === sheetId;
-    setActing(true);
-    try {
-      const res = await fetch("/v2/api/production/expansion/batches", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ session_id: sheetId, ...batchRow }),
-      });
-      const data = await res.json();
-      if (data.ok) {
-        if (stillHere()) setBatchRow((r) => carryRow(EXPANSION_FIELDS, r));
-        replaceSilo(data.silo);
-        await Promise.all([fetchRows("expansion", sheetId), fetchToday(), fetchSilos()]);
-        if (stillHere()) inputRefs.current["weight_kg"]?.focus();
+  // chk-01: the checklist's change line and items, with the value to check beside each.
+  function changeoverView(p: NonNullable<typeof pendingChangeover>): { change: string; items: ChangeoverItem[] } {
+    const { need, body } = p;
+    const siloNo = Number(body.silo) || null;
+    const silo = siloNo !== null ? silos?.find((s) => s.silo_no === siloNo) ?? null : null;
+    const siloName = silo ? silo.label : siloNo !== null ? `${t("production.field.silo")} ${siloNo}` : t("production.changeover.noSilo");
+    const change = need.kinds.map((k) => changeText(t, k, need.from[k], need.to[k])).join(" · ");
+    const sizeChanged = need.kinds.includes("molding_size");
+    const items = need.items.map((key): ChangeoverItem => {
+      if (p.kind === "expansion") {
+        const s = expansionSessions.find((x) => x.id === p.sheetId);
+        if (key === "recipe") {
+          return {
+            key,
+            label: t("production.changeover.item.recipe"),
+            value: s?.recipe_id
+              ? `${s.bead_type ?? "—"} ${formatDensity(s.density)} · ${t("production.recipe.recipeV")}${s.recipe_version ?? "—"}`
+              : t("production.changeover.noExpansionRecipe"),
+          };
+        }
+        if (key === "new_silo") return { key, label: t("production.changeover.item.newSilo"), value: siloName };
       } else {
-        showToast(errorMessage(data.error, "production.toast.saveBatchFailed"), false);
-        if (SILO_REFETCH_ERRORS.has(data.error)) fetchSilos();
+        const s = moldingSessions.find((x) => x.id === p.sheetId);
+        if (key === "silo") {
+          return {
+            key,
+            label: t("production.changeover.item.silo"),
+            value: silo
+              ? `${silo.label} · ${silo.bead_type ?? "—"} ${formatDensity(silo.density)} · ${t("production.field.lotNo")} ${silo.lot_no ?? "—"}`
+              : siloName,
+          };
+        }
+        if (key === "mold_height") {
+          if (sizeChanged) {
+            return {
+              key,
+              label: t("production.changeover.item.heightChanged"),
+              value: t("production.changeover.heightChange")
+                .replace("{from}", need.from.molding_size ?? "—")
+                .replace("{to}", need.to.molding_size ?? "—"),
+            };
+          }
+          const h = moldHeight(typeof body.block_size === "string" ? body.block_size : null);
+          return {
+            key,
+            label: t("production.changeover.item.heightSet"),
+            value: h === null ? "—" : t("production.changeover.height").replace("{h}", String(h)),
+          };
+        }
+        if (key === "recipe") {
+          return {
+            key,
+            label: t("production.changeover.item.moldRecipe"),
+            value: s?.recipe_id
+              ? `${t("production.recipe.recipeV")}${s.recipe_version ?? "—"}: RC ${s.recipe_rc_pct_open ?? "—"}% / ${
+                  s.recipe_rc_speed ?? "—"
+                } · Virgin ${s.recipe_virgin_pct_open ?? "—"}% / ${s.recipe_virgin_speed ?? "—"}`
+              : t("production.changeover.noMoldingRecipe"),
+          };
+        }
       }
-    } catch {
-      showToast(t("production.toast.networkError"), false);
-    } finally {
-      setActing(false);
-    }
+      return { key, label: key, value: "" };
+    });
+    return { change, items };
+  }
+
+  // Saved checklists of one row, and their change line.
+  function rowChecks(rowId: string): ChangeoverCheck[] {
+    return changeoverChecks[sheetKind].filter((c) => c.row_id === rowId);
+  }
+  function checksText(list: ChangeoverCheck[]): string {
+    const order: ChangeoverKind[] = ["expansion", "molding_type", "molding_size"];
+    return [...list]
+      .sort((a, b) => order.indexOf(a.kind) - order.indexOf(b.kind))
+      .map((c) => changeText(t, c.kind, c.from_value, c.to_value))
+      .join(" · ");
   }
 
   function openEdit(row: MoldingBlock | ExpansionBatch) {
@@ -1011,6 +1106,13 @@ export default function ProductionBoard({ canManage, isAdmin, userName }: Props)
   }
 
   const rows: (MoldingBlock | ExpansionBatch)[] = board === "molding" ? blocks : batches;
+  // chk-01: the sheet's own changeover (bead / density or block type), shown in the header.
+  const sheetCheck = rowsReady
+    ? changeoverChecks[sheetKind].find((c) => c.kind === "expansion" || c.kind === "molding_type") ?? null
+    : null;
+  const changeoverOpen =
+    pendingChangeover !== null && board === pendingChangeover.kind && selectedId === pendingChangeover.sheetId;
+  const changeoverShown = changeoverOpen && pendingChangeover ? changeoverView(pendingChangeover) : null;
   const submitAppendRow = board === "molding" ? submitBlockRow : submitBatchRow;
   const carriedSilo = silos?.find((x) => x.silo_no === Number(appendRow.silo)) ?? null;
   const siloLimit = board === "molding" && carriedSilo ? limitNote(ageOfSilo(carriedSilo, Date.now())) : null;
@@ -1251,6 +1353,15 @@ export default function ProductionBoard({ canManage, isAdmin, userName }: Props)
                         </>
                       )}
                     </p>
+                    {/* chk-01: the sheet's changeover, once one is saved */}
+                    {sheetCheck && (
+                      <p className="text-sm text-text">
+                        {t("production.changeover.sheetLine")
+                          .replace("{name}", sheetCheck.checked_by_name || "—")
+                          .replace("{when}", formatEtClock(sheetCheck.checked_at) ?? "—")
+                          .replace("{change}", checksText(rowChecks(sheetCheck.row_id ?? "")))}
+                      </p>
+                    )}
                     {board === "molding" && (
                       <p className="text-xs text-muted">{t("production.session.blockTypeHint")}</p>
                     )}
@@ -1445,11 +1556,22 @@ export default function ProductionBoard({ canManage, isAdmin, userName }: Props)
                               {formatEtClock((row as ExpansionBatch).created_at) ?? "—"}
                             </td>
                           )}
-                          {fields.map((f) => (
-                            <td key={f.key} className={CELL}>
-                              {renderCell(f, row)}
-                            </td>
-                          ))}
+                          {fields.map((f, fi) => {
+                            // chk-01: the row saved with a checklist carries the Checked chip.
+                            const checks = fi === 0 ? rowChecks(row.id) : [];
+                            return (
+                              <td key={f.key} className={CELL}>
+                                {checks.length ? (
+                                  <span className="inline-flex flex-col items-start gap-1 py-1">
+                                    {renderCell(f, row)}
+                                    <ChangeoverChip by={checks[0].checked_by_name} at={checks[0].checked_at} change={checksText(checks)} />
+                                  </span>
+                                ) : (
+                                  renderCell(f, row)
+                                )}
+                              </td>
+                            );
+                          })}
                           {isEditable && (
                             <td className={CELL}>
                               <div className="flex gap-1">
@@ -1705,6 +1827,18 @@ export default function ProductionBoard({ canManage, isAdmin, userName }: Props)
       />
 
       <TransitionDecideModal block={deciding} acting={acting} onClose={() => setDeciding(null)} onSave={saveDecision} />
+
+      <ChangeoverModal
+        isOpen={changeoverShown !== null}
+        change={changeoverShown?.change ?? ""}
+        items={changeoverShown?.items ?? []}
+        acting={acting}
+        onConfirm={(keys) => {
+          const p = pendingChangeover;
+          if (p && selectedRef.current[p.kind] === p.sheetId) postRow(p.kind, p.sheetId, p.body, keys);
+        }}
+        onCancel={() => setPendingChangeover(null)}
+      />
 
       <CloseSheetModal
         isOpen={closeNote !== null}

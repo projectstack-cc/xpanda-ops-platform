@@ -3,6 +3,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { getEnv } from "@/lib/db";
 import { logActivity } from "@/lib/activityLog";
 import { resolveMoldingRecipe } from "@/lib/productionRecipes";
+import { sheetChecks } from "@/lib/productionChangeover";
 
 const now = () => new Date().toISOString().replace("T", " ").slice(0, 19);
 
@@ -26,8 +27,11 @@ export async function GET(_request: NextRequest, ctx: { params: Promise<{ id: st
         ORDER BY created_at DESC, id DESC LIMIT 1`
     ).bind(id, session.created_at).first<{ block_type: string | null }>();
 
+    const changeover_checks = await sheetChecks(DB, "molding", id);
+
     return NextResponse.json({
       ok: true, session, blocks: blocks.results ?? [], previous_block_type: previous?.block_type ?? null,
+      changeover_checks,
     });
   } catch (e: any) {
     return NextResponse.json(
