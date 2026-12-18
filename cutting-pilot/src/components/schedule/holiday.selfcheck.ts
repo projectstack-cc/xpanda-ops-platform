@@ -10,7 +10,10 @@ function eq(name: string, actual: unknown, expected: unknown) {
   results.push({ name, pass: a === e, detail: `got ${a}, expected ${e}` });
 }
 
-eq("Dec 20 off", isHolidaySeason("2026-12-20"), false);
+eq("Dec 17 off", isHolidaySeason("2026-12-17"), false);
+eq("Dec 18 on", isHolidaySeason("2026-12-18"), true);
+eq("Dec 20 on", isHolidaySeason("2026-12-20"), true);
+eq("strip Dec 18", holidayStrip("2026-12-18"), { en: "7 days to Christmas", es: "Faltan 7 días para Navidad" });
 eq("Dec 21 on", isHolidaySeason("2026-12-21"), true);
 eq("Dec 31 on", isHolidaySeason("2026-12-31"), true);
 eq("Jan 2 on", isHolidaySeason("2027-01-02"), true);
@@ -25,7 +28,7 @@ eq("strip Dec 25", holidayStrip("2026-12-25").en, "Merry Christmas!");
 eq("strip Dec 28", holidayStrip("2026-12-28").en, "Happy New Year!");
 eq("strip Jan 1", holidayStrip("2027-01-01").en, "Happy New Year!");
 
-eq("day Dec 24", holidayFor("2026-12-24")?.closed, false);
+eq("day Dec 24", holidayFor("2026-12-24")?.closed, true);
 eq("day Dec 25", holidayFor("2026-12-25")?.closed, true);
 eq("day Jan 1", holidayFor("2027-01-01")?.en, "Happy New Year");
 eq("day Dec 23", holidayFor("2026-12-23"), undefined);

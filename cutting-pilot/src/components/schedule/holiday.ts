@@ -1,5 +1,5 @@
 // src/components/schedule/holiday.ts — sched-xmas-01
-// Date-gated holiday theme for the Schedule TV. Active Dec 21 – Jan 2 off the window's first date
+// Date-gated holiday theme for the Schedule TV. Active Dec 18 – Jan 2 off the window's first date
 // (server ET), so it switches itself off with no follow-up push. TV only; the desk never imports this.
 
 /** Kill switches, same idea as flags.ts. */
@@ -14,7 +14,7 @@ export interface HolidayDay {
 
 /** Keyed "M-D". Steve: flip `closed` here if the plant schedule changes. */
 export const HOLIDAY_DAYS: Record<string, HolidayDay> = {
-  "12-24": { en: "Christmas Eve", es: "Nochebuena", closed: false },
+  "12-24": { en: "Christmas Eve", es: "Nochebuena", closed: true },
   "12-25": { en: "Merry Christmas", es: "Feliz Navidad", closed: true },
   "1-1":   { en: "Happy New Year", es: "Feliz Año Nuevo", closed: true },
 };
@@ -31,10 +31,10 @@ function parts(date: string): [number, number, number] {
   return [y || 0, m || 0, d || 0];
 }
 
-/** True for Dec 21–31 and Jan 1–2 (any year). */
+/** True for Dec 18–31 and Jan 1–2 (any year). sched-xmas-02: start moved from Dec 21. */
 export function isHolidaySeason(date: string): boolean {
   const [, m, d] = parts(date);
-  return (m === 12 && d >= 21) || (m === 1 && d <= 2);
+  return (m === 12 && d >= 18) || (m === 1 && d <= 2);
 }
 
 /** The HOLIDAY_DAYS entry for this calendar date, if any. */
