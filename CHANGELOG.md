@@ -2894,19 +2894,36 @@ current series).
 
 ## Production Log (v2)
 
+- **chk-02 — Changeover checks compare with the last block or batch made, so empty sheets can't hide a change
+  (next-platform-agent §9a). No migration.** chk-01 compared with the most recently *opened* other sheet, even an
+  empty one: with the mold on 1.0 RC, an abandoned empty 1.5 V sheet made the real 1.5 V sheet skip its checklist
+  (and the reverse asked when nothing changed). Expansion had the same gap.
+  - **Molding type** now compares with the block type of the sheet holding the last block made in the mold (the
+    latest block on any non-deleted molding sheet). It is the same block the size check uses, fetched once for
+    both; on a sheet's first block it is always on another sheet.
+  - **Expansion** now compares with the sheet of the last batch made on any other non-deleted expansion sheet.
+  - Unchanged: no earlier block / batch → no check, type / expansion checks on the first row only, the size
+    check, the merge rule and the records. The decisions are now pure (`moldingDecision`, `expansionDecision` in
+    `lib/productionChangeover.ts`) with the lookups feeding them. Header comment and the chk-01 entry updated.
+  - **Verified:** `tsc --noEmit` clean, `cf-build` green, all twelve production self-checks pass
+    (`productionChangeover.selfcheck.ts` 35/35, 11 new). Built worker on local D1: 16/16 cases (an empty 1.5 V sheet
+    after a 1.0 RC run no longer hides the change; an empty 1.0 RC sheet between two 1.5 V runs no longer asks;
+    the same two for expansion densities; a hidden sheet's block / batch is ignored; 48 → 58 mid-sheet still
+    asks for the size only; blank size nothing). Local D1 restored afterwards; nothing run against prod.
+
 - **chk-01 — Required changeover checklists for density / bead, block type and mold height, recorded and shown
   (next-platform-agent §9a, react-component-agent §9b, DB §9). Migration `DB_Migrations/changeover-checks.sql`
   (new `production_changeover_checks` table + two indexes, additive) MUST run on prod before this is pushed.**
   Steve's decisions (2026-12-18): the mold is always 199" × 50" and the last number of a size is the mold height;
   the checklists are required (every box ticked before the row saves, on purpose an exception to warn-don't-block);
   who ticked it and when is recorded and shown.
-  - **When:** `expansion` on the first batch of a sheet whose supplier, bead type or density (normalised) differs
-    from the most recent other non-deleted sheet started up to it (items: recipe checked, new silo for the new bead).
-    `molding_type` on the first block (transition or good) of a sheet whose block type differs from the previous
-    sheet (correct silo, mold height set, correct recipe). `molding_size` on any block whose size differs from the
-    last block made in the mold (latest block on any non-deleted molding sheet), first block of a sheet included
-    (mold height changed). Sizes compare by height. No previous sheet / block or a blank size on either side → no
-    check. Type + size on one block → one checklist with the height item once ("48 → 58 in"), one record per kind.
+  - **When** (as corrected by chk-02): `expansion` on the first batch of a sheet whose supplier, bead type or
+    density (normalised) differs from the sheet of the last batch made on any other non-deleted expansion sheet
+    (items: recipe checked, new silo for the new bead). `molding_type` on the first block (transition or good) of a
+    sheet whose block type differs from the sheet of the last block made in the mold (correct silo, mold height
+    set, correct recipe). `molding_size` on any block whose size differs from the last block made in the mold
+    (latest block on any non-deleted molding sheet), first block of a sheet included (mold height changed). Sizes
+    compare by height. No earlier block / batch or a blank size on either side → no check. Type + size on one block → one checklist with the height item once ("48 → 58 in"), one record per kind.
     Editing a row (Edit modal, size included) never asks.
   - **API:** new `lib/productionChangeover.ts` (`moldHeight`, `sizeChanged`, item keys per kind, `requiredItems`
     merge, `itemsComplete`, the needed-check lookups, the gated inserts) + `productionChangeover.selfcheck.ts`.

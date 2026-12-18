@@ -1,8 +1,8 @@
 // src/lib/productionChangeover.selfcheck.ts
 // Self-check for the changeover checklist helpers (chk-01). Pure; returns a pass/fail report.
 import {
-  CHANGEOVER_ITEMS, changeoverRequired, expansionChange, expansionKey, expansionLabel, heightValue, itemsComplete,
-  moldHeight, requiredItems, sizeChanged,
+  CHANGEOVER_ITEMS, changeoverRequired, expansionChange, expansionDecision, expansionKey, expansionLabel, heightValue,
+  itemsComplete, moldHeight, moldingDecision, requiredItems, sizeChanged,
 } from "./productionChangeover";
 
 export function runProductionChangeoverSelfCheck() {
@@ -48,6 +48,41 @@ export function runProductionChangeoverSelfCheck() {
     r.error === "changeover_required" && same(r.kinds, ["molding_type", "molding_size"]) &&
       r.from.molding_type === "1.0 RC" && r.to.molding_size === "58" && r.items.length === 3
   );
+
+  // chk-02: compare with the last row made, not the last sheet opened. The lookups pass the sheet of
+  // the last block / batch made (an empty sheet has none, so it can never be `last`).
+  const kinds = (c: { kind: string }[]) => c.map((x) => x.kind).join(",");
+  // Mold ran 1.0 RC; an empty 1.5 V sheet was opened and left; the real 1.5 V sheet's first block asks.
+  check(
+    "molding: empty sheet can't hide a change",
+    kinds(moldingDecision({ sheetHasBlocks: false, sheetType: "1.5 V", last: { block_type: "1.0 RC", block_size: "199x50x48" }, size: "199x50x48" })) === "molding_type"
+  );
+  // Mold ran 1.0 RC; an empty 1.5 V sheet, then a 1.0 RC sheet: nothing changed.
+  check(
+    "molding: empty sheet can't invent a change",
+    moldingDecision({ sheetHasBlocks: false, sheetType: "1.0 RC", last: { block_type: "1.0 RC", block_size: "199x50x48" }, size: "199x50x48" }).length === 0
+  );
+  check("molding: no earlier block → none", moldingDecision({ sheetHasBlocks: false, sheetType: "1.5 V", last: null, size: "199x50x58" }).length === 0);
+  check(
+    "molding: type only on the first block",
+    moldingDecision({ sheetHasBlocks: true, sheetType: "1.5 V", last: { block_type: "1.0 RC", block_size: "199x50x58" }, size: "199x50x58" }).length === 0
+  );
+  check(
+    "molding: type + size from the same block",
+    kinds(moldingDecision({ sheetHasBlocks: false, sheetType: "1.5 V", last: { block_type: "1.0 RC", block_size: "199x50x48" }, size: "199x50x58" })) === "molding_type,molding_size"
+  );
+  const sz = moldingDecision({ sheetHasBlocks: true, sheetType: "1.5 V", last: { block_type: "1.5 V", block_size: "199x50x58" }, size: "199x50x65" });
+  check("molding: size check unchanged (58 → 65 mid-sheet)", kinds(sz) === "molding_size" && sz[0].from === "58" && sz[0].to === "65");
+  check(
+    "molding: blank size still nothing",
+    moldingDecision({ sheetHasBlocks: true, sheetType: "1.5 V", last: { block_type: "1.5 V", block_size: "199x50x58" }, size: "" }).length === 0
+  );
+  const k10 = expansionKey("BASF", "BF295", 1);
+  const k15 = expansionKey("BASF", "BF295", 1.5);
+  check("expansion: empty sheet can't hide a change", kinds(expansionDecision({ sheetHasBatches: false, lastKey: k10, sheetKey: k15 })) === "expansion");
+  check("expansion: empty sheet can't invent a change", expansionDecision({ sheetHasBatches: false, lastKey: k10, sheetKey: k10 }).length === 0);
+  check("expansion: no earlier batch → none", expansionDecision({ sheetHasBatches: false, lastKey: null, sheetKey: k15 }).length === 0);
+  check("expansion: first batch only", expansionDecision({ sheetHasBatches: true, lastKey: k10, sheetKey: k15 }).length === 0);
 
   return { pass: results.every((x) => x.pass), results };
 }

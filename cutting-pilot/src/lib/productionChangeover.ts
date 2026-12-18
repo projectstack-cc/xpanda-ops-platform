@@ -1,9 +1,13 @@
 // src/lib/productionChangeover.ts
 // Changeover checklists (chk-01). When the line changes over, the first row saved after the change
 // needs a ticked checklist; the server decides when, the client shows it. Three kinds:
-//   expansion     — first batch on a sheet whose supplier / bead / density differs from the previous sheet
-//   molding_type  — first block on a sheet whose block type differs from the previous sheet
+//   expansion     — first batch on a sheet whose supplier / bead / density differs from the sheet of the
+//                   last batch made (on any other non-deleted expansion sheet)
+//   molding_type  — first block on a sheet whose block type differs from the sheet of the last block made
+//                   in the mold (on any other non-deleted molding sheet)
 //   molding_size  — any block whose size differs from the last block made in the mold
+// chk-02: "previous" is the last row actually made, never the last sheet opened, so an empty sheet can't
+// hide a change (or invent one).
 // The mold is always 199" × 50"; the last number of a size is the mold height, the one that moves.
 // Pure helpers are client-safe; the DB lookups and inserts are server-only.
 
@@ -133,62 +137,74 @@ export function changeoverRequired(checks: NeededCheck[]): ChangeoverRequired {
   };
 }
 
+// Pure decisions (chk-02), shared by the lookups below and the self-check.
+// Expansion: `lastKey` is the expansionKey of the sheet holding the last batch made on another sheet.
+export function expansionDecision(p: { sheetHasBatches: boolean; lastKey: string | null; sheetKey: string }): NeededCheck[] {
+  if (p.sheetHasBatches || p.lastKey === null || p.lastKey === p.sheetKey) return [];
+  return [{ kind: "expansion", from: p.lastKey, to: p.sheetKey }];
+}
+
+// Molding: `last` is the last block made in the mold (any non-deleted sheet) with its sheet's type. On a
+// sheet's first block that block is necessarily on another sheet, so the type compares with it; the size
+// compares with it on every block.
+export function moldingDecision(p: {
+  sheetHasBlocks: boolean;
+  sheetType: string | null;
+  last: { block_type: string | null; block_size: string | null } | null;
+  size: string | null | undefined;
+}): NeededCheck[] {
+  const out: NeededCheck[] = [];
+  if (!p.sheetHasBlocks && p.sheetType && p.last?.block_type && p.last.block_type !== p.sheetType) {
+    out.push({ kind: "molding_type", from: p.last.block_type, to: p.sheetType });
+  }
+  const size = typeof p.size === "string" ? p.size.trim() : "";
+  if (size && p.last?.block_size && sizeChanged(p.last.block_size, size)) {
+    out.push({ kind: "molding_size", from: heightValue(p.last.block_size), to: heightValue(size) });
+  }
+  return out;
+}
+
 // ---- server-side lookups ------------------------------------------------------------------------
 
-// Expansion: only the sheet's first batch, and only when the most recent other sheet started up to
-// this one (not deleted) had a different supplier, bead type or density. No previous sheet → none.
+// Expansion: only the sheet's first batch, compared with the sheet of the last batch made on any other
+// non-deleted expansion sheet. No earlier batch → none.
 export async function neededExpansionChecks(
   DB: D1Database,
-  sheet: { id: string; created_at: string; bead_supplier: string | null; bead_type: string | null; density: number | null }
+  sheet: { id: string; bead_supplier: string | null; bead_type: string | null; density: number | null }
 ): Promise<NeededCheck[]> {
   const first = await DB.prepare(
     `SELECT 1 AS x FROM production_expansion_batches WHERE session_id = ? LIMIT 1`
   ).bind(sheet.id).first<{ x: number }>();
   if (first) return [];
-  const prev = await DB.prepare(
-    `SELECT bead_supplier, bead_type, density FROM production_expansion_sessions
-      WHERE id <> ? AND deleted_at IS NULL AND created_at <= ?
-      ORDER BY created_at DESC, id DESC LIMIT 1`
-  ).bind(sheet.id, sheet.created_at).first<{ bead_supplier: string | null; bead_type: string | null; density: number | null }>();
-  if (!prev) return [];
-  const from = expansionKey(prev.bead_supplier, prev.bead_type, prev.density);
-  const to = expansionKey(sheet.bead_supplier, sheet.bead_type, sheet.density);
-  return from === to ? [] : [{ kind: "expansion", from, to }];
+  const last = await DB.prepare(
+    `SELECT s.bead_supplier, s.bead_type, s.density FROM production_expansion_batches b
+       JOIN production_expansion_sessions s ON s.id = b.session_id AND s.deleted_at IS NULL
+      WHERE b.session_id <> ?
+      ORDER BY b.created_at DESC, b.rowid DESC LIMIT 1`
+  ).bind(sheet.id).first<{ bead_supplier: string | null; bead_type: string | null; density: number | null }>();
+  return expansionDecision({
+    sheetHasBatches: false,
+    lastKey: last ? expansionKey(last.bead_supplier, last.bead_type, last.density) : null,
+    sheetKey: expansionKey(sheet.bead_supplier, sheet.bead_type, sheet.density),
+  });
 }
 
-// Molding: the type check on the sheet's first block (previous sheet's type differs, both set), and
-// the size check on any block whose size differs from the last block made on any non-deleted sheet.
+// Molding: one lookup — the last block made in the mold (any non-deleted sheet) and its sheet's type —
+// used for both checks.
 export async function neededMoldingChecks(
   DB: D1Database,
-  sheet: { id: string; created_at: string; block_type: string | null },
+  sheet: { id: string; block_type: string | null },
   blockSize: string | null | undefined
 ): Promise<NeededCheck[]> {
-  const out: NeededCheck[] = [];
   const first = await DB.prepare(
     `SELECT 1 AS x FROM production_molding_blocks WHERE session_id = ? LIMIT 1`
   ).bind(sheet.id).first<{ x: number }>();
-  if (!first && sheet.block_type) {
-    const prev = await DB.prepare(
-      `SELECT block_type FROM production_molding_sessions
-        WHERE id <> ? AND deleted_at IS NULL AND created_at <= ?
-        ORDER BY created_at DESC, id DESC LIMIT 1`
-    ).bind(sheet.id, sheet.created_at).first<{ block_type: string | null }>();
-    if (prev?.block_type && prev.block_type !== sheet.block_type) {
-      out.push({ kind: "molding_type", from: prev.block_type, to: sheet.block_type });
-    }
-  }
-  const size = typeof blockSize === "string" ? blockSize.trim() : "";
-  if (size) {
-    const last = await DB.prepare(
-      `SELECT b.block_size FROM production_molding_blocks b
-         JOIN production_molding_sessions s ON s.id = b.session_id AND s.deleted_at IS NULL
-        ORDER BY b.created_at DESC, b.rowid DESC LIMIT 1`
-    ).first<{ block_size: string | null }>();
-    if (last?.block_size && sizeChanged(last.block_size, size)) {
-      out.push({ kind: "molding_size", from: heightValue(last.block_size), to: heightValue(size) });
-    }
-  }
-  return out;
+  const last = await DB.prepare(
+    `SELECT b.block_size, s.block_type FROM production_molding_blocks b
+       JOIN production_molding_sessions s ON s.id = b.session_id AND s.deleted_at IS NULL
+      ORDER BY b.created_at DESC, b.rowid DESC LIMIT 1`
+  ).first<{ block_size: string | null; block_type: string | null }>();
+  return moldingDecision({ sheetHasBlocks: !!first, sheetType: sheet.block_type, last: last ?? null, size: blockSize });
 }
 
 const ROW_TABLE: Record<ChangeoverSessionKind, string> = {
