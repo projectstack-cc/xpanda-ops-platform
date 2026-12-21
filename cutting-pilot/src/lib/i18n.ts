@@ -448,6 +448,12 @@ export const catalog: Record<string, Record<Lang, string>> = {
     en: "Failed to add option.", es: "No se pudo agregar la opción.", ht: "Echèk pou ajoute opsyon.",
   },
 
+  // inv-01: {no} {type} {time} filled by ProductionBoard.
+  "production.error.blockNoTaken": {
+    en: "Block {no} is already used ({type}, {time}). Clear the number to use the next one.",
+    es: "El bloque {no} ya está usado ({type}, {time}). Borra el número para usar el siguiente.",
+    ht: "Blòk {no} deja itilize ({type}, {time}). Efase nimewo a pou itilize pwochen an.",
+  },
   "production.error.sheetClosed": {
     en: "This sheet is locked — reopen it to edit.",
     es: "Esta hoja está bloqueada — reábrela para editar.",

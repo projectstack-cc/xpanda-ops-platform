@@ -42,14 +42,19 @@ export function runProductionNumberingSelfCheck(): { pass: boolean; results: Che
   check("blockSuffix null on empty", blockSuffix("") === null);
   check("blockSuffix parses trailing int", blockSuffix("09/22-14") === 14);
 
-  // Midnight rollover: sheet keeps counting across ET dates — MM/DD comes from the block's own
-  // ET date (d), the counter (max) comes from ALL existing suffixes regardless of date prefix.
+  // inv-01: midnight restarts the count — MM/DD and the counter both come from the block's own ET date.
   const rolled = nextBlockNo(["09/22-14"], new Date("2026-09-23T05:00:00Z")); // 09/23 01:00 ET
   check(
-    "midnight rollover keeps counting",
-    rolled === "09/23-15",
+    "midnight rollover restarts at 01",
+    rolled === "09/23-01",
     rolled
   );
+
+  // inv-01: numbers from other dates in the list are ignored; only today's prefix counts.
+  const mixed = nextBlockNo(["09/21-40", "09/22-03", "09/23-09", "10/22-50", "09/22-05"], day1);
+  check("other-date numbers ignored", mixed === "09/22-06", mixed);
+  const otherOnly = nextBlockNo(["09/21-40", "08/22-12"], day1);
+  check("only other-date numbers -> -01", otherOnly === "09/22-01", otherOnly);
 
   // Pads to 2 digits minimum but not beyond (100 stays 3 digits).
   check("pads under 100", nextBlockNo(["09/22-08"], day1) === "09/22-09");

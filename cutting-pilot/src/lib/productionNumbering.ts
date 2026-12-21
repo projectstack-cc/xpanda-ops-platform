@@ -42,10 +42,14 @@ function pad2(n: number): string {
   return n < 10 ? `0${n}` : String(n);
 }
 
+// inv-01: the number restarts at 01 each ET date. Only numbers that start with that date's `MM/DD-`
+// count, so callers may pass numbers from any date (the server passes every sheet's from that day).
 export function nextBlockNo(existing: Array<string | null>, d: Date = new Date()): string {
   const { mmdd } = etDateParts(d);
+  const prefix = `${mmdd}-`;
   let max = 0;
   for (const b of existing) {
+    if (!b || !b.trim().startsWith(prefix)) continue;
     const n = blockSuffix(b);
     if (n !== null && n > max) max = n;
   }

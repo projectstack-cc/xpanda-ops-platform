@@ -13,7 +13,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { AlertTriangle, Clock, Pencil, Trash2 } from "lucide-react";
 import { useLang } from "@/components/lang";
-import { nextBlockNo } from "@/lib/productionNumbering";
 import NewSheetModal, { type SheetPrefill, type SheetVariant } from "./NewSheetModal";
 import TodaySchedule from "./TodaySchedule";
 import EditRowModal from "./EditRowModal";
@@ -300,6 +299,8 @@ export default function ProductionBoard({ canManage, isAdmin, userName }: Props)
   // "Decide later" block being decided.
   const [transitionDraft, setTransitionDraft] = useState<TransitionDraft>(EMPTY_TRANSITION);
   const [previousType, setPreviousType] = useState<string | null>(null);
+  // inv-01: the server's next block number (every sheet today), refreshed with the sheet's rows.
+  const [suggestedBlockNo, setSuggestedBlockNo] = useState("");
   const [deciding, setDeciding] = useState<MoldingBlock | null>(null);
   // mold-02: which sheet the loaded rows belong to, per board, and a failed load.
   const [rowsFor, setRowsFor] = useState<Record<SheetKind, string | null>>({ molding: null, expansion: null });
@@ -355,6 +356,17 @@ export default function ProductionBoard({ canManage, isAdmin, userName }: Props)
   function errorMessage(err: string | undefined, fallbackKey: string): string {
     if (err && ERROR_KEY[err]) return t(ERROR_KEY[err]);
     return t(fallbackKey);
+  }
+
+  // inv-01: a save answer's toast text; block_no_taken names the block that has the number.
+  function saveErrorMessage(data: any, fallbackKey: string): string {
+    if (data?.error === "block_no_taken") {
+      return t("production.error.blockNoTaken")
+        .replace("{no}", String(data.block_no ?? ""))
+        .replace("{type}", String(data.block_type ?? "?"))
+        .replace("{time}", String(data.mold_time ?? ""));
+    }
+    return errorMessage(data?.error, fallbackKey);
   }
   const describeError: DescribeError = errorMessage;
 
@@ -474,6 +486,7 @@ export default function ProductionBoard({ canManage, isAdmin, userName }: Props)
       if (kind === "molding") {
         setBlocks(rows);
         setPreviousType(data.previous_block_type ?? null);
+        setSuggestedBlockNo(typeof data.next_block_no === "string" ? data.next_block_no : "");
       } else setBatches(rows);
       setRowsFor((r) => ({ ...r, [kind]: sessionId }));
       if (seedPending.current[kind]) {
@@ -579,13 +592,13 @@ export default function ProductionBoard({ canManage, isAdmin, userName }: Props)
     setPendingChangeover((p) => (p && selectedRef.current[p.kind] !== p.sheetId ? null : p));
   }, [selectedMoldingId, selectedExpansionId]);
 
-  // Block # is always the reactive suggestion off the current sheet's rows — recomputed on
-  // every append, delete, and sheet change (whenever `blocks` changes), never on a timer.
+  // Block # is the server's suggestion (inv-01: counts every sheet made today, restarts each date),
+  // refreshed with the rows on every append, delete, and sheet change, never on a timer.
   useEffect(() => {
     if (board !== "molding") return;
-    const next = nextBlockNo(blocks.map((b) => b.block_no));
+    const next = suggestedBlockNo;
     setBlockRow((r) => (r.block_no === next ? r : { ...r, block_no: next }));
-  }, [blocks, board]);
+  }, [blocks, suggestedBlockNo, board]);
 
   // prod-c-02: a molding sheet with a recipe and no rows yet starts its append row from the recipe
   // setpoints; after the first block, carry-down takes over. Never overwrites a non-blank value.
@@ -713,6 +726,9 @@ export default function ProductionBoard({ canManage, isAdmin, userName }: Props)
     }
     // lot_no is stamped server-side from the silo — never sent.
     const { lot_no: _ignoredLot, ...rowBody } = blockRow;
+    // inv-01: an untouched suggestion goes blank, so the server numbers it (another sheet or midnight
+    // may have moved the count since the suggestion was fetched).
+    if (rowBody.block_no === suggestedBlockNo) rowBody.block_no = "";
     await postRow("molding", sheetId, {
       session_id: sheetId,
       ...rowBody,
@@ -761,7 +777,7 @@ export default function ProductionBoard({ canManage, isAdmin, userName }: Props)
           inputRefs.current["block_size"]?.focus();
         }
         showToast(
-          errorMessage(data.error, kind === "molding" ? "production.toast.saveBlockFailed" : "production.toast.saveBatchFailed"),
+          saveErrorMessage(data, kind === "molding" ? "production.toast.saveBlockFailed" : "production.toast.saveBatchFailed"),
           false
         );
         if (SILO_REFETCH_ERRORS.has(data.error)) fetchSilos();
@@ -935,7 +951,7 @@ export default function ProductionBoard({ canManage, isAdmin, userName }: Props)
         setEditingRow((cur) => (cur === editingRow ? null : cur));
         if (selectedId) await Promise.all([fetchRows(sheetKind, selectedId), fetchToday(), fetchSilos()]);
       } else {
-        showToast(errorMessage(data.error, "production.toast.updateRowFailed"), false);
+        showToast(saveErrorMessage(data, "production.toast.updateRowFailed"), false);
       }
     } catch {
       showToast(t("production.toast.networkError"), false);

@@ -1,12 +1,14 @@
 // src/app/api/production/molding/blocks/route.ts  →  POST /v2/api/production/molding/blocks
 // Appends one block row to a Molding session. block_no/mold_time auto-compute when blank.
+// inv-01: block_no is unique across every sheet for 30 days (409 block_no_taken) and restarts each ET day.
 // prod-b-02: the silo must be full / in_use; lot_no is stamped server-side from the silo (any
 // client lot_no is ignored). The first block from a `full` silo moves it to `in_use`.
 // mold-01: transition blocks — the weight may be blank, and transition_from_lot is stamped here too.
 import { NextResponse, type NextRequest } from "next/server";
 import { getEnv } from "@/lib/db";
 import { logActivity } from "@/lib/activityLog";
-import { nextBlockNo, etClockLabel } from "@/lib/productionNumbering";
+import { etClockLabel } from "@/lib/productionNumbering";
+import { blockNoFreeGate, blockNoOwner, blockNoTakenBody, canonicalBlockNo, nextBlockNoFor } from "@/lib/productionBlockNo";
 import {
   canMoldFrom, eventInsert, getSilo, now, siloIsGate, siloNoOrNull, siloStampGate, transitionUpdate,
 } from "@/lib/productionSilos";
@@ -88,12 +90,13 @@ export async function POST(request: NextRequest) {
       fromLot = await transitionFromLot(DB, session, from);
     }
 
-    let finalBlockNo = typeof block_no === "string" ? block_no.trim() : "";
+    // inv-01: blank → next number for today across every sheet; a typed number must be free.
+    let finalBlockNo = typeof block_no === "string" ? canonicalBlockNo(block_no) : "";
     if (!finalBlockNo) {
-      const existing = await DB.prepare(
-        `SELECT block_no FROM production_molding_blocks WHERE session_id = ?`
-      ).bind(session_id).all<{ block_no: string | null }>();
-      finalBlockNo = nextBlockNo((existing.results ?? []).map((r) => r.block_no));
+      finalBlockNo = await nextBlockNoFor(DB);
+    } else {
+      const owner = await blockNoOwner(DB, finalBlockNo);
+      if (owner) return NextResponse.json(blockNoTakenBody(finalBlockNo, owner), { status: 409 });
     }
 
     const finalMoldTime = typeof mold_time === "string" && mold_time.trim() ? mold_time.trim() : etClockLabel();
@@ -114,6 +117,7 @@ export async function POST(request: NextRequest) {
     const ts = now();
     const startsUse = current.state === "full";
     const gate = siloIsGate(siloNum, "in_use", current.lot_id);
+    const free = blockNoFreeGate(finalBlockNo);
 
     // One-lot-per-silo concurrency pattern — see lib/productionSilos.ts.
     const stmts = [];
@@ -128,7 +132,7 @@ export async function POST(request: NextRequest) {
           virgin_pct_open, virgin_speed, mold_time, block_weight_lbs, operator_id, operator_name, created_at,
           bead_supplier, bead_type, density, silo_full_at,
           transition, transition_from, transition_from_lot, transition_usable, transition_note)
-       SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ? WHERE ${gate.sql}`
+       SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ? WHERE ${gate.sql} AND ${free.sql}`
     ).bind(
       id, session_id,
       finalBlockNo, block_size ?? null, siloNum, current.lot_no,
@@ -140,7 +144,7 @@ export async function POST(request: NextRequest) {
       // Bead snapshot from the silo row already loaded (full_at survives full -> in_use).
       current.bead_supplier, current.bead_type, current.density, current.full_at,
       transition ? 1 : 0, from, fromLot, usable, note,
-      ...gate.binds
+      ...gate.binds, ...free.binds
     ));
     if (startsUse) {
       stmts.push(eventInsert(DB, {
@@ -158,6 +162,9 @@ export async function POST(request: NextRequest) {
     }));
     const results = await DB.batch(stmts);
     if (!results[startsUse ? 1 : 0].meta.changes) {
+      // inv-01: another save took this number at the same moment.
+      const owner = await blockNoOwner(DB, finalBlockNo);
+      if (owner) return NextResponse.json(blockNoTakenBody(finalBlockNo, owner), { status: 409 });
       return NextResponse.json({ ok: false, error: "silo_state_changed" }, { status: 409 });
     }
 

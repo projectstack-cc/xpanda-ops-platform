@@ -10,6 +10,7 @@ import { deriveBlockBeadSnapshot } from "@/lib/productionRecipes";
 import {
   checkTransitionFrom, parseTransitionFlag, parseTransitionNote, parseTransitionUsable, transitionFromLot,
 } from "@/lib/productionTransition";
+import { blockNoFreeGate, blockNoOwner, blockNoTakenBody, canonicalBlockNo } from "@/lib/productionBlockNo";
 
 const now = () => new Date().toISOString().replace("T", " ").slice(0, 19);
 
@@ -65,7 +66,16 @@ export async function PATCH(request: NextRequest, ctx: { params: Promise<{ id: s
     const binds: any[] = [];
     const changed: string[] = [];
 
-    if ("block_no" in p) { sets.push("block_no = ?"); binds.push(p.block_no ?? null); changed.push("block_no"); }
+    // inv-01: a number another block already has (any sheet, 30 days) is refused.
+    let newBlockNo: string | null = null;
+    if ("block_no" in p) {
+      newBlockNo = typeof p.block_no === "string" ? canonicalBlockNo(p.block_no) || null : null;
+      if (newBlockNo) {
+        const owner = await blockNoOwner(DB, newBlockNo, id);
+        if (owner) return NextResponse.json(blockNoTakenBody(newBlockNo, owner), { status: 409 });
+      }
+      sets.push("block_no = ?"); binds.push(newBlockNo); changed.push("block_no");
+    }
     if ("block_size" in p) {
       // chk-03: a size can be changed but never cleared. Older blocks without one are left as they are.
       if (typeof p.block_size !== "string" || !p.block_size.trim()) {
@@ -157,10 +167,17 @@ export async function PATCH(request: NextRequest, ctx: { params: Promise<{ id: s
     sets.push("updated_at = ?");
     binds.push(ts);
 
+    const free = newBlockNo ? blockNoFreeGate(newBlockNo, id) : null;
     const result = await DB.prepare(
-      `UPDATE production_molding_blocks SET ${sets.join(", ")} WHERE id = ?`
-    ).bind(...binds, id).run();
-    if (!result.meta.changes) return NextResponse.json({ ok: false, error: "sheet_not_found" }, { status: 404 });
+      `UPDATE production_molding_blocks SET ${sets.join(", ")} WHERE id = ?${free ? ` AND ${free.sql}` : ""}`
+    ).bind(...binds, id, ...(free ? free.binds : [])).run();
+    if (!result.meta.changes) {
+      if (newBlockNo) {
+        const owner = await blockNoOwner(DB, newBlockNo, id);
+        if (owner) return NextResponse.json(blockNoTakenBody(newBlockNo, owner), { status: 409 });
+      }
+      return NextResponse.json({ ok: false, error: "sheet_not_found" }, { status: 404 });
+    }
 
     await logActivity(
       DB, "update", "production_molding_block", id,

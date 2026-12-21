@@ -4,6 +4,7 @@ import { getEnv } from "@/lib/db";
 import { logActivity } from "@/lib/activityLog";
 import { resolveMoldingRecipe } from "@/lib/productionRecipes";
 import { sheetChecks } from "@/lib/productionChangeover";
+import { nextBlockNoFor } from "@/lib/productionBlockNo";
 
 const now = () => new Date().toISOString().replace("T", " ").slice(0, 19);
 
@@ -28,10 +29,12 @@ export async function GET(_request: NextRequest, ctx: { params: Promise<{ id: st
     ).bind(id, session.created_at).first<{ block_type: string | null }>();
 
     const changeover_checks = await sheetChecks(DB, "molding", id);
+    // inv-01: the number the next blank save will get (every sheet today), shown as the suggestion.
+    const next_block_no = await nextBlockNoFor(DB);
 
     return NextResponse.json({
       ok: true, session, blocks: blocks.results ?? [], previous_block_type: previous?.block_type ?? null,
-      changeover_checks,
+      changeover_checks, next_block_no,
     });
   } catch (e: any) {
     return NextResponse.json(
