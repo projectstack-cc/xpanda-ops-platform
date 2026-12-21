@@ -1,13 +1,11 @@
 "use client";
-// Complete modal for the chunk board. cc (cc-blocks-01, replaces cc-complete-01's number input): the
-// operator enters the block IDs used this run ("Blocks used this run"); the count is the number of IDs
-// and onSubmit sends { block_ids }. No max — block yield can beat target_chunks (over-target is only
-// an info note). An empty list is allowed only when blocks were already logged on earlier Stops
-// (qty_done > 0); the server enforces the same rule (block_ids_required). hc: plain confirm, counts stay.
-import { useEffect, useState } from "react";
+// Complete modal for the chunk board. cc: inv-02 — no block IDs any more; blocks are counted one at a
+// time with Deduct inventory, so Complete shows the deducted count. With none deducted it asks "No
+// blocks were deducted for this assignment. Complete anyway?" and allows it. Over-target stays an info
+// note. hc: plain confirm, counts stay.
 import Modal from "@/components/Modal";
+import { useLang } from "@/components/lang";
 import type { Board } from "./ChunkBoard";
-import BlockIdInput from "./BlockIdInput";
 
 interface Props {
   isOpen: boolean;
@@ -17,12 +15,11 @@ interface Props {
   qtyDone?: number;
   targetChunks?: number;
   sizeText?: string | null;
-  existingBlockIds?: string[];
-  /** cc-tally-01: the run's advisory tally (cc only); shown with a mismatch note vs the IDs entered. */
+  /** inv-02: block deductions (not undone) on the assignment. */
+  deducted?: number;
+  /** cc-tally-01: the run's advisory tally (cc only). */
   runTally?: number;
-  blockPrefix: string;
-  onBlockPrefixChange: (prefix: string) => void;
-  onSubmit: (values: { block_ids?: string[] }) => void;
+  onSubmit: () => void;
   acting: boolean;
 }
 
@@ -34,41 +31,16 @@ export default function ChunkCompleteModal({
   qtyDone,
   targetChunks,
   sizeText,
-  existingBlockIds,
+  deducted = 0,
   runTally = 0,
-  blockPrefix,
-  onBlockPrefixChange,
   onSubmit,
   acting,
 }: Props) {
-  const [blockIds, setBlockIds] = useState<string[]>([]);
-  const [pendingId, setPendingId] = useState<string | null>(null);
-  // cc-tally-01: IDs entered so far, counting a valid typed-but-not-added ID (it is submitted too).
-  const entered = blockIds.length + (pendingId ? 1 : 0);
-
-  useEffect(() => {
-    if (isOpen) {
-      setBlockIds([]);
-      setPendingId(null);
-    }
-  }, [isOpen]);
-
-  // A valid ID typed but not yet added counts (operator tapped Complete without Add).
-  const ids = pendingId ? [...blockIds, pendingId] : blockIds;
+  const { t } = useLang();
   const done = qtyDone ?? 0;
   const target = targetChunks ?? 0;
-  const over = target > 0 ? done + ids.length - target : 0;
-  const needsIds = variant === "cc" && ids.length === 0 && done === 0;
-  const disabled = acting || needsIds;
-
-  function handleSubmit() {
-    if (variant === "cc") {
-      if (needsIds) return;
-      onSubmit({ block_ids: ids });
-    } else {
-      onSubmit({});
-    }
-  }
+  const over = target > 0 ? done - target : 0;
+  const noneDeducted = variant === "cc" && deducted === 0;
 
   return (
     <Modal isOpen={isOpen} onClose={onClose} title={variant === "hc" ? "Complete run" : `Complete — ${label}`}>
@@ -76,31 +48,18 @@ export default function ChunkCompleteModal({
         {variant === "cc" ? (
           <div>
             {sizeText && <p className="-mt-2 mb-3 text-sm text-muted">{sizeText}</p>}
-            {/* cc-tally-01: the run's advisory tally vs the IDs entered (incl. a typed-but-not-added ID).
-                Non-blocking: the IDs are what gets recorded. */}
+            {/* cc-tally-01: the run's advisory tally (inv-02: blocks are counted by Deduct inventory). */}
             {runTally > 0 && (
-              <div className="mb-3 space-y-2">
-                <p className="text-sm text-text">
-                  You tallied <strong className="font-mono tabular-nums">{runTally}</strong> this run
-                </p>
-                {entered !== runTally && (
-                  <p role="note" className="text-sm rounded border border-[var(--warn-border)] bg-[var(--warn-bg)] text-[var(--warn-text)] px-3 py-2">
-                    IDs entered ({entered}) don&apos;t match your tally ({runTally}). The IDs are what gets recorded.
-                  </p>
-                )}
-              </div>
+              <p className="mb-3 text-sm text-text">
+                You tallied <strong className="font-mono tabular-nums">{runTally}</strong> this run
+              </p>
             )}
-            {isOpen && (
-              <BlockIdInput
-                id="complete-block-ids"
-                label="Blocks used this run"
-                value={blockIds}
-                onChange={setBlockIds}
-                existing={existingBlockIds}
-                prefix={blockPrefix}
-                onPrefixChange={onBlockPrefixChange}
-                onPendingChange={setPendingId}
-              />
+            {noneDeducted ? (
+              <p role="note" className="rounded border border-[var(--warn-border)] bg-[var(--warn-bg)] text-[var(--warn-text)] px-3 py-2 text-sm font-semibold">
+                {t("deduct.complete.noneTitle")}
+              </p>
+            ) : (
+              <p className="text-sm text-text tabular-nums">{t("deduct.complete.count").replace("{n}", String(deducted))}</p>
             )}
             <p className="mt-1.5 text-xs text-muted tabular-nums">
               {target > 0 ? `So far: ${done} of ${target}` : `So far: ${done}`}
@@ -110,7 +69,7 @@ export default function ChunkCompleteModal({
                 role="status"
                 className="mt-2 rounded border border-[var(--info-border)] bg-[var(--info-bg)] text-[var(--info-text)] px-3 py-2 text-xs tabular-nums"
               >
-                That&apos;s {over} over the {target} assigned — it&apos;ll be recorded as cut.
+                That&apos;s {over} over the {target} assigned.
               </p>
             )}
           </div>
@@ -131,12 +90,11 @@ export default function ChunkCompleteModal({
           </button>
           <button
             type="button"
-            disabled={disabled}
-            title={needsIds ? "Enter the block IDs you used." : undefined}
-            onClick={handleSubmit}
+            disabled={acting}
+            onClick={onSubmit}
             className="min-h-[44px] px-4 py-2 bg-[var(--success-bg)] text-[var(--success-text)] rounded text-sm font-semibold cursor-pointer hover:opacity-90 disabled:opacity-50 disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]"
           >
-            {acting ? "Saving…" : "Complete"}
+            {acting ? "Saving…" : noneDeducted ? t("deduct.complete.anyway") : "Complete"}
           </button>
         </div>
       </div>

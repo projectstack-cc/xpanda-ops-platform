@@ -1,6 +1,7 @@
 // src/lib/cutting/blockIds.ts — cc-blocks-01
 // Molded-block IDs for the Cross Cutter: "MM/DD-XX" (date the block was molded, then its sequence on
-// that molding sheet). Shared by the client (BlockIdInput) and the server (chunk-session stop/complete),
+// that molding sheet). Was shared by BlockIdInput and chunk-session stop/complete (both retired in inv-02);
+// now used by the Deduct inventory modal / API (inv-02), molding numbering (inv-01),
 // and by the Cross Cutter report search (cc-blocks-02). Pure — no DB, no React.
 // Exercised by blockIds.selfcheck.ts (`npx tsx cutting-pilot/src/lib/cutting/blockIds.selfcheck.ts`).
 

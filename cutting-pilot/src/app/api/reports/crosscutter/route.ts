@@ -30,11 +30,16 @@ export async function GET(request: NextRequest) {
           ORDER BY completed_at DESC`
       ).bind(from, to),
       DB.prepare(
+        // inv-02: old cc_block_ids rows plus the new block deductions (not undone), same shape.
         `SELECT assignment_id, block_id, event, operator_name, created_at
            FROM cc_block_ids
           WHERE assignment_id IN (${COMPLETED_IDS})
+         UNION ALL
+         SELECT assignment_id, block_no AS block_id, 'deduct' AS event, operator_name, created_at
+           FROM block_deductions
+          WHERE voided_at IS NULL AND assignment_id IN (${COMPLETED_IDS})
           ORDER BY created_at, block_id`
-      ).bind(from, to),
+      ).bind(from, to), // ?1 / ?2 are numbered, so both subqueries share them
       DB.prepare(
         `SELECT ref_id, operator_name, started_at, ended_at
            FROM chunk_sessions

@@ -1,11 +1,10 @@
 "use client";
-// Stop modal for the chunk board. cc (cc-blocks-01): "Blocks used this run" — the operator enters the
-// block IDs (optional; the count is the number of IDs) and onSubmit sends { block_ids }.
-// hc: "Holed this run" + required on-hand count (unchanged).
+// Stop modal for the chunk board. cc: inv-02 — no block IDs any more (blocks are counted one at a time
+// with Deduct inventory); Stop just ends the run. hc: "Holed this run" + required on-hand count.
 import { useEffect, useState } from "react";
 import Modal from "@/components/Modal";
+import { useLang } from "@/components/lang";
 import type { Board } from "./ChunkBoard";
-import BlockIdInput from "./BlockIdInput";
 
 interface Props {
   isOpen: boolean;
@@ -14,12 +13,9 @@ interface Props {
   label: string;
   currentOnHand?: number;
   sizeText?: string | null;
-  existingBlockIds?: string[];
-  /** cc-tally-01: the run's advisory tally (cc only); shown with a mismatch note vs the IDs entered. */
+  /** cc-tally-01: the run's advisory tally (cc only). */
   runTally?: number;
-  blockPrefix: string;
-  onBlockPrefixChange: (prefix: string) => void;
-  onSubmit: (values: { block_ids?: string[]; holed_delta?: number; on_hand?: number }) => void;
+  onSubmit: (values: { holed_delta?: number; on_hand?: number }) => void;
   acting: boolean;
 }
 
@@ -30,24 +26,16 @@ export default function ChunkStopModal({
   label,
   currentOnHand,
   sizeText,
-  existingBlockIds,
   runTally = 0,
-  blockPrefix,
-  onBlockPrefixChange,
   onSubmit,
   acting,
 }: Props) {
-  const [blockIds, setBlockIds] = useState<string[]>([]);
-  const [pendingId, setPendingId] = useState<string | null>(null);
-  // cc-tally-01: IDs entered so far, counting a valid typed-but-not-added ID (it is submitted too).
-  const entered = blockIds.length + (pendingId ? 1 : 0);
+  const { t } = useLang();
   const [holed, setHoled] = useState("");
   const [onHand, setOnHand] = useState("");
 
   useEffect(() => {
     if (isOpen) {
-      setBlockIds([]);
-      setPendingId(null);
       setHoled("");
       setOnHand(currentOnHand != null ? String(currentOnHand) : "");
     }
@@ -58,8 +46,7 @@ export default function ChunkStopModal({
 
   function handleSubmit() {
     if (variant === "cc") {
-      // A valid ID typed but not yet added is included (operator tapped Stop without Add).
-      onSubmit({ block_ids: pendingId ? [...blockIds, pendingId] : blockIds });
+      onSubmit({});
     } else {
       const h = parseInt(holed, 10);
       const oh = parseInt(onHand, 10);
@@ -76,33 +63,13 @@ export default function ChunkStopModal({
         {variant === "cc" ? (
           <>
             {sizeText && <p className="-mt-2 text-sm text-muted">{sizeText}</p>}
-            {/* cc-tally-01: the run's advisory tally vs the IDs entered (incl. a typed-but-not-added ID).
-                Non-blocking: the IDs are what gets recorded. */}
+            {/* cc-tally-01: the run's advisory tally (inv-02: blocks are counted by Deduct inventory). */}
             {runTally > 0 && (
-              <div className=" space-y-2">
-                <p className="text-sm text-text">
-                  You tallied <strong className="font-mono tabular-nums">{runTally}</strong> this run
-                </p>
-                {entered !== runTally && (
-                  <p role="note" className="text-sm rounded border border-[var(--warn-border)] bg-[var(--warn-bg)] text-[var(--warn-text)] px-3 py-2">
-                    IDs entered ({entered}) don&apos;t match your tally ({runTally}). The IDs are what gets recorded.
-                  </p>
-                )}
-              </div>
+              <p className="text-sm text-text">
+                You tallied <strong className="font-mono tabular-nums">{runTally}</strong> this run
+              </p>
             )}
-            {isOpen && (
-              <BlockIdInput
-                id="stop-block-ids"
-                label="Blocks used this run"
-                optional
-                value={blockIds}
-                onChange={setBlockIds}
-                existing={existingBlockIds}
-                prefix={blockPrefix}
-                onPrefixChange={onBlockPrefixChange}
-                onPendingChange={setPendingId}
-              />
-            )}
+            <p className="text-sm text-muted">{t("deduct.stop.note")}</p>
           </>
         ) : (
           <>

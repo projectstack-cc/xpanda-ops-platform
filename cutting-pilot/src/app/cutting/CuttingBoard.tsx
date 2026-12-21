@@ -15,6 +15,7 @@ import KickModal from "./KickModal";
 import BlockPlanner from "./BlockPlanner";
 import BlockRequestsPanel from "./BlockRequestsPanel";
 import { BR_LINES, type BrLine } from "@/lib/cutting/blockRequests";
+import DeductInventory from "@/components/cutting/DeductInventory";
 import ClockedInBar from "@/components/ClockedInBar";
 import type { CuttingJob } from "./types";
 import { formatDuration, lineLiveSeconds } from "@/lib/time";
@@ -439,6 +440,17 @@ export default function CuttingBoard({ userId, userName, isAdmin, permissions }:
           aria-label="Job list"
           className="w-full md:w-72 md:shrink-0 bg-surface md:border-r md:border-border overflow-y-auto"
         >
+          {/* inv-02: deduct blocks one at a time; the line is the operator's clocked-in line, else asked. */}
+          <div className="px-3 pt-3">
+            <DeductInventory
+              board="line"
+              sessionLine={(() => {
+                const l = mySessions.find((s) => (BR_LINES as readonly string[]).includes(s.line))?.line;
+                return l === "Main Line" ? "main" : l === "Blue Line" ? "blue" : null;
+              })()}
+              showToast={showToast}
+            />
+          </div>
           {/* br-02: block requests to the Cross Cutter (button + this line's request list). */}
           <BlockRequestsPanel
             sessionLine={

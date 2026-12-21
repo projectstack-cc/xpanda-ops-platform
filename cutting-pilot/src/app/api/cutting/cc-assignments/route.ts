@@ -5,6 +5,7 @@
 // assignment, so the Stop/Complete modals can warn about a duplicate before submitting).
 // br-01: also returns request { line, requested_by_name, needed_by } | null (from cc_block_requests).
 // cc-tally-01: also returns run_tally — the open cc run's advisory tally (0 when nobody is running).
+// inv-02: also returns deducted — block deductions (not undone) linked to the assignment.
 import { NextResponse, type NextRequest } from "next/server";
 import { getEnv } from "@/lib/db";
 
@@ -18,7 +19,8 @@ export async function GET(request: NextRequest) {
               cs.operator_name AS busy_by,
               cs.tally AS run_tally,
               (SELECT r.line || '|' || r.requested_by_name || '|' || r.needed_by FROM cc_block_requests r WHERE r.assignment_id = a.id LIMIT 1) AS request_csv,
-              (SELECT GROUP_CONCAT(b.block_id, ',') FROM cc_block_ids b WHERE b.assignment_id = a.id) AS block_ids_csv
+              (SELECT GROUP_CONCAT(b.block_id, ',') FROM cc_block_ids b WHERE b.assignment_id = a.id) AS block_ids_csv,
+              (SELECT COUNT(*) FROM block_deductions d WHERE d.assignment_id = a.id AND d.voided_at IS NULL) AS deducted
        FROM cc_assignments a
        LEFT JOIN chunk_sessions cs
          ON cs.board = 'cc' AND cs.ref_id = a.id AND cs.status = 'open'
@@ -34,6 +36,7 @@ export async function GET(request: NextRequest) {
       sort_order: number;
       busy_by: string | null;
       run_tally: number | null;
+      deducted: number | null;
       block_ids_csv: string | null;
       request_csv: string | null;
     }>();
@@ -52,6 +55,7 @@ export async function GET(request: NextRequest) {
         return {
           ...a,
           run_tally: a.run_tally ?? 0,
+          deducted: Number(a.deducted ?? 0),
           block_ids: block_ids_csv ? block_ids_csv.split(",") : [],
           request: req,
         };

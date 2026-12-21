@@ -9,6 +9,7 @@ import HoleCutterSlots from "./HoleCutterSlots";
 import ChunkStopModal from "./ChunkStopModal";
 import ChunkCompleteModal from "./ChunkCompleteModal";
 import BlockRequestPopup from "./BlockRequestPopup";
+import DeductInventory from "@/components/cutting/DeductInventory";
 
 export type Board = "cc" | "hc";
 
@@ -23,11 +24,9 @@ export interface CcAssignment {
   busy_by: string | null;
   block_ids: string[];               // cc-blocks-01: IDs already recorded (dupe warnings)
   run_tally: number;                 // cc-tally-01: tally on the open run (0 if none)
+  deducted: number;                  // inv-02: block deductions (not undone) on the assignment
   request?: { line: string; requested_by_name: string; needed_by: string } | null; // br-01
 }
-
-// cc-blocks-01: last-used "MM/DD-" block-ID prefix, remembered across modal opens and reloads.
-const BLOCK_PREFIX_KEY = "xpanda_cc_block_prefix_v1";
 
 export interface HcSlot {
   slot_key: string;
@@ -52,38 +51,8 @@ export default function ChunkBoard() {
   const [error, setError] = useState<string | null>(null);
   const [acting, setActing] = useState(false);
   const [toast, setToast] = useState<{ msg: string; ok: boolean } | null>(null);
-  const [blockPrefix, setBlockPrefix] = useState("");
 
-  useEffect(() => {
-    try {
-      const saved = window.localStorage.getItem(BLOCK_PREFIX_KEY);
-      if (saved && /^\d{2}\/\d{2}-$/.test(saved)) setBlockPrefix(saved);
-    } catch {
-      // storage blocked — prefix just starts empty
-    }
-  }, []);
-
-  function changeBlockPrefix(prefix: string) {
-    setBlockPrefix(prefix);
-    try {
-      window.localStorage.setItem(BLOCK_PREFIX_KEY, prefix);
-    } catch {
-      // storage blocked — board state still holds it
-    }
-  }
-
-  // cc-blocks-01 server errors → floor-readable text.
   function ccErrorText(data: any, fallback: string): string {
-    if (data?.error === "duplicate_block_id") {
-      return `Already recorded on this assignment: ${(data.duplicates ?? []).join(", ")}. Remove and try again.`;
-    }
-    if (data?.error === "invalid_block_id") {
-      return `Not valid block IDs (use MM/DD-XX): ${(data.invalid ?? []).join(", ")}.`;
-    }
-    if (data?.error === "duplicate_in_request") {
-      return `Entered twice: ${(data.duplicates ?? []).join(", ")}.`;
-    }
-    if (data?.error === "block_ids_required") return "Enter the block IDs you used.";
     return data?.error || fallback;
   }
   const [stopTarget, setStopTarget] = useState<{
@@ -92,7 +61,6 @@ export default function ChunkBoard() {
     label: string;
     currentOnHand?: number;
     sizeText?: string | null;
-    existingBlockIds?: string[];
     runTally?: number; // cc-tally-01
   } | null>(null);
   const [completeTarget, setCompleteTarget] = useState<{
@@ -102,7 +70,7 @@ export default function ChunkBoard() {
     qtyDone?: number;
     targetChunks?: number;
     sizeText?: string | null;
-    existingBlockIds?: string[];
+    deducted?: number; // inv-02
     runTally?: number; // cc-tally-01
   } | null>(null);
   // cc-tally-01: its own in-flight flag (not `acting`), so taps never grey out Stop / Complete.
@@ -186,12 +154,11 @@ export default function ChunkBoard() {
       label,
       currentOnHand,
       sizeText: a?.size_text ?? null,
-      existingBlockIds: a?.block_ids ?? [],
       runTally: a?.run_tally ?? 0,
     });
   }
 
-  async function submitStop(values: { block_ids?: string[]; holed_delta?: number; on_hand?: number }) {
+  async function submitStop(values: { holed_delta?: number; on_hand?: number }) {
     if (!stopTarget) return;
     setActing(true);
     try {
@@ -206,7 +173,6 @@ export default function ChunkBoard() {
         setStopTarget(null);
         await fetchAll(true);
       } else {
-        // Modal stays open so the operator can fix the IDs.
         showToast(ccErrorText(data, "Stop failed."), false);
       }
     } catch {
@@ -225,12 +191,12 @@ export default function ChunkBoard() {
       qtyDone,
       targetChunks,
       sizeText: a?.size_text ?? null,
-      existingBlockIds: a?.block_ids ?? [],
+      deducted: a?.deducted ?? 0,
       runTally: a?.run_tally ?? 0,
     });
   }
 
-  async function submitComplete(values: { block_ids?: string[] }) {
+  async function submitComplete() {
     if (!completeTarget) return;
     const { board, ref_id } = completeTarget;
     setActing(true);
@@ -238,7 +204,7 @@ export default function ChunkBoard() {
       const res = await fetch("/v2/api/cutting/chunk-session/complete", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ board, ref_id, ...values }),
+        body: JSON.stringify({ board, ref_id }),
       });
       const data = await res.json();
       if (data.ok) {
@@ -246,7 +212,6 @@ export default function ChunkBoard() {
         setCompleteTarget(null);
         await fetchAll(true);
       } else {
-        // Modal stays open so the operator can fix the IDs.
         showToast(ccErrorText(data, "Failed."), false);
       }
     } catch {
@@ -447,6 +412,13 @@ export default function ChunkBoard() {
             </div>
           )}
 
+          {/* inv-02: deduct blocks one at a time; a deduction during an open run counts toward it. */}
+          {!error && tab === "cc" && (
+            <div className="px-4 pt-4">
+              <DeductInventory board="cc" showToast={showToast} onChanged={() => fetchAll(true)} />
+            </div>
+          )}
+
           {!error && tab === "cc" && (
             <CrossCutterQueue
               assignments={assignments}
@@ -487,15 +459,12 @@ export default function ChunkBoard() {
         label={stopTarget?.label ?? ""}
         currentOnHand={stopTarget?.currentOnHand}
         sizeText={stopTarget?.sizeText}
-        existingBlockIds={stopTarget?.existingBlockIds}
         runTally={stopTarget?.runTally}
-        blockPrefix={blockPrefix}
-        onBlockPrefixChange={changeBlockPrefix}
         onSubmit={submitStop}
         acting={acting}
       />
 
-      {/* Complete — shared by both boards; cc asks for the block IDs used this run */}
+      {/* Complete — shared by both boards; cc shows the deducted count (inv-02) */}
       <ChunkCompleteModal
         isOpen={!!completeTarget}
         onClose={() => setCompleteTarget(null)}
@@ -504,10 +473,8 @@ export default function ChunkBoard() {
         qtyDone={completeTarget?.qtyDone}
         targetChunks={completeTarget?.targetChunks}
         sizeText={completeTarget?.sizeText}
-        existingBlockIds={completeTarget?.existingBlockIds}
+        deducted={completeTarget?.deducted}
         runTally={completeTarget?.runTally}
-        blockPrefix={blockPrefix}
-        onBlockPrefixChange={changeBlockPrefix}
         onSubmit={submitComplete}
         acting={acting}
       />

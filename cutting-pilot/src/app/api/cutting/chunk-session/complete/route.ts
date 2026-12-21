@@ -12,9 +12,12 @@
 // open session (if any) is closed. Returns { ok:true }.
 // cc-tally-01: the closing run's advisory tally (0 if no open session) goes in the cc activity detail
 // only; counting is unchanged.
+// inv-02: cc no longer takes block IDs (a `block_ids` in the body from an older tablet is ignored) and
+// no longer adds to qty_done: the count comes only from block deductions. Complete closes the run and
+// marks the assignment complete, even with no deductions (the board asks first). block_ids_added is
+// always []. Nothing is written to cc_block_ids (kept for history).
 import { NextResponse, type NextRequest } from "next/server";
 import { getEnv } from "@/lib/db";
-import { checkBlockIdsBody } from "@/lib/cutting/blockIds";
 
 export async function POST(request: NextRequest) {
   const { DB } = await getEnv();
@@ -43,64 +46,31 @@ export async function POST(request: NextRequest) {
     ).bind(now, operatorId, board, ref_id);
 
     if (board === "cc") {
-      const check = checkBlockIdsBody(body?.block_ids);
-      if (!check.ok) {
-        return NextResponse.json(check, { status: 400 });
-      }
-      const blockIds = check.ids;
-
       const before = await DB.prepare(
         `SELECT label, qty_done FROM cc_assignments WHERE id = ?`
       ).bind(ref_id).first<{ label: string | null; qty_done: number }>();
       if (!before) {
         return NextResponse.json({ ok: false, error: "Not found." }, { status: 404 });
       }
-      if (blockIds.length === 0 && !(before.qty_done > 0)) {
-        return NextResponse.json({ ok: false, error: "block_ids_required" }, { status: 400 });
-      }
-      if (blockIds.length) {
-        const dupes = await DB.prepare(
-          `SELECT block_id FROM cc_block_ids
-           WHERE assignment_id = ? AND block_id IN (SELECT value FROM json_each(?))`
-        ).bind(ref_id, JSON.stringify(blockIds)).all<{ block_id: string }>();
-        const duplicates = (dupes.results ?? []).map((r) => r.block_id);
-        if (duplicates.length) {
-          return NextResponse.json({ ok: false, error: "duplicate_block_id", duplicates }, { status: 409 });
-        }
-      }
+      const deductedRow = await DB.prepare(
+        `SELECT COUNT(*) AS n FROM block_deductions WHERE assignment_id = ? AND voided_at IS NULL`
+      ).bind(ref_id).first<{ n: number }>();
+      const deducted = Number(deductedRow?.n ?? 0);
 
-      // Capture the caller's open session (if any) so the ID rows point at the run they closed.
+      // The caller's open session (if any): its tally goes in the activity detail.
       const openSession = await DB.prepare(
         `SELECT id, tally FROM chunk_sessions
          WHERE operator_id = ? AND board = 'cc' AND ref_id = ? AND status = 'open' LIMIT 1`
       ).bind(operatorId, ref_id).first<{ id: string; tally: number | null }>();
-      const sessionId = openSession?.id ?? null;
       const runTally = Number(openSession?.tally ?? 0);
 
       const stmts: ReturnType<typeof DB.prepare>[] = [
         closeSession,
         DB.prepare(
-          `UPDATE cc_assignments SET qty_done = qty_done + ?, status = 'complete', completed_at = ? WHERE id = ?`
-        ).bind(blockIds.length, now, ref_id),
+          `UPDATE cc_assignments SET status = 'complete', completed_at = ? WHERE id = ?`
+        ).bind(now, ref_id),
       ];
-      for (const blockId of blockIds) {
-        stmts.push(
-          DB.prepare(
-            `INSERT INTO cc_block_ids
-               (id, assignment_id, session_id, block_id, event, operator_id, operator_name, created_at)
-             VALUES (?, ?, ?, ?, 'complete', ?, ?, ?)`
-          ).bind(crypto.randomUUID(), ref_id, sessionId, blockId, operatorId, operatorName || null, now)
-        );
-      }
-      try {
-        await DB.batch(stmts);
-      } catch (e: any) {
-        // A concurrent entry of the same ID trips the unique index; the batch is atomic, nothing written.
-        if (/UNIQUE/i.test(String(e?.message || e))) {
-          return NextResponse.json({ ok: false, error: "duplicate_block_id", duplicates: blockIds }, { status: 409 });
-        }
-        throw e;
-      }
+      await DB.batch(stmts);
 
       const row = await DB.prepare(
         `SELECT label, qty_done, target_chunks FROM cc_assignments WHERE id = ?`
@@ -117,12 +87,12 @@ export async function POST(request: NextRequest) {
         crypto.randomUUID(),
         now,
         ref_id,
-        `${operatorName} completed Cross Cutter (${row?.label || ref_id}) — ${blockIds.length} blocks this run, ${qtyDone} total`,
+        `${operatorName} completed Cross Cutter (${row?.label || ref_id}) — ${qtyDone} blocks` +
+          (deducted === 0 ? " (none deducted)" : ""),
         JSON.stringify({
           board,
           ref_id,
-          block_ids: blockIds,
-          blocks_this_run: blockIds.length,
+          deducted,
           qty_done: qtyDone,
           target_chunks: targetChunks,
           over_target: overTarget,
@@ -136,7 +106,7 @@ export async function POST(request: NextRequest) {
         ok: true,
         qty_done: qtyDone,
         target_chunks: targetChunks,
-        block_ids_added: blockIds,
+        block_ids_added: [],
       });
     }
 

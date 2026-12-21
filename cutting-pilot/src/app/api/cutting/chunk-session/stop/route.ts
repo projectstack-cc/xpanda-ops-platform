@@ -7,9 +7,11 @@
 //   on this assignment). One DB.batch: close session, qty_done += n, one cc_block_ids row per ID.
 // hc: { holed_delta, on_hand } (on_hand is an absolute physical count) — unchanged.
 // cc-tally-01: the run's advisory tally is recorded in the cc activity detail only (counts unchanged).
+// inv-02: cc no longer takes block IDs. Stop only closes the run; qty_done comes from block deductions
+//   (POST /v2/api/cutting/block-deductions). A `block_ids` in the body (an older tablet) is ignored,
+//   and nothing is written to cc_block_ids (kept for history).
 import { NextResponse, type NextRequest } from "next/server";
 import { getEnv } from "@/lib/db";
-import { checkBlockIdsBody } from "@/lib/cutting/blockIds";
 
 function nonNegInt(v: unknown): number {
   const n = Number(v);
@@ -50,38 +52,13 @@ export async function POST(request: NextRequest) {
       ).bind(now, session.id),
     ];
 
-    let blockIds: string[] = [];
+    // inv-02: blocks deducted so far on this assignment (activity detail only).
+    let deducted = 0;
     if (session.board === "cc") {
-      const check = checkBlockIdsBody(body?.block_ids);
-      if (!check.ok) {
-        return NextResponse.json(check, { status: 400 });
-      }
-      blockIds = check.ids;
-      if (blockIds.length) {
-        const dupes = await DB.prepare(
-          `SELECT block_id FROM cc_block_ids
-           WHERE assignment_id = ? AND block_id IN (SELECT value FROM json_each(?))`
-        ).bind(session.ref_id, JSON.stringify(blockIds)).all<{ block_id: string }>();
-        const duplicates = (dupes.results ?? []).map((r) => r.block_id);
-        if (duplicates.length) {
-          return NextResponse.json({ ok: false, error: "duplicate_block_id", duplicates }, { status: 409 });
-        }
-      }
-      stmts.push(
-        DB.prepare(
-          `UPDATE cc_assignments SET qty_done = qty_done + ? WHERE id = ?`
-        ).bind(blockIds.length, session.ref_id)
-      );
-      const operatorName = request.headers.get("X-User-Name") || session.operator_name || null;
-      for (const blockId of blockIds) {
-        stmts.push(
-          DB.prepare(
-            `INSERT INTO cc_block_ids
-               (id, assignment_id, session_id, block_id, event, operator_id, operator_name, created_at)
-             VALUES (?, ?, ?, ?, 'stop', ?, ?, ?)`
-          ).bind(crypto.randomUUID(), session.ref_id, session.id, blockId, operatorId, operatorName, now)
-        );
-      }
+      const c = await DB.prepare(
+        `SELECT COUNT(*) AS n FROM block_deductions WHERE assignment_id = ? AND voided_at IS NULL`
+      ).bind(session.ref_id).first<{ n: number }>();
+      deducted = Number(c?.n ?? 0);
     } else {
       const holedDelta = nonNegInt(body?.holed_delta);
       const onHand = nonNegInt(body?.on_hand);
@@ -93,16 +70,7 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    try {
-      await DB.batch(stmts);
-    } catch (e: any) {
-      // A concurrent entry of the same ID on this assignment trips the unique index; the batch is
-      // atomic, so nothing was written.
-      if (session.board === "cc" && /UNIQUE/i.test(String(e?.message || e))) {
-        return NextResponse.json({ ok: false, error: "duplicate_block_id", duplicates: blockIds }, { status: 409 });
-      }
-      throw e;
-    }
+    await DB.batch(stmts);
 
     await DB.prepare(
       `INSERT INTO activity_log
@@ -113,11 +81,11 @@ export async function POST(request: NextRequest) {
       now,
       session.id,
       session.board === "cc"
-        ? `${session.operator_name} stopped Cross Cutter (${session.ref_id}) — ${blockIds.length} blocks this run`
+        ? `${session.operator_name} stopped Cross Cutter (${session.ref_id}) — ${deducted} blocks deducted so far`
         : `${session.operator_name} stopped Hole Cutter (${session.ref_id})`,
       JSON.stringify(
         session.board === "cc"
-          ? { board: session.board, ref_id: session.ref_id, block_ids: blockIds, blocks: blockIds.length, tally: Number(session.tally ?? 0) }
+          ? { board: session.board, ref_id: session.ref_id, deducted, tally: Number(session.tally ?? 0) }
           : { board: session.board, ref_id: session.ref_id, body }
       ),
       operatorId,

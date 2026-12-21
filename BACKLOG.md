@@ -306,8 +306,9 @@ Scope: Claude project `claude/home-nav-scope.md` + `claude/shell-phase-inventory
 
 - [ ] **br-02 follow-up — Steve floor test: Main/Blue Line operators send a real request; Cross Cutter popup legible from the saw; 15 s feels fast enough.**
 - [ ] **cc-tally-01 follow-up — Steve floor test: Tally on the CC saw tablet (glove taps, refresh survives, mismatch note).**
-- [ ] **Cutting boards EN/ES/HT** — /v2/cutting and /v2/cutting/crosscutter (incl. Block Request modal + popup, and cc-tally-01's Tally / −1 / "X left" / "Target reached" / "You tallied N this run" / mismatch-note strings) are English-only.**
-- [ ] **cc-blocks-01 follow-up — check block IDs against the Production Log.** Block IDs are validated by format only. Once the Production Log is on the floor, consider checking them against `production_molding_blocks` (and filling in the block's lot/density) — blocked on floor rollout.
+- [ ] **Cutting boards EN/ES/HT** — /v2/cutting and /v2/cutting/crosscutter (incl. Block Request modal + popup, and cc-tally-01's Tally / −1 / "X left" / "Target reached" / "You tallied N this run" / mismatch-note strings) are English-only. (inv-02's Deduct inventory modal, the Stop note and the Complete-with-none prompt are already EN/ES/HT.)**
+- [ ] **inv-02 follow-up — physical count of blocks molded before go-live** (Steve, separate prompt). Those blocks don't match the molding log, so every deduction of one asks to verify ("No block … in the molding log") until the count is loaded.
+- [ ] **inv-02 follow-up — Steve floor test: Deduct inventory on the CC saw tablet and a Main / Blue Line tablet (type buttons, prefix refill, verify prompt, Undo within 15 min).**
 - [ ] **cc-blocks-01 follow-up — legacy tile wording.** The legacy `manufacturing/index.html` Cross/Hole Cutter tile still says "Chunk task assignments" (en/es/ht i18n keys) — reword if wanted.
 - [ ] **cutting-ids-01 follow-up — after deploy, re-run the orphan count; new orphans should be 0**
   (`SELECT COUNT(*) FROM cutting_line_progress clp WHERE NOT EXISTS (SELECT 1 FROM job_line_items li WHERE li.id = clp.line_item_id)` — baseline 311 on 2026-10-06).
