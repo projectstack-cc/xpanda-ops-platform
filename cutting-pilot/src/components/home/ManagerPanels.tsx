@@ -16,6 +16,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { ChevronRight } from "lucide-react";
 import { useLang } from "@/components/lang";
+import { etDateKey, formatEtClock } from "@/lib/etDateTime";
 import { LiveLoadChip, LiveLoadStripe } from "@/components/LiveLoadMarker";
 import type { AttentionRow, LineCard, ManagerHome, ShipRow, ShipStatus } from "@/lib/home/manager";
 
@@ -376,6 +377,41 @@ function CutCard({ c }: { c: LineCard }) {
           )}
         </>
       )}
+      {c.floor_count && <FloorCount fc={c.floor_count} />}
+    </div>
+  );
+}
+
+/** hc-01: Hole Cutter card — latest end-of-shift floor count + amber missing-count lines (from hc_counts). */
+function FloorCount({ fc }: { fc: NonNullable<LineCard["floor_count"]> }) {
+  const { t } = useLang();
+  const shift = (s: "1st" | "2nd") => t(s === "1st" ? "home.shift1st" : "home.shift2nd");
+  const today = etDateKey(new Date().toISOString());
+  const md = (ymd: string) => `${Number(ymd.slice(5, 7))}/${Number(ymd.slice(8, 10))}`;
+  const l = fc.latest;
+  return (
+    <div className="flex flex-col gap-1 border-t border-[var(--line)] pt-2" data-testid="hc-floor-count">
+      <span className="text-[11px] font-semibold uppercase tracking-wide text-muted">{t("hc.count.title")}</span>
+      <span className="text-[13px] tabular-nums">
+        {l
+          ? fill(t("hc.count.latestHome"), {
+              nums: fill(t("hc.count.nums"), { a: l.holed_8, b: l.holed_10, c: l.blanks }),
+              shift: shift(l.shift),
+              time: `${l.count_date === today ? "" : `${md(l.count_date)} `}${formatEtClock(l.created_at) ?? ""}`,
+            })
+          : t("hc.count.none")}
+      </span>
+      {fc.missing.map((m) => (
+        <span
+          key={`${m.date}|${m.shift}`}
+          data-testid="hc-floor-missing"
+          className="text-[12px] font-semibold rounded px-2 py-1 bg-[var(--warn-bg)] text-[var(--warn-text)] border border-[var(--warn-border)]"
+        >
+          {m.date === today
+            ? fill(t("hc.count.missingToday"), { shift: shift(m.shift) })
+            : fill(t("hc.count.missingOn"), { shift: shift(m.shift), date: md(m.date) })}
+        </span>
+      ))}
     </div>
   );
 }

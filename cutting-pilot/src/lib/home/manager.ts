@@ -13,6 +13,7 @@
 import type { D1Database } from "@cloudflare/workers-types";
 import { ON_SCHEDULE_SQL, openFilterSql } from "@/lib/changeAlertsApi";
 import { SHIFTS, T_MINUS_MIN, WORK_DAYS, etParts, type ShiftKey } from "@/lib/cutting/shiftRisk";
+import { loadHcCounts } from "@/lib/cutting/hcCounts";
 import {
   allByJobIds, cuttingFinished, jobsLastOn, loadCandidateJobs, loadLineCounts, type CandidateJob,
 } from "@/lib/cutting/shiftRiskJobs";
@@ -87,6 +88,11 @@ export interface LineCard {
   last?: { label: string; invoice_number: string | null; complete: boolean | null; ago_min: number };
   /** Why some fields are null for this line (the derivation can't produce them without inventing numbers). */
   reason?: string;
+  /** hc-01, Hole Cutter only: the latest end-of-shift floor count and ended shifts missing one (from hc_counts). */
+  floor_count?: {
+    latest: { holed_8: number; holed_10: number; blanks: number; shift: "1st" | "2nd"; count_date: string; created_at: string } | null;
+    missing: { date: string; shift: "1st" | "2nd" }[];
+  };
 }
 
 export interface ManagerHome {
@@ -498,7 +504,7 @@ async function guillotineCards(DB: D1Database, risk: ShiftRisk, nowMs: number): 
 }
 
 async function chunkCards(DB: D1Database, nowMs: number): Promise<LineCard[]> {
-  const [openRes, lastRes, ccLeft] = await Promise.all([
+  const [openRes, lastRes, ccLeft, counts] = await Promise.all([
     DB.prepare(
       `SELECT cs.board, cs.ref_id, cs.started_at, a.label AS cc_label, a.qty_done AS cc_done, a.target_chunks AS cc_target,
               s.label AS hc_label
@@ -519,6 +525,7 @@ async function chunkCards(DB: D1Database, nowMs: number): Promise<LineCard[]> {
         WHERE x.rn = 1`
     ).all<{ board: string; ended_at: string; cc_label: string | null; cc_status: string | null; hc_label: string | null }>(),
     DB.prepare(`SELECT COUNT(*) AS n FROM cc_assignments WHERE status != 'complete'`).first<{ n: number }>(),
+    loadHcCounts(DB, nowMs),
   ]);
   const open = (b: string) => (openRes.results ?? []).find((r) => r.board === b);
   const last = (b: string) => (lastRes.results ?? []).find((r) => r.board === b);
@@ -558,6 +565,13 @@ async function chunkCards(DB: D1Database, nowMs: number): Promise<LineCard[]> {
     const ago = l ? minutesSince(l.ended_at, nowMs) : null;
     if (l && ago != null) hc.last = { label: l.hc_label || "—", invoice_number: null, complete: null, ago_min: ago };
   }
+  const lc = counts.latest;
+  hc.floor_count = {
+    latest: lc
+      ? { holed_8: lc.holed_8, holed_10: lc.holed_10, blanks: lc.blanks, shift: lc.shift, count_date: lc.count_date, created_at: lc.created_at }
+      : null,
+    missing: counts.missing,
+  };
   return [cc, hc];
 }
 

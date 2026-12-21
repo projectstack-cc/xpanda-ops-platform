@@ -9,7 +9,7 @@
 import { Fragment, useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
-import { Boxes, ChevronDown, ChevronRight, ClipboardList, Printer, RefreshCw, TriangleAlert } from "lucide-react";
+import { Boxes, ChevronDown, ChevronRight, ClipboardList, Download, Printer, RefreshCw, TriangleAlert } from "lucide-react";
 import PlatformHeader from "@/components/PlatformHeader";
 import MetricTile from "@/components/dashboard/MetricTile";
 import DashboardToolbar from "@/components/dashboard/DashboardToolbar";
@@ -19,7 +19,8 @@ import { useTokenColors } from "@/components/charts/useTokenColors";
 import { etNowWallClock, formatEtClock, formatEtDateTime, weekdayShort } from "@/lib/etDateTime";
 import { presetRange, rangeLabel } from "@/lib/reports/range";
 import {
-  LINES, buildCuttingReport, formatDuration, type CuttingRaw, type LineName, type OperatorRow, type ReportSession,
+  LINES, buildCuttingReport, formatDuration, hcCountsCsv, type CuttingRaw, type HcCountReportRow, type LineName, type OperatorRow,
+  type ReportSession,
 } from "@/lib/reports/cutting";
 import {
   CARD, CHIP_GHOST, CHIP_INFO, CHIP_WARN, GHOST_BTN, HEADER_BTN, NUM, ROW, TABLE_WRAP, TD, TH, THEAD_ROW,
@@ -77,6 +78,7 @@ export default function CuttingReport({ userName, isAdmin, permissions }: Props)
   const [today] = useState(() => etNowWallClock().date);
   const [range, setRange] = useState<RangeValue>(() => ({ preset: "last_7", ...presetRange("last_7", etNowWallClock().date) }));
   const [raw, setRaw] = useState<CuttingRaw | null>(null);
+  const [hcCounts, setHcCounts] = useState<HcCountReportRow[]>([]); // hc-01
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [excludeFlagged, setExcludeFlagged] = useState(true);
@@ -96,6 +98,7 @@ export default function CuttingReport({ userName, isAdmin, permissions }: Props)
         setRaw(null);
       } else {
         setRaw({ sessions: data.sessions ?? [], items: data.items ?? [], chunk: data.chunk ?? [] });
+        setHcCounts(data.hc_counts ?? []);
         setLoadedAt(Date.now());
       }
     } catch (e: any) {
@@ -253,6 +256,11 @@ export default function CuttingReport({ userName, isAdmin, permissions }: Props)
               </>
             )}
           </div>
+        )}
+
+        {/* hc-01: outside the "no activity" gate — a range can have counts without sessions. */}
+        {!error && raw && (!line || line === "Hole Cutter") && (
+          <HcCountsTable rows={hcCounts} from={range.from} to={range.to} />
         )}
       </main>
     </div>
@@ -639,6 +647,67 @@ function ChunkTable({ rows }: { rows: ReportSession[] }) {
           </tbody>
         </table>
       </div>
+    </section>
+  );
+}
+
+// ── hc-01: Hole Cutter floor counts ──────────────────────────────────────────────────────────
+
+function HcCountsTable({ rows, from, to }: { rows: HcCountReportRow[]; from: string; to: string }) {
+  function exportCsv() {
+    const blob = new Blob([hcCountsCsv(rows)], { type: "text/csv;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `hole-cutter-counts-${from}_${to}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+  }
+  return (
+    <section aria-labelledby="h-hc-counts" className="space-y-2 break-inside-avoid" data-testid="report-hc-counts">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h2 id="h-hc-counts" className="text-sm font-semibold text-text">Hole Cutter floor counts</h2>
+        <button type="button" className={`${HEADER_BTN} print:hidden`} onClick={exportCsv} disabled={!rows.length}>
+          <Download size={14} className="text-muted" aria-hidden="true" />
+          Export CSV
+        </button>
+      </div>
+      {rows.length === 0 ? (
+        <div className={`${CARD} p-8 text-center`}>
+          <p className="text-xs text-muted">No floor counts in this range.</p>
+        </div>
+      ) : (
+        <div className={TABLE_WRAP}>
+          <table className="w-full min-w-[760px] text-sm">
+            <thead>
+              <tr className={THEAD_ROW}>
+                <th className={TH}>Date</th>
+                <th className={TH}>Shift</th>
+                <th className={`${TH} text-right`}>8-hole</th>
+                <th className={`${TH} text-right`}>10-hole</th>
+                <th className={`${TH} text-right`}>Blanks</th>
+                <th className={TH}>Counted by</th>
+                <th className={TH}>Time</th>
+                <th className={TH}>Note</th>
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map((r) => (
+                <tr key={r.id} className={ROW}>
+                  <td className={`${TD} font-mono tabular-nums`}>{shortDay(r.count_date)}</td>
+                  <td className={TD}>{r.shift}</td>
+                  <td className={`${TD} ${NUM}`}>{r.holed_8}</td>
+                  <td className={`${TD} ${NUM}`}>{r.holed_10}</td>
+                  <td className={`${TD} ${NUM}`}>{r.blanks}</td>
+                  <td className={`${TD} font-medium`}>{r.operator_name || "—"}</td>
+                  <td className={`${TD} font-mono tabular-nums`}>{formatEtClock(r.created_at) ?? "—"}</td>
+                  <td className={`${TD} text-muted`}>{r.note || ""}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
     </section>
   );
 }

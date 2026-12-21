@@ -5,7 +5,9 @@
 //   qty_done_delta is IGNORED for cc from cc-blocks-01 on. Errors: 400 invalid_block_id { invalid },
 //   400 duplicate_in_request { duplicates }, 409 duplicate_block_id { duplicates } (already recorded
 //   on this assignment). One DB.batch: close session, qty_done += n, one cc_block_ids row per ID.
-// hc: { holed_delta, on_hand } (on_hand is an absolute physical count) — unchanged.
+// hc: (hc-01) no counts. Stop only closes the run; floor counts are saved at end of shift via
+//   POST /v2/api/cutting/hc-counts. A `holed_delta` / `on_hand` from an older tablet is ignored and
+//   hc_slots is no longer touched here.
 // cc-tally-01: the run's advisory tally is recorded in the cc activity detail only (counts unchanged).
 // inv-02: cc no longer takes block IDs. Stop only closes the run; qty_done comes from block deductions
 //   (POST /v2/api/cutting/block-deductions). A `block_ids` in the body (an older tablet) is ignored,
@@ -13,16 +15,10 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { getEnv } from "@/lib/db";
 
-function nonNegInt(v: unknown): number {
-  const n = Number(v);
-  if (!Number.isFinite(n) || n < 0) return 0;
-  return Math.floor(n);
-}
-
 export async function POST(request: NextRequest) {
   const { DB } = await getEnv();
   try {
-    const body = await request.json();
+    await request.json().catch(() => null); // body unused (older tablets may still send counts)
 
     const operatorId = request.headers.get("X-User-Id") || "";
     if (!operatorId) {
@@ -59,15 +55,6 @@ export async function POST(request: NextRequest) {
         `SELECT COUNT(*) AS n FROM block_deductions WHERE assignment_id = ? AND voided_at IS NULL`
       ).bind(session.ref_id).first<{ n: number }>();
       deducted = Number(c?.n ?? 0);
-    } else {
-      const holedDelta = nonNegInt(body?.holed_delta);
-      const onHand = nonNegInt(body?.on_hand);
-      stmts.push(
-        DB.prepare(
-          `UPDATE hc_slots SET total_holed = total_holed + ?, on_hand = ?, updated_at = ?
-           WHERE slot_key = ?`
-        ).bind(holedDelta, onHand, now, session.ref_id)
-      );
     }
 
     await DB.batch(stmts);
@@ -86,7 +73,7 @@ export async function POST(request: NextRequest) {
       JSON.stringify(
         session.board === "cc"
           ? { board: session.board, ref_id: session.ref_id, deducted, tally: Number(session.tally ?? 0) }
-          : { board: session.board, ref_id: session.ref_id, body }
+          : { board: session.board, ref_id: session.ref_id }
       ),
       operatorId,
       now

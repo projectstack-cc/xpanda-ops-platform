@@ -3,11 +3,12 @@
 // _worker.js/routes/reports.js). One D1 batch of three SELECTs, each windowed in UTC from the day
 // before `from` to two days after `to` (covers the ET offset either way); lib/reports/cutting.ts does
 // the exact ET-day cut, filters and every aggregate client-side, so the page never refetches for a
-// filter. Range rules: validRange (YYYY-MM-DD, from ≤ to, ≤ 92 days). Read-only — no logActivity.
+// filter. hc-01 adds a fourth SELECT: live hc_counts with count_date in [from, to] (`hc_counts`).
+// Range rules: validRange (YYYY-MM-DD, from ≤ to, ≤ 92 days). Read-only — no logActivity.
 // Gated on `reports` by middleware (GET → view).
 import { NextResponse, type NextRequest } from "next/server";
 import { getEnv } from "@/lib/db";
-import { validRange, type RawChunkRow, type RawItemRow, type RawSessionRow } from "@/lib/reports/cutting";
+import { validRange, type HcCountReportRow, type RawChunkRow, type RawItemRow, type RawSessionRow } from "@/lib/reports/cutting";
 
 // String comparison against date(...) works for both stored shapes ("… HH:MM:SS" and ISO "…T…Z").
 const win = (col: string) => `${col} >= date(?1, '-1 day') AND ${col} < date(?2, '+2 day')`;
@@ -21,7 +22,7 @@ export async function GET(request: NextRequest) {
   }
   try {
     const { DB } = await getEnv();
-    const [sessions, items, chunk] = await DB.batch([
+    const [sessions, items, chunk, hcCounts] = await DB.batch([
       DB.prepare(
         `SELECT cs.id, cs.job_id, cs.line, cs.operator_id, cs.operator_name, cs.status, cs.started_at, cs.ended_at,
                 cs.handoff_note, j.invoice_number, j.customer, u.shift AS operator_shift
@@ -55,12 +56,20 @@ export async function GET(request: NextRequest) {
           WHERE ${win("ch.started_at")}
           ORDER BY ch.started_at DESC`
       ).bind(from, to),
+      // hc-01: live Hole Cutter floor counts; count_date is already an ET date (no UTC window).
+      DB.prepare(
+        `SELECT id, count_date, shift, holed_8, holed_10, blanks, operator_name, created_at, note
+           FROM hc_counts
+          WHERE count_date >= ?1 AND count_date <= ?2 AND voided_at IS NULL
+          ORDER BY count_date DESC, created_at DESC`
+      ).bind(from, to),
     ]);
     return NextResponse.json({
       ok: true,
       sessions: (sessions.results ?? []) as unknown as RawSessionRow[],
       items: (items.results ?? []) as unknown as RawItemRow[],
       chunk: (chunk.results ?? []) as unknown as RawChunkRow[],
+      hc_counts: (hcCounts.results ?? []) as unknown as HcCountReportRow[],
     });
   } catch (e: any) {
     return NextResponse.json(

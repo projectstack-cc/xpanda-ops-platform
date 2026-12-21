@@ -6,6 +6,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Scissors, CircleDot } from "lucide-react";
 import CrossCutterQueue from "./CrossCutterQueue";
 import HoleCutterSlots from "./HoleCutterSlots";
+import HoleCutterCounts from "./HoleCutterCounts";
 import ChunkStopModal from "./ChunkStopModal";
 import ChunkCompleteModal from "./ChunkCompleteModal";
 import BlockRequestPopup from "./BlockRequestPopup";
@@ -59,7 +60,6 @@ export default function ChunkBoard() {
     board: Board;
     ref_id: string;
     label: string;
-    currentOnHand?: number;
     sizeText?: string | null;
     runTally?: number; // cc-tally-01
   } | null>(null);
@@ -146,26 +146,25 @@ export default function ChunkBoard() {
     }
   }
 
-  function openStop(board: Board, refId: string, label: string, currentOnHand?: number) {
+  function openStop(board: Board, refId: string, label: string) {
     const a = board === "cc" ? assignments.find((x) => x.id === refId) : undefined;
     setStopTarget({
       board,
       ref_id: refId,
       label,
-      currentOnHand,
       sizeText: a?.size_text ?? null,
       runTally: a?.run_tally ?? 0,
     });
   }
 
-  async function submitStop(values: { holed_delta?: number; on_hand?: number }) {
+  async function submitStop() {
     if (!stopTarget) return;
     setActing(true);
     try {
       const res = await fetch("/v2/api/cutting/chunk-session/stop", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(values),
+        body: JSON.stringify({}),
       });
       const data = await res.json();
       if (data.ok) {
@@ -439,13 +438,20 @@ export default function ChunkBoard() {
             />
           )}
 
+          {/* hc-01: end-of-shift floor count (own fetch) above the slots. */}
+          {!error && tab === "hc" && (
+            <div className="px-4 pt-4">
+              <HoleCutterCounts showToast={showToast} />
+            </div>
+          )}
+
           {!error && tab === "hc" && (
             <HoleCutterSlots
               slots={slots}
               myOpen={myOpen}
               acting={acting}
               onStart={(slotKey) => start("hc", slotKey)}
-              onStop={(slotKey, label, onHand) => openStop("hc", slotKey, label, onHand)}
+              onStop={(slotKey, label) => openStop("hc", slotKey, label)}
               onComplete={(slotKey, label) => openComplete("hc", slotKey, label)}
             />
           )}
@@ -457,7 +463,6 @@ export default function ChunkBoard() {
         onClose={() => setStopTarget(null)}
         variant={stopTarget?.board ?? "cc"}
         label={stopTarget?.label ?? ""}
-        currentOnHand={stopTarget?.currentOnHand}
         sizeText={stopTarget?.sizeText}
         runTally={stopTarget?.runTally}
         onSubmit={submitStop}

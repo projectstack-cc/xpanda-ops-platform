@@ -1928,6 +1928,47 @@ export const catalog: Record<string, Record<Lang, string>> = {
     es: "Los bloques se cuentan con Descontar inventario, uno por uno.",
     ht: "Blòk yo konte ak Retire nan envantè, youn apre lòt.",
   },
+  // hc-01: Hole Cutter end-of-shift floor counts (board, manager home). ES/HT best effort, no native review.
+  "hc.count.title": { en: "Floor count", es: "Conteo en piso", ht: "Konte atè a" },
+  "hc.count.button": { en: "End-of-shift count", es: "Conteo de fin de turno", ht: "Konte fen ekip" },
+  "hc.count.modalTitle": { en: "End-of-shift count", es: "Conteo de fin de turno", ht: "Konte fen ekip" },
+  "hc.count.hint": {
+    en: "Count what's on the floor now. Blanks are one count for both types.",
+    es: "Cuenta lo que hay en el piso ahora. Los blancos son un solo conteo para ambos tipos.",
+    ht: "Konte sa ki atè a kounye a. Blan yo se yon sèl konte pou tou de kalite yo.",
+  },
+  "hc.count.holed8": { en: "Holed 8-hole", es: "Perforados 8 hoyos", ht: "Fè twou 8 twou" },
+  "hc.count.holed10": { en: "Holed 10-hole", es: "Perforados 10 hoyos", ht: "Fè twou 10 twou" },
+  "hc.count.blanks": { en: "Blanks", es: "Blancos", ht: "Blan" },
+  "hc.count.shift": { en: "Shift", es: "Turno", ht: "Ekip" },
+  "hc.count.note": { en: "Note", es: "Nota", ht: "Nòt" },
+  "hc.count.optional": { en: "(optional)", es: "(opcional)", ht: "(si ou vle)" },
+  "hc.count.save": { en: "Save", es: "Guardar", ht: "Anrejistre" },
+  "hc.count.cancel": { en: "Cancel", es: "Cancelar", ht: "Anile" },
+  "hc.count.undo": { en: "Undo", es: "Deshacer", ht: "Defèt" },
+  "hc.count.invalid": {
+    en: "Enter all three counts as whole numbers (0–9,999).",
+    es: "Ingresa los tres conteos en números enteros (0–9.999).",
+    ht: "Antre twa konte yo an nonm antye (0–9 999).",
+  },
+  "hc.count.saved": { en: "Floor count saved", es: "Conteo guardado", ht: "Konte a anrejistre" },
+  "hc.count.undone": { en: "Floor count undone", es: "Conteo deshecho", ht: "Konte a defèt" },
+  "hc.count.none": { en: "No floor count yet.", es: "Todavía no hay conteo.", ht: "Pa gen konte ankò." },
+  "hc.count.loadError": { en: "Couldn't load the floor counts.", es: "No se pudieron cargar los conteos.", ht: "Pa t kapab chaje konte yo." },
+  "hc.count.recent": { en: "Last counts", es: "Últimos conteos", ht: "Dènye konte yo" },
+  "hc.count.nums": {
+    en: "8-hole {a} · 10-hole {b} · blanks {c}",
+    es: "8 hoyos {a} · 10 hoyos {b} · blancos {c}",
+    ht: "8 twou {a} · 10 twou {b} · blan {c}",
+  },
+  "hc.count.missingToday": { en: "No floor count for {shift} today", es: "No hay conteo del {shift} de hoy", ht: "Pa gen konte pou {shift} jodi a" },
+  "hc.count.missingOn": { en: "No floor count for {shift} on {date}", es: "No hay conteo del {shift} del {date}", ht: "Pa gen konte pou {shift} {date}" },
+  "hc.count.latestHome": { en: "{nums}, {shift}, {time}", es: "{nums}, {shift}, {time}", ht: "{nums}, {shift}, {time}" },
+  "hc.stop.note": {
+    en: "Stop just ends the run. Count the floor at the end of the shift with End-of-shift count.",
+    es: "Detener solo termina la corrida. Cuenta el piso al final del turno con Conteo de fin de turno.",
+    ht: "Kanpe fini kous la sèlman. Konte atè a nan fen ekip la ak Konte fen ekip.",
+  },
 };
 
 export function getStoredLang(): Lang {

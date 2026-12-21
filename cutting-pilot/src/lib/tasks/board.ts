@@ -97,7 +97,7 @@ export function checkSlot(
   return { ok: true, start: s, end: e };
 }
 
-const toMin = (hm: string) => Number(hm.slice(0, 2)) * 60 + Number(hm.slice(3, 5));
+export const toMin = (hm: string) => Number(hm.slice(0, 2)) * 60 + Number(hm.slice(3, 5));
 const toHm = (min: number) => `${String(Math.floor(min / 60)).padStart(2, "0")}:${String(min % 60).padStart(2, "0")}`;
 
 /** "06:00"→"6:00a", "14:30"→"2:30p", "12:00"→"12:00p", "00:15"→"12:15a". */

@@ -166,6 +166,11 @@ Scope: Claude project `claude/home-nav-scope.md` + `claude/shell-phase-inventory
   at the two `ROW_NUMBER()` "last session" queries (they scan all closed cutting/chunk sessions).
 - [ ] **home-02 follow-up — Hole Cutter card has no progress.** `hc_slots` has no job, target or queue, so the card shows
   only running/idle. Needs a data-model decision (per-session counts) before it can show a bar.
+- [ ] **hc-01 follow-up — a 2nd-shift count saved after midnight lands on the next date.** `count_date` is the ET date of the
+  save (per the prompt), so a count for last night's 2nd shift saved at 12:10 AM doesn't clear yesterday's missing flag. If it
+  happens, let the modal pick the date (yesterday / today) or map 00:00–02:00 to the previous date.
+- [ ] **hc-01 follow-up — Hole Cutter consumption from floor counts.** The end-of-shift counts are the first step; derive
+  holed / consumed per shift (count deltas + runs) once Steve scopes it. `hc_slots.total_holed` is no longer written (column kept).
 - [ ] **trk-03 follow-up — a delivery-issues report in /v2/reports**, if Steve wants the history (every refused /
   partial / damaged delivery, acknowledged or not, from `delivery_reports`).
 - [ ] **trk-02 follow-up — native-speaker review of `track.*` ES/HT** (`lib/i18n.ts`, the driver track page).
@@ -306,7 +311,7 @@ Scope: Claude project `claude/home-nav-scope.md` + `claude/shell-phase-inventory
 
 - [ ] **br-02 follow-up — Steve floor test: Main/Blue Line operators send a real request; Cross Cutter popup legible from the saw; 15 s feels fast enough.**
 - [ ] **cc-tally-01 follow-up — Steve floor test: Tally on the CC saw tablet (glove taps, refresh survives, mismatch note).**
-- [ ] **Cutting boards EN/ES/HT** — /v2/cutting and /v2/cutting/crosscutter (incl. Block Request modal + popup, and cc-tally-01's Tally / −1 / "X left" / "Target reached" / "You tallied N this run" / mismatch-note strings) are English-only. (inv-02's Deduct inventory modal, the Stop note and the Complete-with-none prompt are already EN/ES/HT.)**
+- [ ] **Cutting boards EN/ES/HT** — /v2/cutting and /v2/cutting/crosscutter (incl. Block Request modal + popup, and cc-tally-01's Tally / −1 / "X left" / "Target reached" / "You tallied N this run" / mismatch-note strings) are English-only. (inv-02's Deduct inventory modal, the Stop note and the Complete-with-none prompt, and hc-01's Hole Cutter floor-count panel / modal / Stop note, are already EN/ES/HT.)**
 - [ ] **inv-02 follow-up — physical count of blocks molded before go-live** (Steve, separate prompt). Those blocks don't match the molding log, so every deduction of one asks to verify ("No block … in the molding log") until the count is loaded.
 - [ ] **inv-02 follow-up — Steve floor test: Deduct inventory on the CC saw tablet and a Main / Blue Line tablet (type buttons, prefix refill, verify prompt, Undo within 15 min).**
 - [ ] **cc-blocks-01 follow-up — legacy tile wording.** The legacy `manufacturing/index.html` Cross/Hole Cutter tile still says "Chunk task assignments" (en/es/ht i18n keys) — reword if wanted.

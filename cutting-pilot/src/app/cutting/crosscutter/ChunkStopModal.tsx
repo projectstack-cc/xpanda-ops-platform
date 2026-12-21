@@ -1,7 +1,7 @@
 "use client";
 // Stop modal for the chunk board. cc: inv-02 — no block IDs any more (blocks are counted one at a time
-// with Deduct inventory); Stop just ends the run. hc: "Holed this run" + required on-hand count.
-import { useEffect, useState } from "react";
+// with Deduct inventory); Stop just ends the run. hc (hc-01): no counts either; the floor is counted at
+// the end of the shift (End-of-shift count on the Hole Cutter tab).
 import Modal from "@/components/Modal";
 import { useLang } from "@/components/lang";
 import type { Board } from "./ChunkBoard";
@@ -11,11 +11,10 @@ interface Props {
   onClose: () => void;
   variant: Board;
   label: string;
-  currentOnHand?: number;
   sizeText?: string | null;
   /** cc-tally-01: the run's advisory tally (cc only). */
   runTally?: number;
-  onSubmit: (values: { holed_delta?: number; on_hand?: number }) => void;
+  onSubmit: () => void;
   acting: boolean;
 }
 
@@ -24,37 +23,14 @@ export default function ChunkStopModal({
   onClose,
   variant,
   label,
-  currentOnHand,
   sizeText,
   runTally = 0,
   onSubmit,
   acting,
 }: Props) {
   const { t } = useLang();
-  const [holed, setHoled] = useState("");
-  const [onHand, setOnHand] = useState("");
-
-  useEffect(() => {
-    if (isOpen) {
-      setHoled("");
-      setOnHand(currentOnHand != null ? String(currentOnHand) : "");
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isOpen]);
-
-  const onHandInvalid = variant === "hc" && (onHand === "" || isNaN(parseInt(onHand, 10)) || parseInt(onHand, 10) < 0);
-
   function handleSubmit() {
-    if (variant === "cc") {
-      onSubmit({});
-    } else {
-      const h = parseInt(holed, 10);
-      const oh = parseInt(onHand, 10);
-      onSubmit({
-        holed_delta: !isNaN(h) && h > 0 ? h : 0,
-        on_hand: !isNaN(oh) && oh >= 0 ? oh : 0,
-      });
-    }
+    onSubmit();
   }
 
   return (
@@ -72,46 +48,13 @@ export default function ChunkStopModal({
             <p className="text-sm text-muted">{t("deduct.stop.note")}</p>
           </>
         ) : (
-          <>
-            <div>
-              <label htmlFor="stop-holed" className="block text-sm font-medium text-text mb-1">
-                Holed this run
-                <span className="ml-1 text-xs text-muted font-normal">(optional)</span>
-              </label>
-              <input
-                id="stop-holed"
-                type="number"
-                min="0"
-                inputMode="numeric"
-                value={holed}
-                onChange={(e) => setHoled(e.target.value)}
-                placeholder="0"
-                className="w-28 min-h-[44px] rounded border border-[var(--input-border)] bg-[var(--input-bg)] text-text px-3 py-2 text-sm font-mono tabular-nums focus:outline-none focus:ring-2 focus:ring-[var(--accent)]"
-              />
-            </div>
-            <div>
-              <label htmlFor="stop-on-hand" className="block text-sm font-medium text-text mb-1">
-                Current on-hand finished
-                <span className="ml-1 text-xs text-muted font-normal">(required — physical count)</span>
-              </label>
-              <input
-                id="stop-on-hand"
-                type="number"
-                min="0"
-                inputMode="numeric"
-                value={onHand}
-                onChange={(e) => setOnHand(e.target.value)}
-                className="w-28 min-h-[44px] rounded border border-[var(--input-border)] bg-[var(--input-bg)] text-text px-3 py-2 text-sm font-mono tabular-nums focus:outline-none focus:ring-2 focus:ring-[var(--accent)]"
-              />
-            </div>
-          </>
+          <p className="text-sm text-muted">{t("hc.stop.note")}</p>
         )}
 
         <div className="flex gap-3 pt-1">
           <button
             type="button"
-            disabled={acting || onHandInvalid}
-            title={onHandInvalid ? "Enter the current on-hand finished count." : undefined}
+            disabled={acting}
             onClick={handleSubmit}
             className="flex-1 min-h-[44px] bg-[var(--primary-bg)] text-[var(--primary-text)] rounded text-sm font-semibold cursor-pointer hover:opacity-90 disabled:opacity-50 disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]"
           >

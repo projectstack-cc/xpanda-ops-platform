@@ -12,6 +12,8 @@
 //   - Items cut = completed cutting_line_progress rows: a count, never a rate.
 import { etDateKey, parseStoredUtc } from "../etDateTime";
 import { eachDay } from "./range";
+import { csvCell } from "./crosscutter";
+import { formatEtClock } from "../etDateTime";
 
 export { MAX_RANGE_DAYS, validRange } from "./range";
 
@@ -252,4 +254,23 @@ export function buildCuttingReport(raw: CuttingRaw, opts: {
   const chunk = sessions.filter((x) => x.kind === "chunk").sort((a, b) => b.startMs - a.startMs);
 
   return { kpis, days, operators, flags, orders, chunk, operatorOptions, linesWithHours, linesWithSessions };
+}
+
+// ── hc-01: Hole Cutter end-of-shift floor counts ─────────────────────────────────────────────
+// One row per live count (voided rows are left out by the API), count_date = the ET date it was saved.
+export interface HcCountReportRow {
+  id: string; count_date: string; shift: string; holed_8: number; holed_10: number; blanks: number;
+  operator_name: string | null; created_at: string; note: string | null;
+}
+
+export const HC_COUNT_CSV_HEADERS = ["Date", "Shift", "8-hole", "10-hole", "Blanks", "Counted by", "Time (ET)", "Note"];
+
+export function hcCountsCsv(rows: HcCountReportRow[]): string {
+  const lines = [HC_COUNT_CSV_HEADERS.map(csvCell).join(",")];
+  for (const r of rows) {
+    lines.push([
+      r.count_date, r.shift, r.holed_8, r.holed_10, r.blanks, r.operator_name ?? "", formatEtClock(r.created_at) ?? "", r.note ?? "",
+    ].map(csvCell).join(","));
+  }
+  return lines.join("\r\n") + "\r\n";
 }

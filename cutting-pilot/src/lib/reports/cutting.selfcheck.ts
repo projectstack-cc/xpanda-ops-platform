@@ -6,6 +6,7 @@ import {
   type CuttingRaw, type RawChunkRow, type RawItemRow, type RawSessionRow,
 } from "./cutting";
 import { addDaysYmd, dayLabel, eachDay, presetRange, rangeLabel, spanDays } from "./range";
+import { HC_COUNT_CSV_HEADERS, hcCountsCsv } from "./cutting";
 
 const results: { name: string; pass: boolean; detail?: string }[] = [];
 function check(name: string, pass: boolean, detail?: string) {
@@ -203,6 +204,13 @@ eq("This week on a Sunday", presetRange("this_week", "2026-10-25"), { from: "202
 eq("rangeLabel", rangeLabel("2026-10-16", "2026-10-23"), "Fri Oct 16 – Fri Oct 23");
 eq("dayLabel never shifts", dayLabel("2026-11-01"), "Sun Nov 1");
 eq("formatDuration", [5, 59, 60, 754, 4080, 65520].map(formatDuration), ["5s", "59s", "1m", "12m", "1h 08m", "18h 12m"]);
+
+// hc-01: floor-count CSV
+const hcCsv = hcCountsCsv([
+  { id: "c1", count_date: "2026-12-21", shift: "1st", holed_8: 60, holed_10: 0, blanks: 12, operator_name: "Ana", created_at: "2026-12-21 19:20:00", note: 'short, "8"' },
+]).split("\r\n");
+eq("hc csv header", hcCsv[0], HC_COUNT_CSV_HEADERS.join(","));
+eq("hc csv row", hcCsv[1], '2026-12-21,1st,60,0,12,Ana,2:20 PM,"short, ""8"""');
 
 const failed = results.filter((r) => !r.pass);
 for (const r of results) console.log(`${r.pass ? "PASS" : "FAIL"}  ${r.name}${r.pass ? "" : `  (${r.detail})`}`);
